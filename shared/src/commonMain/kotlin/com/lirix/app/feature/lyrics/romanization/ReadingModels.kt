@@ -43,3 +43,4 @@ data class ReadingCacheKey(
     val original: String, val language: RomanizationLanguage, val options: ReadingOptions,
     val backendVersion: String, val normalizationVersion: String = "kana-nfkc-v1"
 )
+
