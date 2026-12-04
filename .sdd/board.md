@@ -10,11 +10,11 @@
 
 | Метрика | Значение | Описание |
 |---|---|---|
-| **Всего архитектурных спецификаций** | **24** | В папке `.sdd/specs/` по 6 зонам |
-| **Утверждено / Заморожено (Approved / Frozen)** | **24 / 24 (100%)** | Все имеют готовый DoD и контракты |
-| **Задач в активной разработке (`IN_PROGRESS`)** | **0** | Все задачи P0 завершены и приняты |
-| **Задач подготовлено к взятию в работу (`READY`)** | **3** | Пакет P1: `TASK-REL-MOB-E2E`, `TASK-REL-DSK-PKG`, `TASK-CON-E2E-SMOKE` |
-| **Реализовано и принято (`DONE`)** | **168+** | 100% задач Connect (16/16) и UI фиксов закрыты |
+| **Актуальная версия кода** | **Android 1.5.4** (`vc 22`) | Тег `v1.5.4` + Хаб правил (`H0–H7`), Desktop `1.4.0` |
+| **Всего спецификаций в `.sdd/specs/`** | **68** | По 8 зонам (`android-ui`, `lyrics-engine`, `media-connect`, `media-core`, `media-ingress`, `media-ui`, `translations`, `wrapped-analytics`) |
+| **В работе (`IN_PROGRESS` / P1)** | **Приёмка 1.5.4 (сборка 2)** | На устройстве `NOT RUN`: каталог `H7`, «Источники текста», `OBS-01`, TalkBack / шрифт 200 % (`.sdd/intake/DEVICE_ACCEPTANCE_TEACH_HUB_20261118.md`) |
+| **Отложено (`.sdd/backlog/`)** | **6** | В т.ч. `rules-hub-desktop.md`, `teach-mode-review-minor.md`, `teach-rule-bundle-import-validation.md`, `track-metadata-genre-mood.md` (устаревший пакет v1.2.1 `TASK-REL-MOB-E2E`, `TASK-REL-DSK-PKG`, `TASK-CON-E2E-SMOKE` закрыт) |
+| **Реализовано (unit / автоматика)** | **168+ карточек и релизы 1.4.0–1.5.4** | См. хронологию ниже; часть проверок на физическом устройстве помечена `NOT RUN` |
 
 ---
 
