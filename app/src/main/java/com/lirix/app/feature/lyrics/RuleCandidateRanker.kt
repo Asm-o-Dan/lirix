@@ -81,6 +81,11 @@ object RuleCandidateRanker {
             doc.select("a[href]").filter { a -> a.parents().none { it.normalName() in setOf("header", "nav", "footer", "form") } }
         }
 
+        // With a rule's own result selector, a row is "one result" when it holds one selected link:
+        // an artist or photo link next to the song link (as on amdm.ru) does not count.
+        val candidates: Set<Element>? = if (!selector.isNullOrBlank()) {
+            java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Element, Boolean>()).apply { addAll(anchors) }
+        } else null
         val pageKey = stripFragment(pageUrl)
         val titleTokens = tokens(cleanTitle(title))
         val trackVersionTokens = tokens(title).filter { it in VERSION_MARKERS }.toSet()
@@ -95,11 +100,12 @@ object RuleCandidateRanker {
             val pathAndQuery = "/" + url.substringAfter("://").substringAfter('/', "")
             if (url == pageKey || SERVICE_PATH.containsMatchIn(pathAndQuery)) return@forEachIndexed
             val label = listOf(a.text(), a.attr("title")).filter { it.isNotBlank() }.distinct().joinToString(" ").trim()
-            val context = resultContext(a)
+            val context = resultContext(a, candidates)
             val score = score(label, context, url, titleTokens, artistTokens, trackVersionTokens)
             val existing = byUrl[url]
             if (existing == null || score > existing.score) {
-                identities[url] = identity("$label $context")
+                // Counters in the row (views, ratings, ids) do not make two arrangements different songs.
+                identities[url] = identity(label) + " | " + identity(context).split(' ').filter { t -> t.none(Char::isDigit) }.joinToString(" ")
                 byUrl[url] = RankedCandidate(url, label.ifBlank { existing?.label.orEmpty() }, score, existing?.order ?: index)
             }
         }
@@ -122,12 +128,14 @@ object RuleCandidateRanker {
      * Text of the result row/card around the link: many sites print the artist next to the
      * link (`<a>Title</a> - <b>Artist</b>`). Used for matching only, not for the extra-word penalty.
      */
-    private fun resultContext(a: Element): String {
+    private fun resultContext(a: Element, candidates: Set<Element>?): String {
         val container = a.parents().take(4).firstOrNull { p ->
             p.normalName() in setOf("li", "tr", "article") || p.className().contains("result", ignoreCase = true)
         } ?: return ""
         // A container holding several results would lend one row's artist to its neighbours.
-        if (container.select("a[href]").size != 1) return ""
+        val links = container.select("a[href]")
+        val results = if (candidates == null) links.size else links.count { it in candidates }
+        if (results != 1) return ""
         return container.text().take(MAX_CONTEXT_CHARS)
     }
 

@@ -29,6 +29,8 @@ import java.util.Locale
  */
 data class ScraperRuleBundle(
     val schemaVersion: Int = 1,
+    /** LYRICS, SYNCED, CHORDS or MIXED; v1 bundles had no mode and meant LYRICS. */
+    val mode: String = "LYRICS",
     val id: String? = null,
     val name: String,
     val domain: String,
@@ -52,7 +54,8 @@ data class ScraperRuleBundle(
  */
 object ScraperRuleBundleCodec {
 
-    const val CURRENT_SCHEMA_VERSION = 1
+    const val CURRENT_SCHEMA_VERSION = 2
+    private val SUPPORTED_SCHEMA_VERSIONS = 1..CURRENT_SCHEMA_VERSION
     const val CURRENT_APP_VERSION = "1.0.0"
     const val SCHEMA_URI = "https://quicknobel.app/schemas/lyrics-rule-v1.json"
 
@@ -72,12 +75,15 @@ object ScraperRuleBundleCodec {
         chordsSelector: String? = null,
         searchUrlTemplate: String? = null,
         author: String = "local",
-        version: Int = 1
+        version: Int = 1,
+        mode: String = "LYRICS"
     ): String {
         val cleanChords = chordsSelector?.trim()?.takeIf { it.isNotBlank() && it != "null" }.orEmpty()
         val cleanUrl = searchUrlTemplate?.trim()?.takeIf { it.isNotBlank() && it != "null" }.orEmpty()
         val cleanAuthor = author.trim().ifBlank { "local" }
-        val canonical = "v=$schemaVersion|d=${domain.trim().lowercase(Locale.ROOT)}|s=${contentSelector.trim()}|c=$cleanChords|u=$cleanUrl|a=$cleanAuthor|ver=$version"
+        val base = "v=$schemaVersion|d=${domain.trim().lowercase(Locale.ROOT)}|s=${contentSelector.trim()}|c=$cleanChords|u=$cleanUrl|a=$cleanAuthor|ver=$version"
+        // v1 bundles stay verifiable: the mode joins the signed fields only from v2 on.
+        val canonical = if (schemaVersion >= 2) "$base|m=${mode.trim().uppercase(Locale.ROOT)}" else base
         val md = MessageDigest.getInstance("SHA-256")
         val digest = md.digest(canonical.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
@@ -100,11 +106,13 @@ object ScraperRuleBundleCodec {
             chordsSelector = cleanChords,
             searchUrlTemplate = cleanUrl,
             author = rule.author,
-            version = rule.version
+            version = rule.version,
+            mode = config.mode.uppercase(Locale.ROOT)
         )
 
         val bundle = ScraperRuleBundle(
             schemaVersion = CURRENT_SCHEMA_VERSION,
+            mode = config.mode.uppercase(Locale.ROOT),
             id = rule.id,
             name = rule.name.ifBlank { cleanDomain },
             domain = cleanDomain,
@@ -149,6 +157,7 @@ object ScraperRuleBundleCodec {
                 put("stripSelectors", JSONArray(bundle.stripSelectors))
                 bundle.chordsSelector?.let { put("chordsSelector", it) }
                 put("lineBreakStrategy", bundle.lineBreakStrategy)
+                if (bundle.schemaVersion >= 2) put("mode", bundle.mode)
             }
             put("content", contentObj)
 
@@ -189,7 +198,7 @@ object ScraperRuleBundleCodec {
 
             // 1. Schema version validation
             val schemaVer = root.optInt("schemaVersion", root.optInt("version", CURRENT_SCHEMA_VERSION))
-            if (schemaVer != CURRENT_SCHEMA_VERSION) {
+            if (schemaVer !in SUPPORTED_SCHEMA_VERSIONS) {
                 throw IllegalArgumentException("Unsupported schemaVersion: $schemaVer. Expected v$CURRENT_SCHEMA_VERSION")
             }
 
@@ -240,6 +249,10 @@ object ScraperRuleBundleCodec {
             if (chordsSelector != null) {
                 validateSelector(chordsSelector, "chordsSelector")
             }
+
+            val mode = (contentObj?.optString("mode")?.takeIf { it.isNotBlank() } ?: root.optString("mode"))
+                .trim().uppercase(Locale.ROOT).ifBlank { if (schemaVer >= 2) "" else "LYRICS" }
+            if (mode.isBlank()) throw IllegalArgumentException("Missing required field: 'content.mode'")
 
             val lineBreakStrategy = contentObj?.optString("lineBreakStrategy", "PRESERVE_BR")
                 ?: root.optString("lineBreakStrategy", "PRESERVE_BR")
@@ -293,15 +306,23 @@ object ScraperRuleBundleCodec {
                 chordsSelector = chordsSelector,
                 searchUrlTemplate = searchUrlTemplate,
                 author = author,
-                version = ruleVersion
+                version = ruleVersion,
+                mode = mode
             )
 
             if (!providedChecksum.equals(expectedChecksum, ignoreCase = true)) {
                 throw SecurityException("Checksum mismatch: bundle has been modified or corrupted (expected $expectedChecksum, got $providedChecksum)")
             }
 
+            // The same checks the rules hub's CI runs (SPEC-RULES-HUB-01 §4.3); never trust the file.
+            val violations = com.lirix.app.rules.RuleValidator.validate(
+                com.lirix.app.rules.RuleDraft(domain, name, mode, contentSelector, stripList, chordsSelector, searchUrlTemplate, searchResultSelector, headersMap)
+            )
+            if (violations.isNotEmpty()) throw SecurityException("Rule rejected: ${violations.joinToString()}")
+
             ScraperRuleBundle(
                 schemaVersion = schemaVer,
+                mode = mode,
                 id = id,
                 name = name,
                 domain = domain,
@@ -351,6 +372,7 @@ object ScraperRuleBundleCodec {
                     put("stripSelectors", JSONArray(bundle.stripSelectors))
                     bundle.chordsSelector?.let { put("chordsSelector", it) }
                     put("lineBreakStrategy", bundle.lineBreakStrategy)
+                    put("mode", bundle.mode)
                 })
             }.toString()
 

@@ -2,6 +2,7 @@ package com.lirix.app
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lirix.app.feature.lyrics.ScraperRuleBundleCodec
+import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
 import com.lirix.app.storage.CustomLyricsRuleEntity
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -179,7 +180,7 @@ class ScraperRuleBundleCodecTest {
         val rule = createSampleRule()
         val validJson = ScraperRuleBundleCodec.serialize(rule)
         val wrongVersionJson = JSONObject(validJson).apply {
-            put("schemaVersion", 2)
+            put("schemaVersion", 3)
         }.toString()
 
         val result = ScraperRuleBundleCodec.deserializeAndValidate(wrongVersionJson)
@@ -337,5 +338,35 @@ class ScraperRuleBundleCodecTest {
         assertFalse("Would overwrite the rule the user already has", first.id == original.id)
         assertFalse(first.id == second.id)
         assertTrue(first.id.startsWith("rule_amalgama_lab_com_"))
+    }
+    // SPEC-RULES-HUB-01 A4: a chords rule stays a chords rule after export and import.
+    @Test
+    fun test_mode_survives_export_and_import() {
+        val chords = createSampleRule().let { rule ->
+            rule.copy(ruleJson = JSONObject(rule.ruleJson).apply { getJSONObject("content").put("mode", "CHORDS") }.toString())
+        }
+        val exported = ScraperRuleBundleCodec.serialize(chords)
+        assertEquals(2, JSONObject(exported).getInt("schemaVersion"))
+        val imported = ScraperRuleBundleCodec.deserializeAndValidate(exported).getOrThrow()
+        assertEquals("CHORDS", CustomRuleLyricsProvider.parseConfig(imported.ruleJson, imported.domain, imported.name).mode.uppercase())
+    }
+
+    @Test
+    fun test_v1_bundle_is_still_accepted_as_lyrics() {
+        val rule = createSampleRule()
+        val config = CustomRuleLyricsProvider.parseConfig(rule.ruleJson, rule.domain, rule.name)
+        val checksum = ScraperRuleBundleCodec.computeChecksum(1, "amalgama-lab.com", config.contentSelector, null, config.searchUrlTemplate, rule.author, rule.version)
+        val v1 = JSONObject(ScraperRuleBundleCodec.serialize(rule)).apply {
+            put("schemaVersion", 1); getJSONObject("content").remove("mode"); put("checksum", checksum); getJSONObject("meta").put("checksum", checksum)
+        }.toString()
+        val imported = ScraperRuleBundleCodec.deserializeAndValidate(v1).getOrThrow()
+        assertEquals("LYRICS", CustomRuleLyricsProvider.parseConfig(imported.ruleJson, imported.domain, imported.name).mode.uppercase())
+    }
+
+    @Test
+    fun test_changing_the_mode_breaks_the_checksum() {
+        val exported = JSONObject(ScraperRuleBundleCodec.serialize(createSampleRule())).apply { getJSONObject("content").put("mode", "CHORDS") }
+        val result = ScraperRuleBundleCodec.deserializeAndValidate(exported.toString())
+        assertTrue(result.exceptionOrNull() is SecurityException)
     }
 }

@@ -26,6 +26,10 @@ object MediaIngressFilter {
         "com.maxmpz.audioplayer"
     )
 
+    /** A music app, not a messenger or video app that happens to show a media notification. */
+    fun isKnownMusicPlayer(packageName: String?): Boolean =
+        packageName?.trim()?.lowercase()?.let { it in KNOWN_MEDIA_PLAYERS } == true
+
     fun isMediaNotification(sbn: StatusBarNotification?): Boolean {
         if (sbn == null) return false
         val notification = sbn.notification ?: return false

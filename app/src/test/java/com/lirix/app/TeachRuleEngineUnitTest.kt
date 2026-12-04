@@ -64,6 +64,21 @@ class TeachRuleEngineUnitTest {
         assertEquals("Rain", CustomRuleLyricsProvider.buildQuery(track("Rain", "Unknown Artist")))
     }
 
+    @Test
+    fun edition_tags_are_left_out_of_the_site_search_but_other_recordings_are_not() {
+        // Device acceptance OBS-01: sites find nothing for "Title (1998 Digital Remaster)".
+        assertEquals("Echo Lane Rain", CustomRuleLyricsProvider.buildQuery(track("Rain (1998 Digital Remaster)", "Echo Lane")))
+        assertEquals("Echo Lane Rain", CustomRuleLyricsProvider.buildQuery(track("Rain - 2011 Remastered Version", "Echo Lane")))
+        assertEquals("Echo Lane Rain", CustomRuleLyricsProvider.buildQuery(track("Rain [Remastered 2009]", "Echo Lane")))
+        assertEquals("Echo Lane Rain Dance", CustomRuleLyricsProvider.buildQuery(track("Rain (feat. Quiet Bells) Dance", "Echo Lane")))
+        assertEquals("https://x.com/a/Echo%20Lane?t=Rain", CustomRuleLyricsProvider.buildSearchUrl("https://x.com/a/{artist}?t={title}", track("Rain (Remaster)", "Echo Lane")))
+        // A live or acoustic recording is another song page on most sites.
+        assertEquals("Echo Lane Rain (Live)", CustomRuleLyricsProvider.buildQuery(track("Rain (Live)", "Echo Lane")))
+        assertEquals("Echo Lane Rain (Acoustic)", CustomRuleLyricsProvider.buildQuery(track("Rain (Acoustic)", "Echo Lane")))
+        // A title that is nothing but a tag is searched as it is rather than left empty.
+        assertEquals("Echo Lane (Remastered)", CustomRuleLyricsProvider.buildQuery(track("(Remastered)", "Echo Lane")))
+    }
+
     // --- Search template from navigation (R2) ---
 
     @Test
@@ -150,6 +165,31 @@ class TeachRuleEngineUnitTest {
         """
         val selected = RuleCandidateRanker.rank(html, searchPage, "table.t a", "Огни над рекой", "Тихий Причал", "songs.example.org")
         assertEquals("https://songs.example.org/akkordi/1/", (selected as CandidateRanking.Selected).best.url)
+    }
+
+    @Test
+    fun an_artist_link_next_to_the_song_link_still_names_the_rows_artist() {
+        // Chord sites print "<a>Artist</a> - <a>Song</a>" in one row; the rule selects only song links.
+        val html = """
+            <table class="items">
+              <tr><td class="artist_name"><a href="/akkordi/nochnye-sovy/">Ночные Совы</a> - <a href="/akkordi/nochnye-sovy/1/ogni/">Огни над рекой</a></td><td>1520</td></tr>
+              <tr><td class="artist_name"><a href="/akkordi/tihiy-prichal/">Тихий Причал</a> - <a href="/akkordi/tihiy-prichal/2/ogni/">Огни над рекой</a></td><td>870</td></tr>
+            </table>
+        """
+        val selected = RuleCandidateRanker.rank(html, searchPage, "td.artist_name > a + a", "Огни над рекой", "Тихий Причал", "songs.example.org")
+        assertEquals("https://songs.example.org/akkordi/tihiy-prichal/2/ogni/", (selected as CandidateRanking.Selected).best.url)
+    }
+
+    @Test
+    fun arrangements_differing_only_in_view_counters_are_one_song() {
+        val html = """
+            <table class="items">
+              <tr><td class="artist_name"><a href="/a/tp/">Тихий Причал</a> - <a href="/a/tp/7/ogni/">Огни над рекой</a></td><td>просмотров 15204</td></tr>
+              <tr><td class="artist_name"><a href="/a/tp/">Тихий Причал</a> - <a href="/a/tp/9/ogni/">Огни над рекой</a></td><td>просмотров 311</td></tr>
+            </table>
+        """
+        val selected = RuleCandidateRanker.rank(html, searchPage, "td.artist_name > a + a", "Огни над рекой", "Тихий Причал", "songs.example.org")
+        assertEquals("https://songs.example.org/a/tp/7/ogni/", (selected as CandidateRanking.Selected).best.url)
     }
 
     @Test

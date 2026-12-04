@@ -203,7 +203,17 @@ class CustomRuleLyricsProvider(
             return LyricsResult(false, "", ruleEntity.name, sourceId = canonicalId)
         }
         return when (val outcome = resolve(track)) {
-            is RuleOutcome.Success -> {
+            is RuleOutcome.Success -> if (config.mode.equals("SYNCED", ignoreCase = true)) {
+                // SPEC-RULES-HUB-01 §5: a synced rule fills the synced slot, like LRCLIB does.
+                LyricsResult(
+                    hasLyrics = true,
+                    lyricsText = outcome.text,
+                    source = ruleEntity.name,
+                    syncedLyrics = outcome.text,
+                    plainLyrics = syncedToPlain(outcome.text),
+                    sourceId = canonicalId
+                )
+            } else {
                 val hasChords = !config.mode.equals("LYRICS", ignoreCase = true)
                 LyricsResult(
                     hasLyrics = true,
@@ -278,11 +288,9 @@ class CustomRuleLyricsProvider(
             else -> return fetchFailure(fetched)
         }
         when (val extracted = extract(songPage.html, config)) {
-            is ExtractResult.Text -> return if (isPlausibleText(extracted.text)) {
-                RuleOutcome.Success(extracted.text, songPage.finalUrl, searchUrl, query, confidence, mode, usedWebView = searchRendered, renderMs = renderMs)
-            } else {
-                RuleOutcome.EmptyContent(songPage.finalUrl)
-            }
+            is ExtractResult.Text -> return acceptText(extracted.text, mode)?.let { accepted ->
+                RuleOutcome.Success(accepted, songPage.finalUrl, searchUrl, query, confidence, mode, usedWebView = searchRendered, renderMs = renderMs)
+            } ?: RuleOutcome.EmptyContent(songPage.finalUrl)
             is ExtractResult.InvalidSelector -> return RuleOutcome.InvalidSelector(extracted.selector)
             ExtractResult.NoMatch, ExtractResult.Empty -> {
                 val staticResult = extracted
@@ -296,11 +304,9 @@ class CustomRuleLyricsProvider(
                 // 3. Controlled WebView fallback: only for "page loaded but content missing".
                 return when (val rendered = renderer.render(songPage.finalUrl, targetSelector)) {
                     is RenderResult.Html -> when (val again = extract(rendered.html, config)) {
-                        is ExtractResult.Text -> if (isPlausibleText(again.text)) {
-                            RuleOutcome.Success(again.text, rendered.finalUrl, searchUrl, query, confidence, mode, usedWebView = true, renderMs = maxOf(renderMs, rendered.elapsedMs))
-                        } else {
-                            RuleOutcome.EmptyContent(rendered.finalUrl)
-                        }
+                        is ExtractResult.Text -> acceptText(again.text, mode)?.let { accepted ->
+                            RuleOutcome.Success(accepted, rendered.finalUrl, searchUrl, query, confidence, mode, usedWebView = true, renderMs = maxOf(renderMs, rendered.elapsedMs))
+                        } ?: RuleOutcome.EmptyContent(rendered.finalUrl)
                         is ExtractResult.InvalidSelector -> RuleOutcome.InvalidSelector(again.selector)
                         ExtractResult.Empty -> RuleOutcome.EmptyContent(rendered.finalUrl)
                         ExtractResult.NoMatch -> RuleOutcome.SelectorNotMatched(rendered.finalUrl, usedWebView = true)
@@ -340,7 +346,10 @@ class CustomRuleLyricsProvider(
 
     companion object {
         const val SUPPORTED_SCHEMA_VERSION = 2
-        private val MODES = setOf("LYRICS", "CHORDS", "MIXED")
+        private val MODES = setOf("LYRICS", "SYNCED", "CHORDS", "MIXED")
+        const val MIN_SYNCED_LINES = 5
+        private val LRC_TAG = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]""")
+        private val LRC_TAG_PREFIX = Regex("""^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]""")
         private val PLACEHOLDERS = listOf("{query}", "{artist}", "{title}")
         private val UNKNOWN_ARTISTS = setOf("unknown artist", "unknown", "неизвестный исполнитель", "various artists")
 
@@ -361,13 +370,75 @@ class CustomRuleLyricsProvider(
         }
 
         /** A lone word or label is not song text; the automatic path must not store it as lyrics. */
+        /** The text a rule may report, or null: plain modes need some words, SYNCED needs real LRC. */
+        fun acceptText(text: String, mode: String): String? =
+            if (mode.equals("SYNCED", ignoreCase = true)) normalizeSynced(text) else text.takeIf { isPlausibleText(it) }
+
+        /**
+         * Keeps the timed lines of an LRC block in page order. Null unless there are at least
+         * [MIN_SYNCED_LINES] of them and their times never go back (SPEC-RULES-HUB-01 §5):
+         * a page of plain words, or of shuffled times, is not a synced text.
+         */
+        fun normalizeSynced(text: String): String? {
+            // One entry per time tag: "[00:12.00][01:30.00] chorus" is sung twice (review 2026-11-18).
+            data class Entry(val ms: Long, val tag: String, val words: String, val order: Int)
+            val entries = mutableListOf<Entry>()
+            val firstTimes = mutableListOf<Long>()
+            for (raw in text.lines()) {
+                val tagged = splitTags(raw.trim()) ?: continue
+                for ((index, tag) in tagged.first.withIndex()) {
+                    val (m, s, frac) = LRC_TAG.matchEntire(tag)!!.destructured
+                    val seconds = s.toInt()
+                    if (seconds >= 60) return null
+                    val ms = when (frac.length) { 1 -> frac.toLong() * 100; 2 -> frac.toLong() * 10; 3 -> frac.toLong(); else -> 0L }
+                    val time = m.toLong() * 60_000 + seconds * 1_000L + ms
+                    if (index == 0) firstTimes += time
+                    entries += Entry(time, tag, tagged.second, entries.size)
+                }
+            }
+            // Empty timed lines mark pauses; they are kept but are not song text.
+            if (entries.count { it.words.isNotBlank() } < MIN_SYNCED_LINES) return null
+            // Lines appear in the order they are first sung; shuffled times are not a synced text.
+            if (firstTimes.zipWithNext().any { (a, b) -> b < a }) return null
+            return entries.sortedWith(compareBy({ it.ms }, { it.order })).joinToString("\n") { it.tag + it.words }
+        }
+
+        /** Leading time tags of an LRC line and the rest of it, or null when the line has none. */
+        private fun splitTags(line: String): Pair<List<String>, String>? {
+            val tags = mutableListOf<String>()
+            var rest = line
+            while (true) {
+                val tag = LRC_TAG_PREFIX.find(rest)?.value ?: break
+                tags += tag
+                rest = rest.substring(tag.length)
+                // Spaces between tags are dropped; the text after the last tag is kept as written.
+                if (LRC_TAG_PREFIX.containsMatchIn(rest.trimStart())) rest = rest.trimStart()
+            }
+            if (tags.isEmpty()) return null
+            return tags to (if (rest.isBlank()) "" else rest)
+        }
+
+        /** The words of the timed lines, without their time tags; other lines are dropped. */
+        fun syncedToPlain(lrc: String?): String = lrc.orEmpty().lines()
+            .mapNotNull { splitTags(it.trim())?.second?.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+
         fun isPlausibleText(text: String): Boolean =
             text.lineSequence().count { it.isNotBlank() } >= 2 || text.trim().length >= 30
 
         fun buildQuery(track: TrackEntity): String {
             val artist = track.artist.trim().takeIf { it.lowercase(Locale.ROOT) !in UNKNOWN_ARTISTS }.orEmpty()
-            return "$artist ${track.title.trim()}".trim()
+            return "$artist ${searchTitle(track.title)}".trim()
         }
+
+        /**
+         * The title as a site's search expects it: edition tags ("(2011 Remaster)", "feat. …")
+         * dropped, since many sites find nothing with them (device acceptance OBS-01). Tags that
+         * name another recording (Live, Acoustic) stay: the ranker relies on them.
+         */
+        fun searchTitle(title: String): String =
+            RuleCandidateRanker.cleanTitle(title).replace(Regex("""\s+"""), " ").trim().ifBlank { title.trim() }
 
         /**
          * Substitutes placeholders, encoding each for the URL component it sits in:
@@ -377,7 +448,7 @@ class CustomRuleLyricsProvider(
             val values = mapOf(
                 "{query}" to buildQuery(track),
                 "{artist}" to track.artist.trim(),
-                "{title}" to track.title.trim()
+                "{title}" to searchTitle(track.title)
             )
             val queryStart = template.indexOf('?')
             val sb = StringBuilder()
