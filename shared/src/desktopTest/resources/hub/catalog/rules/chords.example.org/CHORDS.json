@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "CHORDS",
+  "name": "Chords Example",
+  "domain": "chords.example.org",
+  "contentSelector": "pre.chords",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://www.chords.example.org/search/?q={query}",
+  "searchResultSelector": "a.result"
+}

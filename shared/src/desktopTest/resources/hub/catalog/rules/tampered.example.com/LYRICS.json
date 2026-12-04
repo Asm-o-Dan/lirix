@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Tampered",
+  "domain": "tampered.example.com",
+  "contentSelector": "div.song-texT",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://tampered.example.com/search?q={query}",
+  "searchResultSelector": "a.result"
+}

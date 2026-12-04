@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Headers",
+  "domain": "headers.example.com",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://headers.example.com/s?q={query}",
+  "searchResultSelector": "a.result",
+  "headers": {
+    "X-Track": "1"
+  }
+}

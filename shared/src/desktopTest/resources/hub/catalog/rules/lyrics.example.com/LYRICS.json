@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Lyrics Example",
+  "domain": "lyrics.example.com",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://lyrics.example.com/search?q={query}",
+  "searchResultSelector": "a.result"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Тексты",
+  "domain": "тексты.рф",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://тексты.рф/поиск?q={query}",
+  "searchResultSelector": "a.result"
+}

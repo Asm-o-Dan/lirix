@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "SYNCED",
+  "name": "Lyrics Example LRC",
+  "domain": "lyrics.example.com",
+  "contentSelector": "pre.lrc",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://lyrics.example.com/lrc/{artist}/{title}",
+  "searchResultSelector": "a.result"
+}

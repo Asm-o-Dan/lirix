@@ -1,0 +1,26 @@
+# file violation (each file must be rejected with at least this violation)
+bidi_name NAME_HIDDEN_CHARACTERS
+cookie_header HEADER_FORBIDDEN
+credentials_trick TEMPLATE_CREDENTIALS
+css_url_selector SELECTOR_UNSAFE
+custom_port TEMPLATE_PORT
+deep_selector SELECTOR_TOO_DEEP
+foreign_template TEMPLATE_FOREIGN_HOST
+header_injection HEADER_INJECTION
+html_name NAME_INVALID
+http_template TEMPLATE_NOT_HTTPS
+huge_selector SELECTOR_TOO_LONG
+ip_domain DOMAIN_LOCAL_OR_IP
+ip_template TEMPLATE_IP_OR_LOCAL
+ipv6_template TEMPLATE_IP_OR_LOCAL
+javascript_template TEMPLATE_NOT_HTTPS
+local_suffix_domain DOMAIN_LOCAL_OR_IP
+localhost_domain DOMAIN_LOCAL_OR_IP
+long_name NAME_INVALID
+lookalike_suffix TEMPLATE_FOREIGN_HOST
+many_strip TOO_MANY_STRIP_SELECTORS
+no_placeholder TEMPLATE_PLACEHOLDER
+script_selector SELECTOR_UNSAFE
+unknown_mode MODE_UNKNOWN
+unknown_placeholder TEMPLATE_PLACEHOLDER
+zero_width_name NAME_HIDDEN_CHARACTERS

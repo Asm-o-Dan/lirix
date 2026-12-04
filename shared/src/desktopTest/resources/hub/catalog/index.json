@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": 1763400000000,
+  "rules": [
+    {
+      "hubId": "lyrics.example.com/LYRICS",
+      "domain": "lyrics.example.com",
+      "mode": "LYRICS",
+      "name": "Lyrics Example",
+      "version": 2,
+      "minAppVersionCode": 23,
+      "path": "rules/lyrics.example.com/LYRICS.json",
+      "sha256": "aa7d24a2c6ab001668e9390ebc9c30613ab0979b902999cb973d28a81c526ebb",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "lyrics.example.com/SYNCED",
+      "domain": "lyrics.example.com",
+      "mode": "SYNCED",
+      "name": "Lyrics Example LRC",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/lyrics.example.com/SYNCED.json",
+      "sha256": "7c221cbd671c4bcf12be71e2968d5143ed8444a41c49b8c43383cb036f305d26",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "chords.example.org/CHORDS",
+      "domain": "chords.example.org",
+      "mode": "CHORDS",
+      "name": "Chords Example",
+      "version": 3,
+      "minAppVersionCode": 23,
+      "path": "rules/chords.example.org/CHORDS.json",
+      "sha256": "9504449103fd037207cca24ba96885a23a292da5e395884b71606cae81eb3842",
+      "language": [
+        "ru",
+        "en"
+      ]
+    },
+    {
+      "hubId": "tampered.example.com/LYRICS",
+      "domain": "tampered.example.com",
+      "mode": "LYRICS",
+      "name": "Tampered",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/tampered.example.com/LYRICS.json",
+      "sha256": "0582b0043d24876a4cf18e8e8c469b5c7fab75e2c4a456b9bdcd2b875ff3b042",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "other.example.net/LYRICS",
+      "domain": "other.example.net",
+      "mode": "LYRICS",
+      "name": "Swapped",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/other.example.net/LYRICS.json",
+      "sha256": "5fb116db4549f26426b9b47f71d7ce0d2ab0129db9b7b71f6c91e33107e15f91",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "evil.example.com/LYRICS",
+      "domain": "evil.example.com",
+      "mode": "LYRICS",
+      "name": "Evil",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/evil.example.com/LYRICS.json",
+      "sha256": "301d1e938faf26760d08ccb71986e3b82ee679d17e168f96bdc01041fe12ab94",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "headers.example.com/LYRICS",
+      "domain": "headers.example.com",
+      "mode": "LYRICS",
+      "name": "Headers",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/headers.example.com/LYRICS.json",
+      "sha256": "289d1afc5fa6474dc1abcf6d350fa00ba79fa1a45c611424b1071355c31a9c1d",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "karaoke.example.com/KARAOKE",
+      "domain": "karaoke.example.com",
+      "mode": "KARAOKE",
+      "name": "Unknown mode",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/karaoke.example.com/KARAOKE.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "future.example.com/LYRICS",
+      "domain": "future.example.com",
+      "mode": "LYRICS",
+      "name": "Needs a newer app",
+      "version": 1,
+      "minAppVersionCode": 9999,
+      "path": "rules/future.example.com/LYRICS.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "broken.example.com/LYRICS",
+      "domain": "broken.example.com",
+      "mode": "LYRICS",
+      "name": "Broken",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/broken.example.com/LYRICS.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ],
+      "broken": true
+    },
+    {
+      "hubId": "escape.example.com/LYRICS",
+      "domain": "escape.example.com",
+      "mode": "LYRICS",
+      "name": "Escape",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/../index.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "lyrics.example.com/LYRICS",
+      "domain": "lyrics.example.com",
+      "mode": "LYRICS",
+      "name": "Duplicate of the first",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/lyrics.example.com/LYRICS.json",
+      "sha256": "aa7d24a2c6ab001668e9390ebc9c30613ab0979b902999cb973d28a81c526ebb",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "bidi.example.com/LYRICS",
+      "domain": "bidi.example.com",
+      "mode": "LYRICS",
+      "name": "Bidi\u202eemaN",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/bidi.example.com/LYRICS.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "lyrics.example.com/LYRICS",
+      "domain": "wrongid.example.com",
+      "mode": "LYRICS",
+      "name": "Wrong id",
+      "version": 1,
+      "minAppVersionCode": 23,
+      "path": "rules/wrongid.example.com/LYRICS.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ]
+    },
+    {
+      "hubId": "text.example.com/LYRICS",
+      "domain": "text.example.com",
+      "mode": "LYRICS",
+      "name": "Version as text",
+      "version": "2",
+      "minAppVersionCode": 23,
+      "path": "rules/text.example.com/LYRICS.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "language": [
+        "en"
+      ]
+    },
+    "not an object"
+  ]
+}

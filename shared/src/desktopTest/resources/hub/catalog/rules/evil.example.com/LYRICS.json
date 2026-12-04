@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Evil",
+  "domain": "evil.example.com",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://192.168.0.1/search?q={query}",
+  "searchResultSelector": "a.result"
+}

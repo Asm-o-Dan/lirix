@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Example lyrics",
+  "domain": "localhost",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://localhost/search?q={query}",
+  "searchResultSelector": "a.result"
+}

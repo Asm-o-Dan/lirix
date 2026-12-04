@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Example lyrics",
+  "domain": "router.lan",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://router.lan/?q={query}",
+  "searchResultSelector": "a.result"
+}

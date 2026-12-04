@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Example lyrics",
+  "domain": "192.168.1.1",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://192.168.1.1/?q={query}",
+  "searchResultSelector": "a.result"
+}

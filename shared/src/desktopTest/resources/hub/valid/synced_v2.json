@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "mode": "SYNCED",
+  "name": "Synced",
+  "domain": "lyrics.example.com",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://lyrics.example.com/lrc/{artist}/{title}",
+  "searchResultSelector": "a.result"
+}

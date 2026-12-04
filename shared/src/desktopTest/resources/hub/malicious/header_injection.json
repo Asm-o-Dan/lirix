@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "mode": "LYRICS",
+  "name": "Example lyrics",
+  "domain": "lyrics.example.com",
+  "contentSelector": "div.song-text",
+  "stripSelectors": [
+    ".ad"
+  ],
+  "searchUrlTemplate": "https://lyrics.example.com/search?q={query}",
+  "searchResultSelector": "a.result",
+  "headers": {
+    "X-A": "1\r\nCookie: x"
+  }
+}
