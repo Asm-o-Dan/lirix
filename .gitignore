@@ -79,13 +79,18 @@ __pycache__/
 /.idea/
 /.agents/teamwork/
 /.codex-attachments/
+/.gemini/
 /artifacts/
 /scratch/
 /*.png
 /*.docx
 /~$*
+~$*.docx
 *.db-shm
 *.db-wal
+*.db-journal
+/event_engine*.db*
+/event_engine_py.db*
 /ORIGINAL_REQUEST.md
 /plan-pervogo-udalennogo-zakaza.md
 # Screens captured from a personal phone
