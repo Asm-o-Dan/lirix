@@ -13,8 +13,10 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,11 +56,37 @@ fun SettingsContent(onBack: () -> Unit) {
     var showLanguage by rememberSaveable { mutableStateOf(false) }
     var blacklistOpen by rememberSaveable { mutableStateOf(false) }
     var showTrackData by rememberSaveable { mutableStateOf(false) }
+    var hubOpen by rememberSaveable { mutableStateOf(false) }
+    var sourcesOpen by rememberSaveable { mutableStateOf(false) }
     val trackData = remember(context.applicationContext) { com.lirix.app.feature.metadata.TrackMetadataSettings.of(context) }
     val trackDataEnabled by trackData.enabled.collectAsState()
     val listScroll = rememberScrollState()
     BackHandler(enabled = blacklistOpen) { blacklistOpen = false }
-    if (blacklistOpen) {
+    BackHandler(enabled = hubOpen) { hubOpen = false }
+    BackHandler(enabled = sourcesOpen) { sourcesOpen = false }
+    if (sourcesOpen) {
+        val db = remember(context.applicationContext) { AppDatabase.getInstance(context) }
+        val owner = context.findHostActivity() as ViewModelStoreOwner
+        val viewModel = remember(owner, db) {
+            ViewModelProvider(owner, com.lirix.app.ui.rules.SiteRulesViewModel.provideFactory(context.applicationContext, db))[com.lirix.app.ui.rules.SiteRulesViewModel::class.java]
+        }
+        Box(Modifier.fillMaxSize().background(LirixThemeTokens.colors.appBackground).testTag("settings-sources-screen")) {
+            com.lirix.app.ui.rules.SiteRulesScreen(viewModel, onBack = { sourcesOpen = false })
+        }
+    } else if (hubOpen) {
+        // The hub's view model (and its network client) exists only once this screen is opened (A1).
+        val db = remember(context.applicationContext) { AppDatabase.getInstance(context) }
+        val owner = context.findHostActivity() as ViewModelStoreOwner
+        val versionCode = remember(context.applicationContext) {
+            androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)).toInt()
+        }
+        val viewModel = remember(owner, db) {
+            ViewModelProvider(owner, com.lirix.app.ui.hub.RulesHubViewModel.provideFactory(db, versionCode))[com.lirix.app.ui.hub.RulesHubViewModel::class.java]
+        }
+        Box(Modifier.fillMaxSize().background(LirixThemeTokens.colors.appBackground).testTag("settings-hub-screen")) {
+            com.lirix.app.ui.hub.RulesHubScreen(viewModel, onBack = { hubOpen = false })
+        }
+    } else if (blacklistOpen) {
         val db = remember(context.applicationContext) { AppDatabase.getInstance(context) }
         val owner = context.findHostActivity() as ViewModelStoreOwner
         val viewModel = remember(owner, db) { ViewModelProvider(owner, BlacklistViewModel.provideFactory(db))[BlacklistViewModel::class.java] }
@@ -71,6 +99,8 @@ fun SettingsContent(onBack: () -> Unit) {
     } else SettingsScreen(themeName = theme.title, languageName = stringResource(language.titleRes), version = version,
         onTheme = { showTheme = true }, onLanguage = { showLanguage = true },
         onUpdates = { UpdateActivity.open(context) }, onBlacklist = { blacklistOpen = true }, onBack = onBack,
+        onRulesHub = { hubOpen = true },
+        onSources = { sourcesOpen = true },
         scrollState = listScroll,
         trackDataState = stringResource(if (trackDataEnabled) R.string.track_data_on else R.string.track_data_off),
         onTrackData = { showTrackData = true })
@@ -83,7 +113,8 @@ fun SettingsContent(onBack: () -> Unit) {
 fun SettingsScreen(themeName: String, languageName: String, version: String,
     onTheme: () -> Unit, onLanguage: () -> Unit, onUpdates: () -> Unit, onBlacklist: () -> Unit, onBack: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
-    trackDataState: String? = null, onTrackData: (() -> Unit)? = null) {
+    trackDataState: String? = null, onTrackData: (() -> Unit)? = null, onRulesHub: (() -> Unit)? = null,
+    onSources: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Scaffold(containerColor = colors.background, contentColor = colors.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -112,6 +143,12 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
                 SettingsRow("blacklist", stringResource(R.string.menu_blacklist), null, Icons.Default.Shield, onBlacklist)
                 onTrackData?.let {
                     SettingsRow("track-data", stringResource(R.string.track_data_title), trackDataState, Icons.Default.Insights, it)
+                }
+                onSources?.let {
+                    SettingsRow("sources", stringResource(R.string.sources_title), stringResource(R.string.sources_settings_subtitle), Icons.Default.Tune, it)
+                }
+                onRulesHub?.let {
+                    SettingsRow("rules-hub", stringResource(R.string.hub_title), stringResource(R.string.hub_settings_subtitle), Icons.Default.Public, it)
                 }
             }
         }

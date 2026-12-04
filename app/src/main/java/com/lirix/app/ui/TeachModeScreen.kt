@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.MaterialTheme
@@ -241,7 +242,7 @@ fun TeachModeScreen(
 
     fun detectTemplate(domain: String): DetectedSearchTemplate? {
         val track = boundTrack ?: return SearchTemplateDetector.detect(visitedUrls.toList(), domain, emptyList())
-        val queries = listOf(CustomRuleLyricsProvider.buildQuery(track), track.title, track.artist)
+        val queries = listOf(CustomRuleLyricsProvider.buildQuery(track), "${track.artist} ${track.title}".trim(), track.title, track.artist)
         return SearchTemplateDetector.detect(visitedUrls.toList(), domain, queries)
     }
 
@@ -260,7 +261,8 @@ fun TeachModeScreen(
         val ruleLinks = linkSelectorByPage.toMap()
         scope.launch {
             try {
-                val pageHtml = if (domain.isNotBlank() && ruleSelector.isNotBlank()) webViewRef?.let { readPageHtml(it) } else null
+                // The page is only a hint for the rule: failing to read it never stops the binding (7.3).
+                val pageHtml = if (domain.isNotBlank() && ruleSelector.isNotBlank()) webViewRef?.let { safePageHtml(it) } else null
                 withContext(Dispatchers.IO) {
                     TeachModeBindingHelper.bindManualContentToTrack(db, track, text, type, domain, sourceUrl)
                 }
@@ -275,7 +277,7 @@ fun TeachModeScreen(
                     )
                 }
                 val message = context.getString(
-                    if (type == TargetContentType.CHORDS) R.string.teach_bound_chords else R.string.teach_bound_lyrics,
+                    type.boundMessage(),
                     track.title
                 )
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -291,6 +293,27 @@ fun TeachModeScreen(
         }
     }
 
+    /**
+     * "Save as rule" without binding: the search template is found and checked automatically
+     * (owner request 2026-11-17). The manual form remains only when there is no track to check with.
+     */
+    fun startAutomaticRule() {
+        val track = boundTrack
+        val domain = contentDomain()
+        if (track == null || selectedText.isBlank() || domain.isBlank()) {
+            showSaveRuleDialog = true
+            return
+        }
+        val request = AutoRuleRequest(
+            domain, selectedSelector, TeachRuleFactory.parseStripSelectors(stripSelectorsJson), contentType, track,
+            selectedText, visitedUrls.toList(), linkSelectorByPage.toMap(), null, webViewRef?.url ?: currentUrl
+        )
+        scope.launch {
+            val pageHtml = webViewRef?.let { safePageHtml(it) }
+            TeachAutoRule.launch(context, db, request.copy(pageHtml = pageHtml), onRuleSaved, textSaved = false)
+        }
+    }
+
     fun requestBinding() {
         val track = boundTrack
         val text = selectedText
@@ -301,6 +324,10 @@ fun TeachModeScreen(
         }
         if (track == null) {
             Toast.makeText(context, R.string.teach_no_target_track, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (type == TargetContentType.SYNCED && CustomRuleLyricsProvider.normalizeSynced(text) == null) {
+            Toast.makeText(context, R.string.teach_synced_need_lrc, Toast.LENGTH_LONG).show()
             return
         }
         if (isSavingBinding) return
@@ -956,7 +983,7 @@ fun TeachModeScreen(
                                     onClick = {
                                         showSelectionTools = false
                                         if (selectedSelector.isBlank()) Toast.makeText(context, R.string.teach_need_container, Toast.LENGTH_SHORT).show()
-                                        else showSaveRuleDialog = true
+                                        else startAutomaticRule()
                                     })
                             }
                         }
@@ -979,6 +1006,12 @@ fun TeachModeScreen(
                             label = stringResource(R.string.teach_type_chords),
                             icon = { Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             onClick = { contentType = TargetContentType.CHORDS }
+                        )
+                        TypeChip(
+                            selected = contentType == TargetContentType.SYNCED,
+                            label = stringResource(R.string.teach_type_synced_short),
+                            icon = { Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            onClick = { contentType = TargetContentType.SYNCED }
                         )
                     }
 
@@ -1129,6 +1162,15 @@ fun TeachModeScreen(
             validationTrack = boundTrack
         )
     }
+}
+
+private suspend fun safePageHtml(webView: WebView): String? = try {
+    readPageHtml(webView)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Timber.w(e, "TeachMode: page HTML not read")
+    null
 }
 
 /** Rendered HTML of the open page, or null when it is too large or the page does not answer. */
@@ -1291,7 +1333,7 @@ fun SaveRuleDialog(
                 Text(
                     stringResource(
                         R.string.teach_rule_mode,
-                        stringResource(if (contentType == TargetContentType.CHORDS) R.string.teach_type_chords else R.string.teach_type_lyrics)
+                        stringResource(contentType.typeName())
                     ),
                     style = LirixMobileTypography.bodySmall,
                     color = tokens.textSecondary
@@ -1451,4 +1493,16 @@ private fun outcomeMessage(outcome: RuleOutcome): String = when (outcome) {
     is RuleOutcome.SelectorNotMatched -> stringResource(R.string.teach_outcome_selector_not_matched)
     is RuleOutcome.EmptyContent -> stringResource(R.string.teach_outcome_empty)
     RuleOutcome.Cancelled -> stringResource(R.string.teach_outcome_cancelled)
+}
+
+private fun TargetContentType.typeName(): Int = when (this) {
+    TargetContentType.LYRICS -> R.string.teach_type_lyrics
+    TargetContentType.CHORDS -> R.string.teach_type_chords
+    TargetContentType.SYNCED -> R.string.teach_type_synced
+}
+
+private fun TargetContentType.boundMessage(): Int = when (this) {
+    TargetContentType.LYRICS -> R.string.teach_bound_lyrics
+    TargetContentType.CHORDS -> R.string.teach_bound_chords
+    TargetContentType.SYNCED -> R.string.teach_bound_synced
 }

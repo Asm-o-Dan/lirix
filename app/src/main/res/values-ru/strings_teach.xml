@@ -46,6 +46,10 @@
     <string name="teach_type_label">Тип:</string>
     <string name="teach_type_lyrics">Текст</string>
     <string name="teach_type_chords">Аккорды</string>
+    <string name="teach_type_synced">Синхронный текст (LRC)</string>
+    <string name="teach_type_synced_short">LRC</string>
+    <string name="teach_bound_synced">Синхронный текст привязан к «%1$s»</string>
+    <string name="teach_synced_need_lrc">Выделите блок LRC: не меньше 5 строк вида [01:23.45], время по порядку</string>
     <string name="teach_need_selection">Сначала выделите текст или аккорды</string>
     <string name="teach_no_target_track">Целевой трек не выбран</string>
     <string name="teach_bound_lyrics">Текст привязан к «%1$s»</string>
@@ -104,4 +108,11 @@
     <string name="teach_auto_rule_not_found">Текст сохранён. Сайт %1$s не запомнен: проверочный поиск не нашёл эту песню</string>
     <string name="teach_auto_rule_blocked">Текст сохранён. Сайт %1$s не запомнен: он не отвечает на автоматические запросы</string>
     <string name="teach_auto_rule_failed">Текст сохранён. Сайт %1$s не запомнен: проверка не прошла</string>
+    <string name="teach_auto_rule_one_song">Текст сохранён. Сайт %1$s не запомнен: для другой песни из медиатеки он выдал не тот текст</string>
+    <string name="teach_rule_only_no_search">Сайт %1$s не запомнен: не удалось найти рабочий поиск по сайту</string>
+    <string name="teach_rule_only_one_song">Сайт %1$s не запомнен: правило подходит только для этой песни</string>
+    <string name="teach_rule_only_failed">Сайт %1$s не запомнен: проверочный поиск не нашёл эту песню</string>
+    <string name="teach_auto_rule_started">Подбираю правило для %1$s. Для проверки там поищу до 3 других песен из медиатеки: на этот сайт уйдут только их названия и исполнители…</string>
+    <string name="teach_auto_rule_on_unchecked">Сайт %1$s запомнен по этой песне. Других песен из медиатеки там не нашлось, поэтому проверить правило на ещё одной не удалось</string>
+    <string name="teach_auto_rule_kept_off">Правило для %1$s обновлено, но осталось выключенным: вы выключили его в «Источниках текста»</string>
 </resources>

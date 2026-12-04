@@ -1,5 +1,6 @@
 package com.lirix.app.ui
 
+import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
 import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.feature.lyrics.RuleRendererRegistry
 import com.lirix.app.feature.lyrics.RuleUrlPolicy
@@ -19,7 +20,12 @@ import java.util.UUID
 
 enum class TargetContentType {
     LYRICS,
-    CHORDS
+    CHORDS,
+    /** An LRC block with time tags (SPEC-RULES-HUB-01 §5); stored as synced lyrics. */
+    SYNCED;
+
+    /** The rule mode a rule taught on this type gets. */
+    val ruleMode: String get() = name
 }
 
 /**
@@ -58,6 +64,7 @@ object TeachModeBindingHelper {
             ?: (cached?.syncedLyricsLrc ?: track?.syncedLyrics).orEmpty()
                 .replace(Regex("""\[[^\]]*]"""), "").lines().joinToString("\n") { it.trim() }.trim()
         TargetContentType.CHORDS -> cached?.chordsAmDm.orEmpty()
+        TargetContentType.SYNCED -> (cached?.syncedLyricsLrc ?: track?.syncedLyrics).orEmpty()
     }
 
     /**
@@ -79,6 +86,8 @@ object TeachModeBindingHelper {
      * The only Tier A write path. Writes the selection to the track identified by [trackKey]
      * (captured when TeachMode opened, never the currently playing track) in one transaction.
      * LYRICS keeps the stored chords untouched; CHORDS keeps the stored plain lyrics.
+     * SYNCED stores the timed lines as synced lyrics plus their plain words; a selection that is
+     * not real LRC is refused rather than saved as plain text.
      */
     suspend fun bindManualContentToTrack(
         db: AppDatabase,
@@ -91,6 +100,9 @@ object TeachModeBindingHelper {
     ): LyricsCacheEntity {
         val text = selectedText.trim('\n', '\r')
         require(text.isNotBlank()) { "Empty selection must not overwrite stored content" }
+        val synced = if (contentType == TargetContentType.SYNCED) {
+            requireNotNull(CustomRuleLyricsProvider.normalizeSynced(text)) { "Selection is not an LRC block" }
+        } else null
         val cleanDomain = domain.lowercase(Locale.ROOT).trim().removePrefix("www.")
         val effectiveDomain = if (cleanDomain.isBlank() || isSearchEngineHost(cleanDomain)) "manual" else cleanDomain
         val trackKey = targetTrack.trackKey
@@ -101,18 +113,18 @@ object TeachModeBindingHelper {
             val latestTrack = existingTrack ?: targetTrack
             val latestLyrics = db.lyricsDao().getLyrics(trackKey)
 
-            val updatedPlain = if (contentType == TargetContentType.LYRICS) {
-                text
-            } else {
-                latestLyrics?.plainLyrics ?: latestTrack.plainLyrics
+            val updatedPlain = when (contentType) {
+                TargetContentType.LYRICS -> text
+                TargetContentType.SYNCED -> CustomRuleLyricsProvider.syncedToPlain(synced)
+                TargetContentType.CHORDS -> latestLyrics?.plainLyrics ?: latestTrack.plainLyrics
             }
             val updatedChords = if (contentType == TargetContentType.CHORDS) text else latestLyrics?.chordsAmDm
             // New manual words invalidate the old timing (pre-WIP behaviour): a synced LRC of the
             // previous text must not keep showing under a manual provider tag (AGENTS 7.1).
-            val syncedLrc = if (contentType == TargetContentType.LYRICS) {
-                null
-            } else {
-                latestLyrics?.syncedLyricsLrc ?: latestTrack.syncedLyrics
+            val syncedLrc = when (contentType) {
+                TargetContentType.LYRICS -> null
+                TargetContentType.SYNCED -> synced
+                TargetContentType.CHORDS -> latestLyrics?.syncedLyricsLrc ?: latestTrack.syncedLyrics
             }
             val userNotes = latestLyrics?.userNotes ?: latestTrack.userNotes
 
@@ -293,7 +305,7 @@ object TeachRuleFactory {
                 })
             }
             put("content", JSONObject().apply {
-                put("mode", if (contentType == TargetContentType.CHORDS) "CHORDS" else "LYRICS")
+                put("mode", contentType.ruleMode)
                 put("contentSelector", contentSelector)
                 if (contentType == TargetContentType.CHORDS) put("chordsSelector", contentSelector)
                 put("stripSelectors", JSONArray(stripSelectors))

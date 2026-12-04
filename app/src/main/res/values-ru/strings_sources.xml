@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Настройки → Источники текста (intake SITE_RULES_SOURCES_20261118) -->
+    <string name="sources_title">Источники текста</string>
+    <string name="sources_settings_subtitle">Правила сайтов: включить, выключить, удалить</string>
+    <string name="sources_intro">Правило учит Lirix брать тексты с сайта. Выключенное правило в поиске не участвует. Проверка ищет на сайте правила до 3 песен из вашей медиатеки: туда уходят только их названия и исполнители.</string>
+    <string name="sources_empty">Правил сайтов пока нет. Их создают Teach Mode и хаб правил.</string>
+    <string name="sources_state_on">Включено</string>
+    <string name="sources_state_off">Выключено</string>
+    <string name="sources_state_draft">Черновик: не проверено</string>
+    <string name="sources_origin_own">Своё</string>
+    <string name="sources_origin_hub">Из хаба</string>
+    <string name="sources_origin_built_in">Встроенное</string>
+    <string name="sources_switch">Использовать %1$s</string>
+    <string name="sources_check">Проверить</string>
+    <string name="sources_more">Ещё действия для %1$s</string>
+    <string name="sources_export">Экспорт</string>
+    <string name="sources_delete">Удалить</string>
+    <string name="sources_delete_title">Удалить правило?</string>
+    <string name="sources_delete_message">Правило для %1$s будет удалено. Отменить это нельзя; уже найденные тексты останутся.</string>
+    <string name="sources_deleted">Правило для %1$s удалено</string>
+    <string name="sources_cancel">Отмена</string>
+    <string name="sources_checked_on">%1$s прошло проверку и включено</string>
+    <string name="sources_checked_ok">%1$s прошло проверку</string>
+    <string name="sources_checked_failed">%1$s выдало не тот текст для другой песни. Правило не включено</string>
+    <string name="sources_checked_changed">Правило для %1$s изменилось во время проверки, ничего не сохранено</string>
+    <string name="sources_nothing_found_title">Песни не нашлись</string>
+    <string name="sources_nothing_found_message">Ни одна из ваших песен не нашлась на %1$s, поэтому правило не удалось проверить. Включить без проверки?</string>
+    <string name="sources_enable_unchecked">Включить</string>
+    <string name="sources_keep_off">Не включать</string>
+    <string name="sources_action_failed">Не удалось изменить правило для %1$s</string>
+    <string name="sources_checked_failed_on">%1$s выдало не тот текст для другой песни. Если тексты с него неверные, выключите правило</string>
+    <string name="sources_checked_nothing">Ни одна из ваших песен не нашлась на %1$s, проверить правило не удалось</string>
+</resources>

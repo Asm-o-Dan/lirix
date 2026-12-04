@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings → Lyrics sources (intake SITE_RULES_SOURCES_20261118) -->
+    <string name="sources_title">Lyrics sources</string>
+    <string name="sources_settings_subtitle">Site rules: switch on, off or delete</string>
+    <string name="sources_intro">Site rules teach Lirix to take lyrics from a site. A rule that is off is not used in search. Checking a rule searches up to 3 songs of your library on its site: only their titles and artists go there.</string>
+    <string name="sources_empty">No site rules yet. Teach Mode and the rules hub create them.</string>
+    <string name="sources_state_on">On</string>
+    <string name="sources_state_off">Off</string>
+    <string name="sources_state_draft">Draft: not checked</string>
+    <string name="sources_origin_own">Yours</string>
+    <string name="sources_origin_hub">From the hub</string>
+    <string name="sources_origin_built_in">Built in</string>
+    <string name="sources_switch">Use %1$s</string>
+    <string name="sources_check">Check</string>
+    <string name="sources_more">More actions for %1$s</string>
+    <string name="sources_export">Export</string>
+    <string name="sources_delete">Delete</string>
+    <string name="sources_delete_title">Delete the rule?</string>
+    <string name="sources_delete_message">The rule for %1$s will be deleted. This cannot be undone; lyrics already found stay.</string>
+    <string name="sources_deleted">The rule for %1$s is deleted</string>
+    <string name="sources_cancel">Cancel</string>
+    <string name="sources_checked_on">%1$s passed the check and is on</string>
+    <string name="sources_checked_ok">%1$s passed the check</string>
+    <string name="sources_checked_failed">%1$s gave a wrong text for another song. It was not switched on</string>
+    <string name="sources_checked_changed">The rule for %1$s changed during the check; nothing was saved</string>
+    <string name="sources_nothing_found_title">No song found</string>
+    <string name="sources_nothing_found_message">None of your songs was found on %1$s, so the rule could not be checked. Switch it on without a check?</string>
+    <string name="sources_enable_unchecked">Switch on</string>
+    <string name="sources_keep_off">Keep off</string>
+    <string name="sources_action_failed">Could not change the rule for %1$s</string>
+    <string name="sources_checked_failed_on">%1$s gave a wrong text for another song. If its lyrics look wrong, switch it off</string>
+    <string name="sources_checked_nothing">None of your songs was found on %1$s, so the rule could not be checked</string>
+</resources>

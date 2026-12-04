@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Хаб правил (SPEC-RULES-HUB-01 §6) -->
+    <string name="hub_title">Хаб правил</string>
+    <string name="hub_settings_subtitle">Правила сайтов от других пользователей</string>
+    <string name="hub_intro">Правило учит Lirix брать тексты с одного сайта. При установке оно проверяется на 3 песнях из вашей медиатеки: их названия и исполнители уйдут только на этот сайт.</string>
+    <string name="hub_search">Поиск по сайту</string>
+    <string name="hub_filter_all">Все</string>
+    <string name="hub_mode_mixed">Текст и аккорды</string>
+    <string name="hub_loading">Загружаем каталог…</string>
+    <string name="hub_not_configured">В этой версии каталог ещё не подключён.</string>
+    <string name="hub_offline">Нет связи с каталогом.</string>
+    <string name="hub_error">Каталог не прошёл проверку и не загружен.</string>
+    <string name="hub_error_http">Каталог недоступен (ошибка %1$d).</string>
+    <string name="hub_retry">Повторить</string>
+    <string name="hub_empty">Подходящих правил нет.</string>
+    <string name="hub_hidden">Скрыто: %1$d (нужна новая версия Lirix или правило сломано)</string>
+    <string name="hub_entry_meta">%1$s · %2$s · v%3$d</string>
+    <string name="hub_install">Установить</string>
+    <string name="hub_update">Обновить</string>
+    <string name="hub_check_again">Проверить снова</string>
+    <string name="hub_installed">Установлено</string>
+    <string name="hub_draft">Черновик: выключено до проверки</string>
+    <string name="hub_changed_by_user">Изменено вами — не обновляется</string>
+    <string name="hub_result_activated">Правило «%1$s» включено</string>
+    <string name="hub_result_failed">«%1$s» не прошло проверку и не включено</string>
+    <string name="hub_result_changed">Вы меняли «%1$s», правило оставлено как есть</string>
+    <string name="hub_result_refused">«%1$s» отклонено: файл не прошёл проверку</string>
+    <string name="hub_result_update_unchecked">Новую версию «%1$s» не удалось проверить, работает прежняя</string>
+    <string name="hub_nothing_found_title">Песни не нашлись</string>
+    <string name="hub_nothing_found_message">Ни одна из ваших песен не нашлась на %1$s, поэтому правило не удалось проверить. Включить всё равно?</string>
+    <string name="hub_enable_anyway">Включить</string>
+    <string name="hub_keep_draft">Не включать</string>
+    <string name="hub_publish">Отправить в хаб правил</string>
+    <string name="hub_publish_copied">Файл правила скопирован. Вставьте его на GitHub и добавьте две песни в «checks»</string>
+    <string name="hub_publish_no_search">Правилу для хаба нужен поиск по сайту: сначала откройте страницу поиска</string>
+    <string name="hub_publish_rejected">Правило не подходит под требования хаба</string>
+    <string name="hub_result_updated_off">«%1$s» обновлено и осталось выключенным, как вы его оставили</string>
+    <string name="hub_switched_off">Выключено вами</string>
+</resources>

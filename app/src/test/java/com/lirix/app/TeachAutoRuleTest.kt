@@ -211,16 +211,236 @@ class TeachAutoRuleTest {
         }
     }
 
+    // Owner request 2026-11-17: without a site search of the user's, common search addresses are
+    // tried. A guess counts only when the real engine finds the bound text through it.
+
     @Test
-    fun without_any_search_nothing_is_requested_and_nothing_is_guessed() = runBlocking {
-        var checks = 0
+    fun without_the_users_search_a_common_search_address_is_found_and_checked() = runBlocking {
         val result = TeachAutoRule.synthesize(amdmRequest(visited = listOf(expectedUrl("amdm"))), emptyList()) {
-            checks++
-            RuleOutcome.Cancelled
+            CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true)
         }
-        assertEquals(0, checks)
-        assertEquals(AutoRuleFailure.NO_SEARCH, (result as AutoRuleResult.NotActivated).reason)
-        assertFalse(result.draft!!.isEnabled)
+        if (result !is AutoRuleResult.Activated) fail("Expected an active rule, got $result") else {
+            assertEquals("https://amdm.ru/search/?q={query}", CustomRuleLyricsProvider.parseConfig(result.rule.ruleJson, "", "").searchUrlTemplate)
+        }
+    }
+
+    @Test
+    fun failed_guesses_are_reported_as_no_search_and_never_stored() = runBlocking {
+        val tried = mutableListOf<String?>()
+        val result = TeachAutoRule.synthesize(amdmRequest(visited = listOf(expectedUrl("amdm"))), emptyList()) {
+            tried += CustomRuleLyricsProvider.parseConfig(it.ruleJson, "", "").searchUrlTemplate
+            RuleOutcome.NotFound("x", "q")
+        }
+        assertEquals(
+            listOf(
+                "https://amdm.ru/search?q={query}", "https://amdm.ru/search/?q={query}", "https://amdm.ru/?s={query}",
+                "https://amdm.ru/search/{query}", "https://amdm.ru/search?query={query}", "https://amdm.ru/search.php?q={query}",
+                "https://amdm.ru/index.php?do=search&subaction=search&story={query}"
+            ),
+            tried
+        )
+        if (result !is AutoRuleResult.NotActivated) fail("Expected no activation, got $result") else {
+            assertEquals(AutoRuleFailure.NO_SEARCH, result.reason)
+            assertFalse(result.draft!!.isEnabled)
+            assertNull("A guess is not kept as the draft's search", CustomRuleLyricsProvider.parseConfig(result.draft!!.ruleJson, "", "").searchUrlTemplate)
+        }
+    }
+
+    @Test
+    fun guesses_stay_on_the_rule_site() {
+        val request = amdmRequest().copy(pageUrl = "https://evil.example/page")
+        TeachAutoRule.guessedTemplates(request, emptyList()).forEach { assertTrue(it, it.startsWith("https://amdm.ru/")) }
+        assertFalse(TeachAutoRule.guessedTemplates(amdmRequest(), listOf("https://amdm.ru/search/?q={query}")).contains("https://amdm.ru/search/?q={query}"))
+    }
+
+    // --- Second song (owner request 2026-11-17: a rule must not work for one song only) ---
+
+    private val otherSong = (1..10).joinToString("\n") { "river lantern verse $it carries quiet harbour bells home" }
+    private fun success(text: String) = RuleOutcome.Success(text, "https://amdm.ru/song/2", null, null, 1f, "LYRICS", usedWebView = false)
+    private fun probe(knownText: String?) = com.lirix.app.ui.RuleProbe(track("Harbour", "Quiet Bells"), knownText)
+
+    @Test
+    fun a_site_that_returns_the_taught_text_for_another_song_is_not_switched_on() = runBlocking {
+        val taught = expectedText("amdm")
+        var probed = 0
+        val result = TeachAutoRule.synthesize(
+            amdmRequest(), emptyList(),
+            probes = listOf(probe(null)),
+            checkProbe = { _, t -> probed++; assertEquals("Harbour", t.title); success(taught) }
+        ) { CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true) }
+        assertEquals(1, probed)
+        if (result !is AutoRuleResult.NotActivated) fail("Expected no activation, got $result") else {
+            assertEquals(AutoRuleFailure.ONLY_THIS_SONG, result.reason)
+            assertFalse(result.draft!!.isEnabled)
+        }
+    }
+
+    @Test
+    fun a_second_song_with_its_own_text_confirms_the_rule() = runBlocking {
+        val result = TeachAutoRule.synthesize(
+            amdmRequest(), emptyList(),
+            probes = listOf(probe(otherSong)),
+            checkProbe = { _, _ -> success(otherSong) }
+        ) { CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true) }
+        assertTrue("got $result", result is AutoRuleResult.Activated && result.checkedOnAnotherSong)
+    }
+
+    @Test
+    fun songs_missing_on_the_site_do_not_block_the_rule() = runBlocking {
+        var probed = 0
+        val result = TeachAutoRule.synthesize(
+            amdmRequest(), emptyList(),
+            probes = listOf(probe(null), probe(otherSong), probe(null)),
+            checkProbe = { _, _ -> probed++; RuleOutcome.NotFound("x", "q") }
+        ) { CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true) }
+        assertEquals("every probe is tried before giving up", 3, probed)
+        assertTrue("got $result", result is AutoRuleResult.Activated)
+        assertFalse("the user is told it was not checked on another song", (result as AutoRuleResult.Activated).checkedOnAnotherSong)
+    }
+
+    @Test
+    fun probe_verdicts_follow_the_rules() {
+        val taught = expectedText("amdm")
+        fun judge(mode: String, known: String?, outcome: RuleOutcome) = TeachAutoRule.judgeProbe(mode, taught, probe(known), outcome)
+        assertEquals(com.lirix.app.ui.ProbeVerdict.PASSED, judge("LYRICS", otherSong, success(otherSong)))
+        assertEquals("known words differ", com.lirix.app.ui.ProbeVerdict.FAILED, judge("LYRICS", "completely different words about mountains and snow fields far away", success(otherSong)))
+        assertEquals("same block as the taught song", com.lirix.app.ui.ProbeVerdict.FAILED, judge("LYRICS", null, success(taught)))
+        assertEquals("too short to be a song", com.lirix.app.ui.ProbeVerdict.FAILED, judge("LYRICS", null, success("Popular songs\nTop 100")))
+        assertEquals("unknown words: structure is enough", com.lirix.app.ui.ProbeVerdict.PASSED, judge("LYRICS", null, success(otherSong)))
+        assertEquals("chords are not compared word by word", com.lirix.app.ui.ProbeVerdict.PASSED, judge("CHORDS", "completely different words", success(otherSong)))
+        assertEquals("selector found nothing", com.lirix.app.ui.ProbeVerdict.FAILED, judge("LYRICS", null, RuleOutcome.SelectorNotMatched("u", false)))
+        assertEquals(com.lirix.app.ui.ProbeVerdict.INCONCLUSIVE, judge("LYRICS", null, RuleOutcome.NotFound("u", "q")))
+        // SYNCED: time tags are not words, so a known plain text still matches its LRC.
+        val otherLrc = otherSong.lines().filter { it.isNotBlank() }.mapIndexed { i, line -> "[00:${(10 + i * 3).toString().padStart(2, '0')}.00] $line" }.joinToString("\n")
+        assertEquals("LRC of the known song", com.lirix.app.ui.ProbeVerdict.PASSED, judge("SYNCED", otherSong, success(otherLrc)))
+        assertEquals("LRC of another song", com.lirix.app.ui.ProbeVerdict.FAILED, judge("SYNCED", "completely different words about mountains and snow fields far away", success(otherLrc)))
+        assertEquals(com.lirix.app.ui.ProbeVerdict.INCONCLUSIVE, judge("LYRICS", null, RuleOutcome.LowConfidence("u", "q", null)))
+    }
+
+    @Test
+    fun probes_are_other_known_songs_in_the_same_script() {
+        fun t(title: String, artist: String, lyrics: String? = null, pkg: String = "org.telegram.messenger") =
+            TrackEntity(trackKey = "${artist}_$title", title = title, artist = artist, sourcePackage = pkg, plainLyrics = lyrics)
+        val library = listOf(
+            t(amdmTrack.title, amdmTrack.artist, "свои слова"),            // the taught song itself
+            t("Song", "Unknown Artist", "x"),                               // cannot be searched
+            t("English", "Band", "words in latin letters only"),            // known, other script
+            t("Без текста", "Группа", pkg = "ru.yandex.music"),              // same script, words unknown, music app
+            t("Голосовое", "Мама"),                                          // a messenger voice note: never sent
+            t("Огни над рекой (Live)", "Тихий Причал", "те же слова"),       // a version of the taught song
+            t("Запрет", "Кто-то", "слова в чёрном списке"),                  // blacklisted by the user
+            t("Дорога", "Ансамбль", "слова этой песни по-русски"),          // known, same script
+            t("дорога", "ансамбль", "дубликат")                              // same song again
+        )
+        val blacklist = listOf(
+            com.lirix.app.storage.blacklist.BlacklistRuleEntity(
+                id = "b1",
+                pattern = "Запрет",
+                ruleType = com.lirix.app.storage.blacklist.BlacklistRuleType.TITLE,
+                matchMode = com.lirix.app.storage.blacklist.BlacklistMatchMode.EXACT
+            )
+        )
+        val picked = TeachAutoRule.pickProbes(amdmTrack, expectedText("amdm"), library, blacklist = blacklist).map { it.track.title }
+        assertEquals(listOf("Дорога", "English", "Без текста"), picked)
+    }
+
+    // Synthetic songs written for this test: full of the same common words, but different songs.
+    private val songA = listOf(
+        "I walk the road to you and I know the night is long",
+        "You tell me that the light is gone and I am not alone",
+        "I hold the line for you tonight and I will not let go",
+        "The rain is on the window and the town is calling me",
+        "I know that you are waiting there and I am on my way",
+        "So tell me that you need me now and I will find the door",
+        "I walk the road to you and I know the night is long",
+        "And all the stars are falling down and I am coming home"
+    ).joinToString("\n")
+    private val songB = listOf(
+        "You are the fire in the dark and I can feel the heat",
+        "I see you dancing in the street and I am on my knees",
+        "The summer is a broken song and you are in my head",
+        "I want to keep you in my arms and never let you leave",
+        "You are the fire in the dark and I can feel the heat",
+        "And all the city lights are gold and I can see your face",
+        "I want to be the one for you when all the music fades",
+        "So hold me till the morning comes and say you want me too"
+    ).joinToString("\n")
+
+    @Test
+    fun two_different_songs_full_of_common_words_are_not_the_same_block() {
+        // Review 2026-11-18: almost half of these words are shared, yet they are two songs.
+        assertTrue(TeachAutoRule.similarity(songA, songB) > 0.4)
+        assertEquals(com.lirix.app.ui.ProbeVerdict.PASSED, TeachAutoRule.judgeProbe("LYRICS", songA, probe(null), success(songB)))
+        assertEquals(com.lirix.app.ui.ProbeVerdict.PASSED, TeachAutoRule.judgeProbe("LYRICS", songA, probe(songB), success(songB)))
+        assertEquals("the taught block again", com.lirix.app.ui.ProbeVerdict.FAILED, TeachAutoRule.judgeProbe("LYRICS", songA, probe(null), success(songA)))
+        assertEquals(
+            "the taught block inside a bigger page",
+            com.lirix.app.ui.ProbeVerdict.FAILED,
+            TeachAutoRule.judgeProbe("LYRICS", songA, probe(null), success("Popular now\nTop songs\n" + songA + "\nComments"))
+        )
+    }
+
+    @Test
+    fun a_page_without_the_block_does_not_sink_the_rule_when_another_song_confirms_it() = runBlocking {
+        val answers = ArrayDeque(listOf<RuleOutcome>(RuleOutcome.EmptyContent("u"), success(otherSong)))
+        val result = TeachAutoRule.synthesize(
+            amdmRequest(), emptyList(),
+            probes = listOf(probe(null), probe(otherSong)),
+            checkProbe = { _, _ -> answers.removeFirst() }
+        ) { CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true) }
+        assertTrue("got $result", result is AutoRuleResult.Activated && result.checkedOnAnotherSong)
+    }
+
+    @Test
+    fun pages_without_the_block_and_no_confirmation_keep_the_rule_off() = runBlocking {
+        val answers = ArrayDeque(listOf<RuleOutcome>(RuleOutcome.SelectorNotMatched("u", false), RuleOutcome.NotFound("x", "q")))
+        val result = TeachAutoRule.synthesize(
+            amdmRequest(), emptyList(),
+            probes = listOf(probe(null), probe(null)),
+            checkProbe = { _, _ -> answers.removeFirst() }
+        ) { CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true) }
+        if (result !is AutoRuleResult.NotActivated) fail("Expected no activation, got $result") else {
+            assertEquals(AutoRuleFailure.ONLY_THIS_SONG, result.reason)
+        }
+    }
+
+    @Test
+    fun a_cancelled_probe_stops_everything() = runBlocking {
+        val result = TeachAutoRule.synthesize(
+            amdmRequest(), emptyList(),
+            probes = listOf(probe(null)),
+            checkProbe = { _, _ -> RuleOutcome.Cancelled }
+        ) { CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true) }
+        assertEquals(AutoRuleResult.Skipped, result)
+    }
+
+    @Test
+    fun hidden_tokens_never_enter_the_search_template() {
+        val html = """<form role="search" action="/find">
+            <input type="hidden" name="csrf_token" value="a1b2c3">
+            <input type="hidden" name="sid" value="42">
+            <input type="hidden" name="ref" value="f8e9a7b6c5d4e3f2a1b0">
+            <input type="hidden" name="lang" value="ru">
+            <input name="w"></form>"""
+        assertEquals(
+            listOf("https://x.com/find?lang=ru&w={query}"),
+            SearchFormDetector.detect(html, "https://x.com/artist/song", "x.com")
+        )
+    }
+
+    @Test
+    fun a_rule_the_user_touched_during_the_check_is_not_overwritten() {
+        fun rule(updatedAt: Long, enabled: Boolean = true) = CustomLyricsRuleEntity(
+            id = "r1", domain = "amdm.ru", name = "amdm",
+            ruleJson = """{"schemaVersion":2,"status":"ACTIVE","content":{"mode":"LYRICS","contentSelector":"pre"}}""",
+            isEnabled = enabled, updatedAt = updatedAt
+        )
+        assertTrue(TeachAutoRule.unchangedSince(listOf(rule(1)), listOf(rule(1)), "LYRICS"))
+        assertTrue("nothing before, nothing after", TeachAutoRule.unchangedSince(emptyList(), emptyList(), "LYRICS"))
+        assertFalse("edited meanwhile", TeachAutoRule.unchangedSince(listOf(rule(1)), listOf(rule(2)), "LYRICS"))
+        assertFalse("switched off meanwhile", TeachAutoRule.unchangedSince(listOf(rule(1)), listOf(rule(1, enabled = false)), "LYRICS"))
+        assertFalse("created meanwhile", TeachAutoRule.unchangedSince(emptyList(), listOf(rule(1)), "LYRICS"))
+        assertTrue("other content types do not matter", TeachAutoRule.unchangedSince(emptyList(), listOf(rule(1)), "CHORDS"))
     }
 
     @Test
@@ -247,6 +467,14 @@ class TeachAutoRuleTest {
             CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true)
         }
         assertNull("A working rule is not replaced by an unchecked draft", (failed as AutoRuleResult.NotActivated).draft)
+
+        // Switched off in Settings → Lyrics sources: re-teaching updates it but does not switch it on (7.1).
+        val off = TeachAutoRule.synthesize(amdmRequest(), listOf(old.copy(isEnabled = false))) {
+            CustomRuleLyricsProvider(it, amdmFetcher()).resolve(amdmTrack, allowDraft = true)
+        } as AutoRuleResult.Activated
+        assertTrue(off.keptOff)
+        assertFalse(off.rule.isEnabled)
+        assertEquals("pre.b-podbor__text", CustomRuleLyricsProvider.parseConfig(off.rule.ruleJson, "", "").contentSelector)
     }
 
     @Test

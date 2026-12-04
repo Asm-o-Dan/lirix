@@ -250,6 +250,45 @@ class TeachModeSelectorTest {
     }
 
     @Test
+    fun binding_synced_stores_the_timed_lines_and_their_words_and_keeps_chords() = runBlocking {
+        val track = seedTrack("k_synced", plain = "old", chords = "Em  D\nold chords")
+        // Page selection: LRC tags, then timed lines; the [ar:] tag is not a lyric line.
+        val selection = "[ar:Echo Lane]\n[00:01.00] First\n[00:02.50] Second\n[00:04.00] Third\n[00:05.20] Fourth\n[00:07.00] Fifth"
+
+        TeachModeBindingHelper.bindManualContentToTrack(db, track, selection, TargetContentType.SYNCED, "lrc.example.com")
+
+        val expectedLrc = "[00:01.00] First\n[00:02.50] Second\n[00:04.00] Third\n[00:05.20] Fourth\n[00:07.00] Fifth"
+        val cache = db.lyricsDao().getLyrics("k_synced")!!
+        assertEquals(expectedLrc, cache.syncedLyricsLrc)
+        assertEquals(expectedLrc, db.musicDao().getTrackByKey("k_synced")!!.syncedLyrics)
+        assertEquals("First\nSecond\nThird\nFourth\nFifth", cache.plainLyrics)
+        assertEquals("Em  D\nold chords", cache.chordsAmDm)
+        assertEquals("USER:teach:lrc.example.com", LyricsAttribution.decode(cache.sourceAttributionJson).lyrics?.sourceId)
+    }
+
+    @Test
+    fun binding_synced_refuses_plain_words_and_leaves_stored_lyrics_alone() = runBlocking {
+        val track = seedTrack("k_synced_plain", plain = "Keep me", chords = null)
+
+        val failure = runCatching {
+            TeachModeBindingHelper.bindManualContentToTrack(db, track, "One\nTwo\nThree\nFour\nFive\nSix", TargetContentType.SYNCED, "lrc.example.com")
+        }.exceptionOrNull()
+
+        assertTrue("got $failure", failure is IllegalArgumentException)
+        assertEquals("Keep me", db.musicDao().getTrackByKey("k_synced_plain")!!.plainLyrics)
+        assertEquals("[00:01.00] Line 1", db.lyricsDao().getLyrics("k_synced_plain")!!.syncedLyricsLrc)
+    }
+
+    @Test
+    fun a_rule_taught_on_lrc_is_a_synced_rule() {
+        val rule = TeachRuleFactory.buildRule(
+            id = "r", domain = "lrc.example.com", contentSelector = "pre.lrc", stripSelectors = emptyList(),
+            contentType = TargetContentType.SYNCED, searchTemplate = null, resultSelector = null, activate = false
+        )
+        assertEquals("SYNCED", CustomRuleLyricsProvider.parseConfig(rule.ruleJson, rule.domain, rule.name).mode)
+    }
+
+    @Test
     fun binding_writes_only_the_captured_track_and_inserts_it_when_missing() = runBlocking {
         val other = seedTrack("k_other", plain = "Other song text", chords = null)
         val captured = TrackEntity(trackKey = "k_new", title = "New", artist = "A", sourcePackage = "p")

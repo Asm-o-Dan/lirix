@@ -310,6 +310,30 @@ fun ExportRuleDialog(
                         Text("Поделиться", color = AppColors.AmoledBlack, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+
+                // SPEC-RULES-HUB-01 §8: the hub file goes to the clipboard and GitHub opens; Lirix sends nothing.
+                TextButton(
+                    onClick = {
+                        when (val prepared = com.lirix.app.ui.hub.RulesHubPublish.prepare(rule)) {
+                            is com.lirix.app.ui.hub.RulesHubPublish.Prepared.Ready -> {
+                                clipboardManager.setText(AnnotatedString(prepared.text))
+                                Toast.makeText(context, context.getString(com.lirix.app.R.string.hub_publish_copied), Toast.LENGTH_LONG).show()
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(prepared.newFileUrl)))
+                                }
+                            }
+                            is com.lirix.app.ui.hub.RulesHubPublish.Prepared.Rejected -> {
+                                val reason = if (com.lirix.app.rules.RuleViolation.TEMPLATE_MISSING in prepared.violations) {
+                                    context.getString(com.lirix.app.R.string.hub_publish_no_search)
+                                } else context.getString(com.lirix.app.R.string.hub_publish_rejected)
+                                Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(androidx.compose.ui.res.stringResource(com.lirix.app.R.string.hub_publish), color = AppColors.HyperViolet)
+                }
             }
         }
     }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rules hub (SPEC-RULES-HUB-01 §6) -->
+    <string name="hub_title">Rules hub</string>
+    <string name="hub_settings_subtitle">Site rules shared by other users</string>
+    <string name="hub_intro">A rule teaches Lirix to take lyrics from one site. Installing checks it on up to 3 songs of your library: their titles and artists are sent to that site only.</string>
+    <string name="hub_search">Search by site</string>
+    <string name="hub_filter_all">All</string>
+    <string name="hub_mode_mixed">Lyrics and chords</string>
+    <string name="hub_loading">Loading the catalogue…</string>
+    <string name="hub_not_configured">The catalogue is not connected in this version yet.</string>
+    <string name="hub_offline">No connection to the catalogue.</string>
+    <string name="hub_error">The catalogue failed its check and was not used.</string>
+    <string name="hub_error_http">The catalogue is unavailable (error %1$d).</string>
+    <string name="hub_retry">Retry</string>
+    <string name="hub_empty">No rules match.</string>
+    <string name="hub_hidden">Hidden: %1$d (they need a newer Lirix or are broken)</string>
+    <string name="hub_entry_meta">%1$s · %2$s · v%3$d</string>
+    <string name="hub_install">Install</string>
+    <string name="hub_update">Update</string>
+    <string name="hub_check_again">Check again</string>
+    <string name="hub_installed">Installed</string>
+    <string name="hub_draft">Draft: off until it passes a check</string>
+    <string name="hub_changed_by_user">Changed by you: not updated</string>
+    <string name="hub_result_activated">“%1$s” is on</string>
+    <string name="hub_result_failed">“%1$s” did not pass the check and stays off</string>
+    <string name="hub_result_changed">You changed “%1$s”, so it was left as it is</string>
+    <string name="hub_result_refused">“%1$s” was refused: the file failed its check</string>
+    <string name="hub_result_update_unchecked">The new version of “%1$s” could not be checked; the current one keeps working</string>
+    <string name="hub_nothing_found_title">No song found</string>
+    <string name="hub_nothing_found_message">None of your songs was found on %1$s, so the rule could not be checked. Switch it on anyway?</string>
+    <string name="hub_enable_anyway">Switch on</string>
+    <string name="hub_keep_draft">Keep off</string>
+    <string name="hub_publish">Send to the rules hub</string>
+    <string name="hub_publish_copied">The rule file is copied. Paste it on GitHub and add two songs to "checks"</string>
+    <string name="hub_publish_no_search">A hub rule needs a site search: teach the search page first</string>
+    <string name="hub_publish_rejected">This rule does not meet the hub requirements</string>
+    <string name="hub_result_updated_off">“%1$s” is updated and stays off, as you set it</string>
+    <string name="hub_switched_off">Switched off by you</string>
+</resources>

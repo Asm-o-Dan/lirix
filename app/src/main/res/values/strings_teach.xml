@@ -42,6 +42,10 @@
     <string name="teach_type_label">Type:</string>
     <string name="teach_type_lyrics">Lyrics</string>
     <string name="teach_type_chords">Chords</string>
+    <string name="teach_type_synced">Synced lyrics (LRC)</string>
+    <string name="teach_type_synced_short">LRC</string>
+    <string name="teach_bound_synced">Synced lyrics attached to “%1$s”</string>
+    <string name="teach_synced_need_lrc">Select an LRC block: at least 5 lines like [01:23.45], with times in order</string>
     <string name="teach_need_selection">Select lyrics or chords first</string>
     <string name="teach_no_target_track">No target track selected</string>
     <string name="teach_bound_lyrics">Lyrics attached to “%1$s”</string>
@@ -100,4 +104,11 @@
     <string name="teach_auto_rule_not_found">Text saved. %1$s was not remembered: the test search did not find this song</string>
     <string name="teach_auto_rule_blocked">Text saved. %1$s was not remembered: it does not answer automatic requests</string>
     <string name="teach_auto_rule_failed">Text saved. %1$s was not remembered: the check did not pass</string>
+    <string name="teach_auto_rule_one_song">Text saved. %1$s was not remembered: for another song from your library it returned the wrong text</string>
+    <string name="teach_rule_only_no_search">%1$s was not remembered: no working site search was found</string>
+    <string name="teach_rule_only_one_song">%1$s was not remembered: the rule works only for this song</string>
+    <string name="teach_rule_only_failed">%1$s was not remembered: the test search did not find this song</string>
+    <string name="teach_auto_rule_started">Looking for a rule for %1$s. To check it, up to 3 other songs of your library are searched there: only their titles and artists go to that site…</string>
+    <string name="teach_auto_rule_on_unchecked">%1$s remembered for this song. No other song of your library was found there, so it could not be checked on another one</string>
+    <string name="teach_auto_rule_kept_off">The rule for %1$s is updated but stays off: you switched it off in Lyrics sources</string>
 </resources>
