@@ -4,3 +4,6 @@
 # Ensure shell scripts and gradlew wrapper always keep Unix LF
 gradlew text eol=lf
 *.sh text eol=lf
+
+# Rules hub golden catalogue: SHA-256 is over exact bytes, never convert line endings
+shared/src/desktopTest/resources/hub/catalog/** -text
