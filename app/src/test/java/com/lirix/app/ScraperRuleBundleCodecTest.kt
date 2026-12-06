@@ -369,4 +369,57 @@ class ScraperRuleBundleCodecTest {
         val result = ScraperRuleBundleCodec.deserializeAndValidate(exported.toString())
         assertTrue(result.exceptionOrNull() is SecurityException)
     }
+
+    @Test
+    fun imported_bundle_with_active_status_is_forced_to_draft_and_makes_no_requests() = kotlinx.coroutines.runBlocking {
+        val activeClaim = JSONObject(ScraperRuleBundleCodec.serialize(createSampleRule())).apply {
+            put("status", "ACTIVE")
+            getJSONObject("content").put("status", "ACTIVE")
+        }.toString()
+        val imported = ScraperRuleBundleCodec.deserializeAndValidate(activeClaim).getOrThrow()
+        assertEquals("DRAFT", CustomRuleLyricsProvider.parseConfig(imported.ruleJson, imported.domain, imported.name).status)
+
+        val requests = mutableListOf<String>()
+        val track = com.lirix.app.storage.TrackEntity(trackKey = "k", title = "Rain", artist = "Echo Lane", sourcePackage = "p")
+        val fetcher = com.lirix.app.feature.lyrics.RuleFetcher { url, _ ->
+            requests += url
+            com.lirix.app.feature.lyrics.RuleFetchResult.Failure(url)
+        }
+        val outcome = CustomRuleLyricsProvider(imported, fetcher).resolve(track)
+        assertEquals(com.lirix.app.feature.lyrics.RuleOutcome.Draft, outcome)
+        assertTrue("Draft must not perform network requests: $requests", requests.isEmpty())
+    }
+
+    @Test
+    fun bundle_with_public_suffix_credentials_or_custom_port_is_rejected() {
+        val base = JSONObject(ScraperRuleBundleCodec.serialize(createSampleRule()))
+
+        for (suffix in listOf("co.uk", "github.io")) {
+            val bad = JSONObject(base.toString()).apply {
+                put("domain", suffix)
+                getJSONObject("search").put("urlTemplate", "https://$suffix/search?q={query}")
+                val cs = ScraperRuleBundleCodec.computeChecksum(2, suffix, "#texts .string_ru", searchUrlTemplate = "https://$suffix/search?q={query}", author = "lirix_community", version = 1, mode = "LYRICS")
+                put("checksum", cs)
+                getJSONObject("meta").put("checksum", cs)
+            }.toString()
+            val res = ScraperRuleBundleCodec.deserializeAndValidate(bad)
+            assertTrue("Public suffix $suffix must be rejected", res.isFailure)
+            assertTrue(res.exceptionOrNull() is SecurityException)
+        }
+
+        for (badUrl in listOf(
+            "https://user:pass@amalgama-lab.com/search?q={query}",
+            "https://amalgama-lab.com:8443/search?q={query}"
+        )) {
+            val bad = JSONObject(base.toString()).apply {
+                getJSONObject("search").put("urlTemplate", badUrl)
+                val cs = ScraperRuleBundleCodec.computeChecksum(2, "amalgama-lab.com", "#texts .string_ru", searchUrlTemplate = badUrl, author = "lirix_community", version = 1, mode = "LYRICS")
+                put("checksum", cs)
+                getJSONObject("meta").put("checksum", cs)
+            }.toString()
+            val res = ScraperRuleBundleCodec.deserializeAndValidate(bad)
+            assertTrue("Unsafe template $badUrl must be rejected", res.isFailure)
+            assertTrue(res.exceptionOrNull() is SecurityException)
+        }
+    }
 }

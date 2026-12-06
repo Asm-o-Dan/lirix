@@ -78,7 +78,20 @@ internal fun DesktopSourceDialog(track: TrackEntity, repository: DesktopLibraryR
             withContext(Dispatchers.IO) { repository.database.lyricsDao().saveRule(imported) }
         } }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Импортировать правило с телефона")) }
         rules.forEach { rule -> Column(Modifier.fillMaxWidth().background(c.surfaceCard).padding(12.dp)) {
-            Row { Checkbox(rule.isEnabled, { enabled -> repository.perform { repository.database.lyricsDao().setRuleEnabled(rule.id, enabled) } }); Text(rule.name, color = c.textPrimary, modifier = Modifier.weight(1f)); Text(rule.domain, color = c.textSecondary) }
+            Row { Checkbox(rule.isEnabled, { enabled ->
+                if (enabled && DesktopCustomSources.isDraft(rule)) {
+                    run {
+                        val verified = DesktopCustomSources.resolve(rule, track.artist, track.title, allowDraft = true)
+                        if (!verified.isNullOrBlank()) {
+                            withContext(Dispatchers.IO) { repository.database.lyricsDao().saveRule(DesktopCustomSources.activated(rule)) }
+                        } else {
+                            error = com.lirix.app.ui.i18n.LirixStrings.message("Правило не прошло проверку на текущей песне и остаётся черновиком")
+                        }
+                    }
+                } else {
+                    repository.perform { repository.database.lyricsDao().setRuleEnabled(rule.id, enabled) }
+                }
+            }); Text(rule.name, color = c.textPrimary, modifier = Modifier.weight(1f)); Text(rule.domain, color = c.textSecondary) }
             Row {
                 TextButton(onClick = { run {
                     val file = withContext(Dispatchers.IO) { DesktopFiles.choose(com.lirix.app.ui.i18n.LirixStrings.message("Экспорт правила"), "json", true, "lirix-rule.json") } ?: return@run

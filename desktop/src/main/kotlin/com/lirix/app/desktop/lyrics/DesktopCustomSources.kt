@@ -1,5 +1,6 @@
 package com.lirix.app.desktop.lyrics
 
+import com.lirix.app.rules.RuleValidator
 import com.lirix.app.storage.CustomLyricsRuleEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,18 +57,43 @@ object DesktopCustomSources {
         }
         return CustomLyricsRuleEntity(java.util.UUID.randomUUID().toString(), domain, name, json.toString())
     }
-    suspend fun resolve(rule: CustomLyricsRuleEntity, artist: String, title: String): String? = withContext(Dispatchers.IO) {
+    fun isDraft(rule: CustomLyricsRuleEntity): Boolean {
+        val status = runCatching {
+            Json.parseToJsonElement(rule.ruleJson).jsonObject["status"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+        return status.equals("DRAFT", ignoreCase = true)
+    }
+
+    fun activated(rule: CustomLyricsRuleEntity): CustomLyricsRuleEntity {
         val config = Json.parseToJsonElement(rule.ruleJson).jsonObject
+        val updatedJson = JsonObject(config + ("status" to JsonPrimitive("ACTIVE"))).toString()
+        return rule.copy(ruleJson = updatedJson, isEnabled = true, updatedAt = System.currentTimeMillis())
+    }
+
+    suspend fun resolve(
+        rule: CustomLyricsRuleEntity,
+        artist: String,
+        title: String,
+        allowDraft: Boolean = false
+    ): String? = withContext(Dispatchers.IO) {
+        if (!rule.isEnabled && !allowDraft) return@withContext null
+        val config = Json.parseToJsonElement(rule.ruleJson).jsonObject
+        val status = config["status"]?.jsonPrimitive?.contentOrNull?.trim()
+        if (status.equals("DRAFT", ignoreCase = true) && !allowDraft) return@withContext null
         val content = config["content"]?.jsonObject ?: config
         val selector = content["selector"]?.jsonPrimitive?.content ?: return@withContext null
         val template = config["search"]?.jsonObject?.get("urlTemplate")?.jsonPrimitive?.contentOrNull
         val url = if (!template.isNullOrBlank()) {
             fun encode(s: String) = URLEncoder.encode(s, "UTF-8")
             val search = template.replace("{query}", encode("$artist $title")).replace("{artist}", encode(artist)).replace("{title}", encode(title))
+            val searchUri = runCatching { URI(search) }.getOrNull() ?: return@withContext null
+            val searchHost = searchUri.host ?: return@withContext null
+            if (!RuleValidator.hostMatchesDomain(searchHost, rule.domain)) return@withContext null
             val doc = document(search)
             doc.select("a[href]").firstOrNull { link ->
                 val target = runCatching { URI(link.absUrl("href")) }.getOrNull()
-                target?.host?.removePrefix("www.") == rule.domain.removePrefix("www.") && link.text().contains(title, true)
+                val targetHost = target?.host ?: return@firstOrNull false
+                RuleValidator.hostMatchesDomain(targetHost, rule.domain) && link.text().contains(title, true)
             }?.absUrl("href") ?: return@withContext null
         } else {
             // A one-song binding is never reused for unrelated songs.

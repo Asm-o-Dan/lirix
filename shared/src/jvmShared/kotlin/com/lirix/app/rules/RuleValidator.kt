@@ -47,6 +47,31 @@ object RuleValidator {
     private val DOMAIN = Regex("""^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$""")
     private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
     private val LOCAL_SUFFIXES = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".arpa", ".onion")
+    private val PUBLIC_SUFFIXES = setOf(
+        // Multi-label registry suffixes
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "sch.uk", "ltd.uk", "plc.uk",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.nz", "org.nz", "net.nz",
+        "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp",
+        "co.kr", "or.kr", "ne.kr",
+        "co.in", "org.in", "net.in", "gov.in",
+        "com.br", "org.br", "net.br",
+        "com.ar", "com.mx", "co.za", "co.il", "org.il", "com.tr", "org.tr",
+        "com.tw", "com.hk", "com.sg", "com.my", "co.th", "com.vn", "co.id", "com.ph",
+        "com.ru", "net.ru", "org.ru", "pp.ru", "msk.ru", "spb.ru",
+        "com.ua", "org.ua", "net.ua", "co.ua", "kiev.ua", "kyiv.ua",
+        "com.by", "com.kz",
+        "com.cn", "net.cn", "org.cn",
+        "com.es", "com.pl", "co.it",
+        "eu.org", "uk.com", "us.com", "de.com", "ru.com", "eu.com", "co.com",
+        // Shared hosting / PaaS public suffixes
+        "github.io", "gitlab.io", "bitbucket.io", "github.dev",
+        "pages.dev", "workers.dev", "netlify.app", "vercel.app",
+        "herokuapp.com", "onrender.com", "fly.dev", "railway.app",
+        "web.app", "firebaseapp.com", "appspot.com",
+        "blogspot.com", "wordpress.com", "tumblr.com", "wixsite.com", "webflow.io",
+        "azurewebsites.net", "cloudfront.net", "s3.amazonaws.com"
+    )
     private val SAFE_SELECTOR = Regex("""^[a-zA-Z0-9_\-.#:,>+~\s=*"'\[\]()^$/|]+$""")
     private val DANGEROUS_IN_SELECTOR = listOf(
         "javascript:", "vbscript:", "data:", "file:", "content:", "intent:", "expression(", "url(", "eval(", "<", "@import"
@@ -61,7 +86,7 @@ object RuleValidator {
         when {
             domain == null -> found += RuleViolation.DOMAIN_INVALID
             isLocalOrIp(domain) -> found += RuleViolation.DOMAIN_LOCAL_OR_IP
-            !DOMAIN.matches(domain) -> found += RuleViolation.DOMAIN_INVALID
+            !DOMAIN.matches(domain) || isPublicSuffix(domain) -> found += RuleViolation.DOMAIN_INVALID
         }
 
         val name = rule.name.trim()
@@ -95,6 +120,23 @@ object RuleValidator {
         if (trimmed.isEmpty() || trimmed.contains("://") || trimmed.any { it == '/' || it == ':' || it == '@' || it.isWhitespace() }) return null
         val ascii = runCatching { IDN.toASCII(trimmed.trimEnd('.'), IDN.USE_STD3_ASCII_RULES) }.getOrNull() ?: return null
         return ascii.removePrefix("www.")
+    }
+
+    /** Returns true when [rawHost] is a single-label TLD or a known multi-label public suffix. */
+    fun isPublicSuffix(rawHost: String): Boolean {
+        val host = normalizeDomain(rawHost) ?: return false
+        return !host.contains('.') || host in PUBLIC_SUFFIXES
+    }
+
+    /**
+     * Returns true when [host] equals [domain] or is its subdomain, never matching
+     * a bare public suffix (e.g. `co.uk`, `github.io`).
+     */
+    fun hostMatchesDomain(host: String, domain: String): Boolean {
+        val h = normalizeDomain(host) ?: return false
+        val d = normalizeDomain(domain) ?: return false
+        if (d.isBlank() || isPublicSuffix(d)) return false
+        return h == d || h.endsWith(".$d")
     }
 
     private fun isLocalOrIp(host: String): Boolean =
@@ -135,8 +177,7 @@ object RuleValidator {
         val rawHost = uri.host ?: return listOf(RuleViolation.TEMPLATE_BAD_URL)
         val host = runCatching { IDN.toASCII(rawHost.lowercase(Locale.ROOT).trimEnd('.')) }.getOrNull() ?: return listOf(RuleViolation.TEMPLATE_BAD_URL)
         if (rawHost.startsWith('[') || isLocalOrIp(host)) return listOf(RuleViolation.TEMPLATE_IP_OR_LOCAL)
-        val bare = host.removePrefix("www.")
-        if (bare != domain && !bare.endsWith(".$domain")) return listOf(RuleViolation.TEMPLATE_FOREIGN_HOST)
+        if (!hostMatchesDomain(host, domain)) return listOf(RuleViolation.TEMPLATE_FOREIGN_HOST)
         return emptyList()
     }
 

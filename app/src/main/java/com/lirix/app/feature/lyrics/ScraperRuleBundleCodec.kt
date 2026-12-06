@@ -427,6 +427,10 @@ object ScraperRuleBundleCodec {
             throw IllegalArgumentException("Invalid domain format: '$domain'. Must be a valid Fully Qualified Domain Name (e.g. 'amalgama-lab.com')")
         }
 
+        if (com.lirix.app.rules.RuleValidator.isPublicSuffix(domain)) {
+            throw SecurityException("Security violation: public suffix cannot be used as a rule domain ($domain)")
+        }
+
         return domain
     }
 
@@ -475,12 +479,13 @@ object ScraperRuleBundleCodec {
             throw SecurityException("Security violation: searchUrlTemplate must strictly use the HTTPS protocol: '$template'")
         }
 
-        val withoutProto = lower.removePrefix("https://")
-        val host = withoutProto.substringBefore("/").substringBefore("?").substringBefore(":")
-        val targetDomain = domain.lowercase(Locale.ROOT)
-
-        if (host != targetDomain && !host.endsWith(".$targetDomain")) {
-            throw SecurityException("Security violation: searchUrlTemplate host '$host' does not match rule domain '$targetDomain'")
+        val probe = template
+            .replace("{query}", "test")
+            .replace("{artist}", "test")
+            .replace("{title}", "test")
+        val policyViolation = RuleUrlPolicy.check(probe, domain)
+        if (policyViolation != null) {
+            throw SecurityException("Security violation: searchUrlTemplate rejected by URL policy ($policyViolation): '$template'")
         }
     }
 

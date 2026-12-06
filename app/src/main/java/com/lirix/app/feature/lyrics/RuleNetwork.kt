@@ -44,13 +44,11 @@ object RuleUrlPolicy {
     private val LOCAL_SUFFIXES = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".arpa")
 
     fun normalizeDomain(domain: String): String =
-        domain.trim().lowercase(Locale.ROOT).removePrefix("www.").trimEnd('.')
+        com.lirix.app.rules.RuleValidator.normalizeDomain(domain)
+            ?: domain.trim().lowercase(Locale.ROOT).removePrefix("www.").trimEnd('.')
 
-    fun hostMatchesDomain(host: String, domain: String): Boolean {
-        val h = host.lowercase(Locale.ROOT).trimEnd('.')
-        val d = normalizeDomain(domain)
-        return d.isNotBlank() && (h == d || h.endsWith(".$d"))
-    }
+    fun hostMatchesDomain(host: String, domain: String): Boolean =
+        com.lirix.app.rules.RuleValidator.hostMatchesDomain(host, domain)
 
     /** Returns null when [url] may be fetched for a rule of [ruleDomain]. */
     fun check(url: String, ruleDomain: String): BlockReason? {

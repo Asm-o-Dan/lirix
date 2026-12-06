@@ -73,4 +73,17 @@ class RuleValidatorTest {
             assertEquals(emptyList(), RuleValidator.validate(rule.copy(searchUrlTemplate = template)), template)
         }
     }
+
+    @Test
+    fun public_suffixes_are_rejected_and_do_not_match_neighboring_sites() {
+        val base = parse("valid/lyrics_v2.json")
+        for (suffix in listOf("co.uk", "github.io", "blogspot.com", "com.ua", "org.uk", "netlify.app")) {
+            val bad = base.copy(domain = suffix, searchUrlTemplate = "https://$suffix/search?q={query}")
+            assertTrue(RuleViolation.DOMAIN_INVALID in RuleValidator.validate(bad), "$suffix must be rejected")
+            assertEquals(false, RuleValidator.hostMatchesDomain("evil.$suffix", suffix))
+            assertEquals(false, RuleValidator.hostMatchesDomain(suffix, suffix))
+        }
+        assertTrue(RuleValidator.hostMatchesDomain("sub.mysite.github.io", "mysite.github.io"))
+        assertEquals(false, RuleValidator.hostMatchesDomain("other.github.io", "mysite.github.io"))
+    }
 }

@@ -43,6 +43,11 @@ class TeachRuleEngineUnitTest {
         assertEquals(BlockReason.UNSAFE_URL, RuleUrlPolicy.check("https://router.local/x", "router.local"))
         assertEquals(BlockReason.FOREIGN_HOST, RuleUrlPolicy.check("https://amdm.ru.evil.com/x", "amdm.ru"))
         assertEquals(BlockReason.FOREIGN_HOST, RuleUrlPolicy.check("https://notamdm.ru/x", "amdm.ru"))
+        assertEquals(BlockReason.FOREIGN_HOST, RuleUrlPolicy.check("https://evil.co.uk/x", "co.uk"))
+        assertEquals(BlockReason.FOREIGN_HOST, RuleUrlPolicy.check("https://attacker.github.io/x", "github.io"))
+        assertEquals(BlockReason.FOREIGN_HOST, RuleUrlPolicy.check("https://co.uk/x", "co.uk"))
+        assertNull(RuleUrlPolicy.check("https://sub.band.github.io/x", "band.github.io"))
+        assertEquals(BlockReason.FOREIGN_HOST, RuleUrlPolicy.check("https://other.github.io/x", "band.github.io"))
     }
 
     @Test
