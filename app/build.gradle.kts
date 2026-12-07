@@ -197,6 +197,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.room.testing)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Robolectric Compose UI tests (Wrapped stories); the test host activity comes from ui-test-manifest (debug).
+    testImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

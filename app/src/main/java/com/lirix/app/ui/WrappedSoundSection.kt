@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,15 +31,15 @@ import com.lirix.app.analytics.PeriodMood
 import com.lirix.app.analytics.SoundRecord
 import com.lirix.app.analytics.SoundRecordKind
 import com.lirix.app.analytics.SoundSummary
-import com.lirix.app.analytics.SoundSummaryEngine
 import com.lirix.app.analytics.SoundTrait
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.LiterataFontFamily
+import com.lirix.app.ui.wrapped.soundExplanation
 
 /**
  * "How the period sounded": mood, sound meters, genres, decades and records of the selected period.
- * Shows only what [SoundSummaryEngine] could conclude; otherwise explains what is missing.
+ * Shows only what [com.lirix.app.analytics.SoundSummaryEngine] could conclude; otherwise explains what is missing.
  */
 @Composable
 fun WrappedSoundSection(summary: SoundSummary, metadataEnabled: Boolean, modifier: Modifier = Modifier) {
@@ -46,11 +47,7 @@ fun WrappedSoundSection(summary: SoundSummary, metadataEnabled: Boolean, modifie
         if (summary.isEmpty) {
             SoundCard(stringResource(R.string.wrapped_sound_title)) {
                 Text(
-                    text = when {
-                        !metadataEnabled && summary.tracksWithData == 0 -> stringResource(R.string.wrapped_sound_disabled)
-                        summary.tracksListened == 0 -> stringResource(R.string.wrapped_sound_no_listening)
-                        else -> stringResource(R.string.wrapped_sound_few, summary.tracksWithData, summary.tracksListened, SoundSummaryEngine.MIN_TRACKS)
-                    },
+                    text = soundExplanation(summary, metadataEnabled),
                     style = LirixMobileTypography.bodyMedium, color = LirixThemeTokens.colors.textSecondary
                 )
             }
@@ -107,7 +104,8 @@ private fun ShareBar(label: String, percent: Int) {
             Text(value, style = LirixMobileTypography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
         }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.surfaceElevated)) {
-            Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(colors.accentPrimary))
+            Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(RoundedCornerShape(3.dp))
+                .background(Brush.horizontalGradient(listOf(colors.accentPrimary, colors.accentSecondary))))
         }
     }
 }
@@ -138,7 +136,7 @@ private fun RecordRow(record: SoundRecord) {
 }
 
 @Composable
-private fun PeriodMood.label(): String = stringResource(when (this) {
+internal fun PeriodMood.label(): String = stringResource(when (this) {
     PeriodMood.BRIGHT_DRIVE -> R.string.wrapped_mood_bright_drive
     PeriodMood.DARK_DRIVE -> R.string.wrapped_mood_dark_drive
     PeriodMood.BRIGHT_CALM -> R.string.wrapped_mood_bright_calm
@@ -146,7 +144,7 @@ private fun PeriodMood.label(): String = stringResource(when (this) {
 })
 
 @Composable
-private fun SoundTrait.label(): String = stringResource(when (this) {
+internal fun SoundTrait.label(): String = stringResource(when (this) {
     SoundTrait.ENERGY -> R.string.wrapped_trait_energy
     SoundTrait.VALENCE -> R.string.wrapped_trait_valence
     SoundTrait.DANCEABILITY -> R.string.wrapped_trait_danceability
