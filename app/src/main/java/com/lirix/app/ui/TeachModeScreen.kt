@@ -1220,16 +1220,10 @@ private fun TypeChip(selected: Boolean, label: String, icon: @Composable () -> U
     )
 }
 
-private sealed interface ValidationState {
-    data object Idle : ValidationState
-    data object Running : ValidationState
-    data class Done(val outcome: RuleOutcome, val template: String, val linkSelector: String) : ValidationState
-}
-
 /**
  * Tier B rule dialog (R2, R9, R10): the search template is pre-filled only from the user's
  * own site search; "Turn rule on" is available only after a successful check of exactly the
- * current template and link selector. Everything else is saved as a non-executing draft.
+ * current parameters (locked during the run). Everything else is saved as a non-executing draft.
  */
 @Composable
 fun SaveRuleDialog(
@@ -1251,24 +1245,31 @@ fun SaveRuleDialog(
     val scope = rememberCoroutineScope()
     var searchTemplate by remember { mutableStateOf(detectedTemplate.orEmpty()) }
     var linkSelector by remember { mutableStateOf(initialLinkSelector) }
-    var validation by remember { mutableStateOf<ValidationState>(ValidationState.Idle) }
+    var validation by remember { mutableStateOf<RuleValidationState>(RuleValidationState.Idle) }
     val ruleId = remember { TeachRuleFactory.newRuleId(domain) }
 
-    val template = searchTemplate.trim()
+    val currentParams = SaveRuleValidationLogic.captureParams(
+        template = searchTemplate,
+        linkSelector = linkSelector,
+        contentType = contentType,
+        contentSelector = contentSelector,
+        stripSelectors = stripSelectors
+    )
+    val template = currentParams.template
     val templateError = template.isNotBlank() && CustomRuleLyricsProvider.validateSearchTemplate(template, domain) != null
-    val validated = (validation as? ValidationState.Done)?.takeIf {
-        TeachRuleFactory.canActivate(it.outcome) && it.template == template && it.linkSelector == linkSelector.trim()
-    }
+    val canEdit = SaveRuleValidationLogic.canEditFields(validation, isSaving)
+    val activeDone = SaveRuleValidationLogic.matchingDone(validation, currentParams)
+    val validated = SaveRuleValidationLogic.validatedForActivation(validation, currentParams)
 
-    fun build(activate: Boolean) = TeachRuleFactory.buildRule(
+    fun build(activate: Boolean, params: RuleValidationParams = currentParams) = TeachRuleFactory.buildRule(
         renderTimeoutMs = if (activate) TeachRuleFactory.renderTimeoutFor(validated?.outcome) else null,
         id = ruleId,
         domain = domain,
-        contentSelector = contentSelector,
-        stripSelectors = stripSelectors,
-        contentType = contentType,
-        searchTemplate = template.takeIf { it.isNotBlank() && !templateError },
-        resultSelector = linkSelector,
+        contentSelector = params.contentSelector,
+        stripSelectors = params.stripSelectors,
+        contentType = params.contentType,
+        searchTemplate = params.template.takeIf { it.isNotBlank() && !templateError },
+        resultSelector = params.linkSelector,
         activate = activate
     )
 
@@ -1290,7 +1291,13 @@ fun SaveRuleDialog(
                 Text(stringResource(R.string.teach_rule_search_template), style = LirixMobileTypography.labelMedium, color = tokens.textSecondary)
                 OutlinedTextField(
                     value = searchTemplate,
-                    onValueChange = { searchTemplate = it },
+                    onValueChange = {
+                        if (canEdit) {
+                            searchTemplate = it
+                            if (validation is RuleValidationState.Done) validation = RuleValidationState.Idle
+                        }
+                    },
+                    enabled = canEdit,
                     textStyle = LirixMobileTypography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = tokens.textPrimary),
                     singleLine = true,
                     isError = templateError,
@@ -1317,7 +1324,13 @@ fun SaveRuleDialog(
                 Text(stringResource(R.string.teach_rule_link_selector), style = LirixMobileTypography.labelMedium, color = tokens.textSecondary)
                 OutlinedTextField(
                     value = linkSelector,
-                    onValueChange = { linkSelector = it },
+                    onValueChange = {
+                        if (canEdit) {
+                            linkSelector = it
+                            if (validation is RuleValidationState.Done) validation = RuleValidationState.Idle
+                        }
+                    },
+                    enabled = canEdit,
                     placeholder = { Text("a[href*='/song/']", style = LirixMobileTypography.bodySmall, color = tokens.textMuted) },
                     textStyle = LirixMobileTypography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = tokens.textPrimary),
                     singleLine = true,
@@ -1347,10 +1360,9 @@ fun SaveRuleDialog(
                             Toast.makeText(context, R.string.teach_rule_need_track, Toast.LENGTH_SHORT).show()
                             return@OutlinedButton
                         }
-                        val checkedTemplate = template
-                        val checkedSelector = linkSelector.trim()
-                        val candidate = build(activate = false)
-                        validation = ValidationState.Running
+                        val checkedParams = currentParams
+                        val candidate = build(activate = false, params = checkedParams)
+                        validation = RuleValidationState.Running(checkedParams)
                         scope.launch {
                             val outcome = try {
                                 CustomRuleLyricsProvider(
@@ -1361,18 +1373,18 @@ fun SaveRuleDialog(
                                 throw e
                             } catch (e: Exception) {
                                 Timber.e(e, "TeachMode: rule check failed unexpectedly")
-                                RuleOutcome.NetworkFailure(checkedTemplate, null)
+                                RuleOutcome.NetworkFailure(checkedParams.template, null)
                             }
-                            validation = ValidationState.Done(outcome, checkedTemplate, checkedSelector)
+                            validation = RuleValidationState.Done(outcome, checkedParams)
                         }
                     },
-                    enabled = validation != ValidationState.Running && template.isNotBlank() && !templateError && !isSaving,
+                    enabled = SaveRuleValidationLogic.canStartValidation(validation, template, templateError, isSaving),
                     border = BorderStroke(1.dp, tokens.accentPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                 ) {
-                    if (validation == ValidationState.Running) {
+                    if (validation is RuleValidationState.Running) {
                         CircularProgressIndicator(color = tokens.accentPrimary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.teach_rule_validating), color = tokens.accentPrimary)
@@ -1381,14 +1393,14 @@ fun SaveRuleDialog(
                     }
                 }
 
-                (validation as? ValidationState.Done)?.let { done ->
+                activeDone?.let { done ->
                     Spacer(modifier = Modifier.size(8.dp))
                     RulePreview(done.outcome)
                 }
                 if (saveFailedActivation != null) {
                     Text(stringResource(R.string.teach_rule_save_failed), color = MaterialTheme.colorScheme.error)
                 }
-                val webViewOnly = ((validation as? ValidationState.Done)?.outcome as? RuleOutcome.Success)?.usedWebView == true
+                val webViewOnly = (activeDone?.outcome as? RuleOutcome.Success)?.usedWebView == true
                 if (validated == null || webViewOnly) {
                     Text(
                         stringResource(if (webViewOnly) R.string.teach_rule_webview_only_hint else R.string.teach_rule_activate_hint),
@@ -1401,7 +1413,10 @@ fun SaveRuleDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (!isSaving) onSave(build(activate = true)) },
+                onClick = {
+                    val ready = validated ?: return@Button
+                    if (!isSaving) onSave(build(activate = true, params = ready.params))
+                },
                 enabled = !isSaving && validated != null,
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary, contentColor = onAccent),
                 modifier = Modifier.heightIn(min = 48.dp)

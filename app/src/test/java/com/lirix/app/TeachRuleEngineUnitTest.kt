@@ -9,7 +9,10 @@ import com.lirix.app.feature.lyrics.RuleCandidateRanker
 import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.feature.lyrics.RuleUrlPolicy
 import com.lirix.app.storage.TrackEntity
+import com.lirix.app.ui.RuleValidationState
+import com.lirix.app.ui.SaveRuleValidationLogic
 import com.lirix.app.ui.SearchTemplateDetector
+import com.lirix.app.ui.TargetContentType
 import com.lirix.app.ui.TeachBridgeGuard
 import com.lirix.app.ui.TeachModeBindingHelper
 import com.lirix.app.ui.TeachRuleFactory
@@ -363,5 +366,46 @@ class TeachRuleEngineUnitTest {
         assertFalse(TeachModeBindingHelper.isSignificantShrink(song, song.lines().drop(4).joinToString("\n")))
         assertFalse("Longer text replaces silently", TeachModeBindingHelper.isSignificantShrink(song, song + "\nExtra"))
         assertTrue("Same line count but most characters gone", TeachModeBindingHelper.isSignificantShrink(song, (1..20).joinToString("\n") { "L$it" }))
+    }
+
+    // --- Rule dialog parameter lock (review item 5) ---
+
+    @Test
+    fun rule_dialog_locks_fields_during_validation_and_rejects_mismatched_results() {
+        val checked = SaveRuleValidationLogic.captureParams(
+            template = " https://x.com/search?q={query} ",
+            linkSelector = " a.song ",
+            contentType = TargetContentType.LYRICS,
+            contentSelector = " div.lyrics ",
+            stripSelectors = listOf(".ads")
+        )
+        val running = RuleValidationState.Running(checked)
+        assertFalse(SaveRuleValidationLogic.canEditFields(running, isSaving = false))
+        assertFalse(SaveRuleValidationLogic.canStartValidation(running, checked.template, templateError = false, isSaving = false))
+
+        val success = RuleOutcome.Success("text", "https://x.com/s", checked.template, "q", 0.95f, "LYRICS", usedWebView = false)
+        val done = RuleValidationState.Done(success, checked)
+        assertTrue(SaveRuleValidationLogic.canEditFields(done, isSaving = false))
+        assertFalse(SaveRuleValidationLogic.canEditFields(done, isSaving = true))
+
+        val exactMatch = SaveRuleValidationLogic.captureParams(
+            template = "https://x.com/search?q={query}",
+            linkSelector = "a.song",
+            contentType = TargetContentType.LYRICS,
+            contentSelector = "div.lyrics",
+            stripSelectors = listOf(".ads")
+        )
+        assertEquals(done, SaveRuleValidationLogic.matchingDone(done, exactMatch))
+        assertEquals(done, SaveRuleValidationLogic.validatedForActivation(done, exactMatch))
+
+        assertNull(SaveRuleValidationLogic.matchingDone(done, exactMatch.copy(template = "https://x.com/other?q={query}")))
+        assertNull(SaveRuleValidationLogic.matchingDone(done, exactMatch.copy(linkSelector = "a.other")))
+        assertNull(SaveRuleValidationLogic.matchingDone(done, exactMatch.copy(contentType = TargetContentType.CHORDS)))
+        assertNull(SaveRuleValidationLogic.matchingDone(done, exactMatch.copy(contentSelector = "pre.chords")))
+        assertNull(SaveRuleValidationLogic.validatedForActivation(done, exactMatch.copy(contentType = TargetContentType.CHORDS)))
+
+        val failedDone = RuleValidationState.Done(RuleOutcome.NotFound(checked.template, "q"), checked)
+        assertEquals(failedDone, SaveRuleValidationLogic.matchingDone(failedDone, exactMatch))
+        assertNull(SaveRuleValidationLogic.validatedForActivation(failedDone, exactMatch))
     }
 }

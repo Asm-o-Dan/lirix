@@ -329,3 +329,60 @@ object TeachRuleFactory {
         (0 until array.length()).mapNotNull { array.optString(it).takeIf { s -> s.isNotBlank() } }
     }.getOrDefault(emptyList())
 }
+
+/** Parameters captured at the moment a SaveRuleDialog check starts (SPEC-TEACH-06, review item 5). */
+data class RuleValidationParams(
+    val template: String,
+    val linkSelector: String,
+    val contentType: TargetContentType,
+    val contentSelector: String,
+    val stripSelectors: List<String> = emptyList()
+)
+
+sealed interface RuleValidationState {
+    data object Idle : RuleValidationState
+    data class Running(val params: RuleValidationParams) : RuleValidationState
+    data class Done(val outcome: RuleOutcome, val params: RuleValidationParams) : RuleValidationState
+}
+
+/**
+ * Pure state/guard helpers for SaveRuleDialog validation: freezes parameters while a check runs
+ * and ensures preview/activation strictly match the currently displayed values.
+ */
+object SaveRuleValidationLogic {
+    fun captureParams(
+        template: String,
+        linkSelector: String,
+        contentType: TargetContentType,
+        contentSelector: String,
+        stripSelectors: List<String> = emptyList()
+    ): RuleValidationParams = RuleValidationParams(
+        template = template.trim(),
+        linkSelector = linkSelector.trim(),
+        contentType = contentType,
+        contentSelector = contentSelector.trim(),
+        stripSelectors = stripSelectors
+    )
+
+    fun canEditFields(state: RuleValidationState, isSaving: Boolean): Boolean =
+        state !is RuleValidationState.Running && !isSaving
+
+    fun canStartValidation(
+        state: RuleValidationState,
+        template: String,
+        templateError: Boolean,
+        isSaving: Boolean
+    ): Boolean = canEditFields(state, isSaving) && template.isNotBlank() && !templateError
+
+    fun matchingDone(
+        state: RuleValidationState,
+        current: RuleValidationParams
+    ): RuleValidationState.Done? =
+        (state as? RuleValidationState.Done)?.takeIf { it.params == current }
+
+    fun validatedForActivation(
+        state: RuleValidationState,
+        current: RuleValidationParams
+    ): RuleValidationState.Done? =
+        matchingDone(state, current)?.takeIf { TeachRuleFactory.canActivate(it.outcome) }
+}
