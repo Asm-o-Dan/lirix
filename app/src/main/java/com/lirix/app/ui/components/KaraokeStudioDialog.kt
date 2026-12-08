@@ -50,7 +50,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.lirix.app.feature.lyrics.*
 import com.lirix.app.ingestion.MediaSessionCollector
+import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
+import com.lirix.app.ui.wrapped.WrappedType
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
 import java.io.File
 
@@ -697,27 +700,26 @@ internal fun StudioPublishDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+    EditorialSheet(
+        onDismiss = onDismiss,
+        kicker = stringResource(R.string.lrc_hub_publish_kicker),
+        title = trackTitle,
+        lead = artist,
+        dismissible = !busy,
         modifier = Modifier.testTag("studio-publish-dialog"),
-        title = { Text(stringResource(R.string.lrc_hub_publish_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.lrc_hub_publish_track, artist, trackTitle), style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.testTag("studio-publish-track"))
-                Text(stringResource(R.string.lrc_hub_publish_lines, draft.lineCount), modifier = Modifier.testTag("studio-publish-lines"))
-                Text(stringResource(R.string.lrc_hub_publish_notice, server.ifBlank { "LRC Hub" }), style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("studio-publish-confirm"), onClick = onConfirm) {
-                Text(stringResource(if (busy) R.string.lrc_hub_publish_running else R.string.lrc_hub_publish_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("studio-publish-cancel"), onClick = onDismiss) {
-                Text(stringResource(R.string.lrc_hub_cancel))
-            }
+        actions = {
+            EditorialTextButton(stringResource(R.string.lrc_hub_cancel), enabled = !busy, onClick = onDismiss,
+                modifier = Modifier.testTag("studio-publish-cancel"))
+            EditorialPrimaryButton(stringResource(if (busy) R.string.lrc_hub_publish_running else R.string.lrc_hub_publish_confirm),
+                enabled = !busy, onClick = onConfirm, modifier = Modifier.testTag("studio-publish-confirm"))
         }
-    )
+    ) {
+        Spacer(Modifier.height(8.dp))
+        EditorialLedgerRow(stringResource(R.string.lrc_hub_ledger_lines), "${draft.lineCount}",
+            valueStyle = WrappedType.numeral(20.sp), modifier = Modifier.testTag("studio-publish-lines"))
+        EditorialLedgerRow(stringResource(R.string.lrc_hub_server_heading), server.ifBlank { "LRC Hub" },
+            modifier = Modifier.testTag("studio-publish-server"))
+        Text(stringResource(R.string.lrc_hub_publish_notice), style = LirixMobileTypography.bodySmall,
+            color = LirixThemeTokens.colors.textSecondary, modifier = Modifier.padding(top = 10.dp, bottom = 14.dp))
+    }
 }

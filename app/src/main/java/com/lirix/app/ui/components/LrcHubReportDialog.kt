@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,40 +21,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lirix.app.R
 import com.lirix.app.lrchub.LrcHubReportReason
+import com.lirix.app.ui.theme.LirixThemeTokens
+import com.lirix.app.ui.wrapped.HairlineRule
+import com.lirix.app.ui.wrapped.WrappedPalette
 
 /** The reason picker for "Report LRC"; nothing is sent until a reason is chosen and confirmed. */
 @Composable
 fun LrcHubReportDialog(onDismiss: () -> Unit, onReport: (LrcHubReportReason) -> Unit) {
     var selected by rememberSaveable { mutableStateOf<LrcHubReportReason?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    val colors = LirixThemeTokens.colors
+    val accent = WrappedPalette.displayAccent(colors)
+    EditorialSheet(
+        onDismiss = onDismiss,
+        kicker = stringResource(R.string.lrc_hub_report_kicker),
+        title = stringResource(R.string.lrc_hub_report_title),
+        lead = stringResource(R.string.lrc_hub_report_lead),
         modifier = Modifier.testTag("lrc-hub-report-dialog"),
-        title = { Text(stringResource(R.string.lrc_hub_report_title)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                LrcHubReportReason.entries.forEach { reason ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .selectable(selected = selected == reason, role = Role.RadioButton, onClick = { selected = reason })
-                        .testTag("lrc-hub-report-${reason.name}"),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = selected == reason, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(reasonText(reason)), style = MaterialTheme.typography.bodyLarge)
-                    }
+        actions = {
+            EditorialTextButton(stringResource(R.string.lrc_hub_cancel), onClick = onDismiss)
+            EditorialPrimaryButton(stringResource(R.string.lrc_hub_report_send), enabled = selected != null,
+                modifier = Modifier.testTag("lrc-hub-report-send"), onClick = { selected?.let(onReport) })
+        }
+    ) {
+        Column(Modifier.selectableGroup()) {
+            LrcHubReportReason.entries.forEachIndexed { index, reason ->
+                if (index > 0) HairlineRule(color = colors.borderSubtle)
+                val chosen = selected == reason
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { selected = reason })
+                    .testTag("lrc-hub-report-${reason.name}"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(reasonText(reason)), Modifier.weight(1f),
+                        style = EditorialText.control.copy(fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal),
+                        color = colors.textPrimary)
+                    Spacer(Modifier.width(12.dp))
+                    RadioButton(selected = chosen, onClick = null,
+                        colors = RadioButtonDefaults.colors(selectedColor = accent, unselectedColor = colors.textSecondary))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = selected != null, modifier = Modifier.heightIn(min = 48.dp).testTag("lrc-hub-report-send"),
-                onClick = { selected?.let(onReport) }) { Text(stringResource(R.string.lrc_hub_report_send)) }
-        },
-        dismissButton = {
-            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onDismiss) { Text(stringResource(R.string.lrc_hub_cancel)) }
         }
-    )
+    }
 }
 
 private fun reasonText(reason: LrcHubReportReason): Int = when (reason) {

@@ -2,13 +2,22 @@
 <resources>
     <!-- LRC Hub (SPEC-LRC-HUB-01) -->
     <string name="lrc_hub_title">LRC hub</string>
+    <string name="lrc_hub_kicker">Community lyrics</string>
+    <string name="lrc_hub_lead">Synced lyrics from other listeners, from a server you choose.</string>
     <string name="lrc_hub_settings_off">Off</string>
     <string name="lrc_hub_settings_on">On: %1$s</string>
     <string name="lrc_hub_settings_no_url">On, no server address yet</string>
     <string name="lrc_hub_enable">Use community LRC</string>
-    <string name="lrc_hub_privacy">Off by default. When on, Lirix asks the server you enter for synced lyrics. A lookup sends only an anonymous fingerprint of the artist and title (SHA-256) and the track length, never the title, the artist, your library or an account. Publications, likes and reports are signed with a key kept only on this device.</string>
-    <string name="lrc_hub_manual_kept">Your own and Studio lyrics are never replaced by community LRC.</string>
-    <string name="lrc_hub_url_label">Server address (https)</string>
+    <string name="lrc_hub_privacy_heading">What is sent</string>
+    <string name="lrc_hub_ledger_lookup">Lookup</string>
+    <string name="lrc_hub_ledger_lookup_value">fingerprint and length</string>
+    <string name="lrc_hub_ledger_publish">Publishing</string>
+    <string name="lrc_hub_ledger_publish_value">only when you confirm</string>
+    <string name="lrc_hub_ledger_yours">Your lyrics</string>
+    <string name="lrc_hub_ledger_yours_value">never replaced</string>
+    <string name="lrc_hub_server_heading">Server</string>
+    <string name="lrc_hub_privacy">The fingerprint is a SHA-256 hash of the artist and title: the title, the artist, your library and accounts never leave the phone.</string>
+    <string name="lrc_hub_url_label">Address (https)</string>
     <string name="lrc_hub_url_hint">For example https://lrc.example.org</string>
     <string name="lrc_hub_url_not_https">Only https:// addresses are allowed</string>
     <string name="lrc_hub_url_bad">This is not a server address</string>
@@ -22,7 +31,8 @@
     <string name="lrc_hub_check_needs_switch">Turn the hub on to check the server</string>
     <string name="lrc_hub_key_title">Device key</string>
     <string name="lrc_hub_key_value">Key ID %1$s</string>
-    <string name="lrc_hub_key_none">Created on your first publication, like or report</string>
+    <string name="lrc_hub_key_none">Not created yet</string>
+    <string name="lrc_hub_key_caption">Signs your publications, approvals and reports. Created with the first of them and kept only on this device.</string>
     <string name="lrc_hub_key_reset">Reset key</string>
     <string name="lrc_hub_key_reset_title">Reset the device key?</string>
     <string name="lrc_hub_key_reset_message">Your earlier publications stay on the server, but this device will no longer be linked to them. Likes and reports marked on this device are cleared.</string>
@@ -47,10 +57,9 @@
     <string name="lrc_hub_error_bad_response">The server sent an unexpected answer</string>
 
     <string name="lrc_hub_publish">Publish to LRC hub</string>
-    <string name="lrc_hub_publish_title">Publish this LRC?</string>
-    <string name="lrc_hub_publish_track">%1$s — %2$s</string>
-    <string name="lrc_hub_publish_lines">Synced lines: %1$d</string>
-    <string name="lrc_hub_publish_notice">The synced lyrics become public on %1$s: anyone who uses this server can download them. They are sent with an anonymous track fingerprint, not the title or the artist. Publish only lyrics you may share.</string>
+    <string name="lrc_hub_publish_kicker">Publish to LRC hub</string>
+    <string name="lrc_hub_ledger_lines">Synced lines</string>
+    <string name="lrc_hub_publish_notice">Once published, anyone who uses this server can download these lyrics. Only the LRC and an anonymous track fingerprint are sent. Publish only lyrics you may share.</string>
     <string name="lrc_hub_publish_confirm">Publish</string>
     <string name="lrc_hub_publish_running">Publishing…</string>
     <string name="lrc_hub_publish_done">Published to the LRC hub</string>
@@ -61,6 +70,8 @@
     <string name="lrc_hub_liked">LRC approved</string>
     <string name="lrc_hub_unliked">Approval removed</string>
     <string name="lrc_hub_report">Report LRC</string>
+    <string name="lrc_hub_report_kicker">Report</string>
+    <string name="lrc_hub_report_lead">The LRC is hidden for this track right away.</string>
     <string name="lrc_hub_report_title">What is wrong with this LRC?</string>
     <string name="lrc_hub_report_wrong_track">Lyrics of another song</string>
     <string name="lrc_hub_report_bad_timing">Lines are out of time with the music</string>

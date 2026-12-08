@@ -1,24 +1,17 @@
 package com.lirix.app.ui.settings
 
 import android.content.res.Resources
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,17 +27,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.sp
 import com.lirix.app.R
 import com.lirix.app.feature.lrchub.LrcHubActions
 import com.lirix.app.feature.lrchub.LrcHubSettings
 import com.lirix.app.lrchub.LrcHubError
 import com.lirix.app.lrchub.LrcHubResult
 import com.lirix.app.lrchub.LrcHubUrlPolicy
+import com.lirix.app.ui.components.EditorialLabel
+import com.lirix.app.ui.components.EditorialLedgerRow
+import com.lirix.app.ui.components.EditorialPrimaryButton
+import com.lirix.app.ui.components.EditorialSheet
+import com.lirix.app.ui.components.EditorialText
+import com.lirix.app.ui.components.EditorialTextButton
+import com.lirix.app.ui.theme.LirixMobileTypography
+import com.lirix.app.ui.theme.LirixThemeTokens
+import com.lirix.app.ui.wrapped.HairlineRule
+import com.lirix.app.ui.wrapped.WrappedType
 import kotlinx.coroutines.launch
 
 /** Subtitle of the Settings row: off, on with its server, or on without an address yet. */
@@ -60,7 +64,10 @@ fun lrcHubSettingsState(settings: LrcHubSettings): String {
     }
 }
 
-/** Opt-in switch with the privacy explanation, the https address, a server check and this device's key. */
+/**
+ * Opt-in switch, what is sent (as a ledger, not a paragraph), the https address with a server
+ * check, and this device's key. Editorial sheet in the type system of Wrapped.
+ */
 @Composable
 fun LrcHubSettingsDialog(
     settings: LrcHubSettings,
@@ -68,6 +75,7 @@ fun LrcHubSettingsDialog(
     actions: LrcHubActions = remember(settings) { LrcHubActions(settings) }
 ) {
     val resources = LocalContext.current.resources
+    val colors = LirixThemeTokens.colors
     val scope = rememberCoroutineScope()
     val enabled by settings.enabled.collectAsState()
     val keyId by settings.keyId.collectAsState()
@@ -76,88 +84,99 @@ fun LrcHubSettingsDialog(
     var checking by remember { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     val violation = url.takeIf { it.isNotBlank() }?.let(LrcHubUrlPolicy::violation)
-    // A full-width Dialog rather than AlertDialog: same look, and the text field measures like the
-    // lyrics editor's (an AlertDialog with a text field never settles under Robolectric UI tests).
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp).widthIn(max = 560.dp).testTag("lrc-hub-dialog"),
-            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp) {
-            Column(Modifier.padding(top = 24.dp, start = 24.dp, end = 24.dp, bottom = 12.dp)) {
-                Text(stringResource(R.string.lrc_hub_title), style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(bottom = 16.dp))
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .toggleable(value = enabled, role = Role.Switch, onValueChange = { settings.setEnabled(it); status = null })
-                        .testTag("lrc-hub-switch"),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.lrc_hub_enable), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = enabled, onCheckedChange = null)
-                    }
-                    Text(stringResource(R.string.lrc_hub_privacy), style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.testTag("lrc-hub-privacy"))
-                    Text(stringResource(R.string.lrc_hub_manual_kept), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(value = url, onValueChange = { url = it.take(MAX_URL_LENGTH); status = null }, singleLine = true,
-                        isError = violation != null,
-                        modifier = Modifier.fillMaxWidth().testTag("lrc-hub-url"),
-                        label = { Text(stringResource(R.string.lrc_hub_url_label)) },
-                        supportingText = {
-                            Text(violation?.let { stringResource(urlViolationText(it)) } ?: stringResource(R.string.lrc_hub_url_hint),
-                                modifier = Modifier.testTag("lrc-hub-url-support"))
-                        })
-                    OutlinedButton(
-                        enabled = enabled && url.isNotBlank() && violation == null && !checking,
-                        onClick = {
-                            checking = true
-                            status = resources.getString(R.string.lrc_hub_check_running)
-                            scope.launch {
-                                status = when (val r = actions.check(url)) {
-                                    is LrcHubResult.Ok -> resources.getString(R.string.lrc_hub_check_ok, r.value.version)
-                                    is LrcHubResult.Failed -> lrcHubErrorText(resources, r.error)
-                                }
-                                checking = false
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lrc-hub-check")
-                    ) { Text(stringResource(R.string.lrc_hub_check)) }
-                    val shownStatus = status ?: if (!enabled) stringResource(R.string.lrc_hub_check_needs_switch) else null
-                    shownStatus?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth().testTag("lrc-hub-status").semantics { liveRegion = LiveRegionMode.Polite })
-                    }
-                    Text(stringResource(R.string.lrc_hub_key_title), style = MaterialTheme.typography.titleSmall)
-                    Text(keyId?.let { stringResource(R.string.lrc_hub_key_value, it.take(8)) } ?: stringResource(R.string.lrc_hub_key_none),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("lrc-hub-key"))
-                    OutlinedButton(onClick = { confirmReset = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lrc-hub-reset-key")) {
-                        Text(stringResource(R.string.lrc_hub_key_reset))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(enabled = violation == null, modifier = Modifier.heightIn(min = 48.dp).testTag("lrc-hub-done"),
-                        onClick = { settings.setBaseUrl(url); onDismiss() }) { Text(stringResource(R.string.action_done)) }
-                }
-            }
+    EditorialSheet(
+        onDismiss = onDismiss,
+        kicker = stringResource(R.string.lrc_hub_kicker),
+        title = stringResource(R.string.lrc_hub_title),
+        lead = stringResource(R.string.lrc_hub_lead),
+        modifier = Modifier.testTag("lrc-hub-dialog"),
+        actions = {
+            EditorialPrimaryButton(stringResource(R.string.action_done), enabled = violation == null,
+                modifier = Modifier.testTag("lrc-hub-done"), onClick = { settings.setBaseUrl(url); onDismiss() })
         }
-    }
-    if (confirmReset) AlertDialog(
-        onDismissRequest = { confirmReset = false },
-        modifier = Modifier.testTag("lrc-hub-reset-dialog"),
-        title = { Text(stringResource(R.string.lrc_hub_key_reset_title)) },
-        text = { Text(stringResource(R.string.lrc_hub_key_reset_message)) },
-        confirmButton = {
-            TextButton(modifier = Modifier.heightIn(min = 48.dp).testTag("lrc-hub-reset-confirm"), onClick = {
-                settings.rotateIdentity()
-                status = resources.getString(R.string.lrc_hub_key_reset_done)
-                confirmReset = false
-            }) { Text(stringResource(R.string.lrc_hub_key_reset_confirm)) }
-        },
-        dismissButton = {
-            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { confirmReset = false }) {
-                Text(stringResource(R.string.lrc_hub_cancel))
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = { settings.setEnabled(it); status = null })
+            .testTag("lrc-hub-switch"),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.lrc_hub_enable), Modifier.weight(1f).padding(end = 12.dp),
+                style = EditorialText.control, color = colors.textPrimary)
+            Switch(checked = enabled, onCheckedChange = null)
+        }
+        HairlineRule(color = colors.borderSubtle)
+
+        EditorialLabel(stringResource(R.string.lrc_hub_privacy_heading))
+        EditorialLedgerRow(stringResource(R.string.lrc_hub_ledger_lookup), stringResource(R.string.lrc_hub_ledger_lookup_value))
+        EditorialLedgerRow(stringResource(R.string.lrc_hub_ledger_publish), stringResource(R.string.lrc_hub_ledger_publish_value))
+        EditorialLedgerRow(stringResource(R.string.lrc_hub_ledger_yours), stringResource(R.string.lrc_hub_ledger_yours_value))
+        Text(stringResource(R.string.lrc_hub_privacy), style = LirixMobileTypography.bodySmall, color = colors.textSecondary,
+            modifier = Modifier.padding(top = 8.dp).testTag("lrc-hub-privacy"))
+
+        EditorialLabel(stringResource(R.string.lrc_hub_server_heading))
+        OutlinedTextField(value = url, onValueChange = { url = it.take(MAX_URL_LENGTH); status = null }, singleLine = true,
+            isError = violation != null, textStyle = EditorialText.field,
+            modifier = Modifier.fillMaxWidth().testTag("lrc-hub-url"),
+            label = { Text(stringResource(R.string.lrc_hub_url_label)) },
+            supportingText = {
+                Text(violation?.let { stringResource(urlViolationText(it)) } ?: stringResource(R.string.lrc_hub_url_hint),
+                    modifier = Modifier.testTag("lrc-hub-url-support"))
+            })
+        OutlinedButton(
+            enabled = enabled && url.isNotBlank() && violation == null && !checking,
+            onClick = {
+                checking = true
+                status = resources.getString(R.string.lrc_hub_check_running)
+                scope.launch {
+                    status = when (val r = actions.check(url)) {
+                        is LrcHubResult.Ok -> resources.getString(R.string.lrc_hub_check_ok, r.value.version)
+                        is LrcHubResult.Failed -> lrcHubErrorText(resources, r.error)
+                    }
+                    checking = false
+                }
+            },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp).testTag("lrc-hub-check")
+        ) { Text(stringResource(R.string.lrc_hub_check)) }
+        val shownStatus = status ?: if (!enabled) stringResource(R.string.lrc_hub_check_needs_switch) else null
+        shownStatus?.let {
+            Text(it, style = LirixMobileTypography.bodySmall, color = colors.textSecondary,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("lrc-hub-status").semantics { liveRegion = LiveRegionMode.Polite })
+        }
+
+        // The key: its short ID as a figure with the reset beside it; before the first signed action
+        // there is nothing to reset, so only the explanation is shown.
+        EditorialLabel(stringResource(R.string.lrc_hub_key_title))
+        val id = keyId
+        if (id != null) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                val spoken = stringResource(R.string.lrc_hub_key_value, id.take(8))
+                Text(id.take(8), style = WrappedType.numeral(24.sp), color = colors.textPrimary, maxLines = 1,
+                    modifier = Modifier.weight(1f).testTag("lrc-hub-key").clearAndSetSemantics { contentDescription = spoken })
+                EditorialTextButton(stringResource(R.string.lrc_hub_key_reset), onClick = { confirmReset = true },
+                    modifier = Modifier.testTag("lrc-hub-reset-key"))
             }
+        } else {
+            Text(stringResource(R.string.lrc_hub_key_none), style = EditorialText.control, color = colors.textPrimary,
+                modifier = Modifier.testTag("lrc-hub-key"))
+        }
+        Text(stringResource(R.string.lrc_hub_key_caption), style = LirixMobileTypography.bodySmall, color = colors.textSecondary,
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+    }
+    if (confirmReset) EditorialSheet(
+        onDismiss = { confirmReset = false },
+        kicker = stringResource(R.string.lrc_hub_key_title),
+        title = stringResource(R.string.lrc_hub_key_reset_title),
+        lead = stringResource(R.string.lrc_hub_key_reset_message),
+        modifier = Modifier.testTag("lrc-hub-reset-dialog"),
+        actions = {
+            EditorialTextButton(stringResource(R.string.lrc_hub_cancel), onClick = { confirmReset = false })
+            EditorialPrimaryButton(stringResource(R.string.lrc_hub_key_reset_confirm), modifier = Modifier.testTag("lrc-hub-reset-confirm"),
+                onClick = {
+                    settings.rotateIdentity()
+                    status = resources.getString(R.string.lrc_hub_key_reset_done)
+                    confirmReset = false
+                })
         }
     )
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -83,6 +84,10 @@ class LrcHubUiTest {
             }
         }
         rule.onNodeWithTag("lrc-hub-switch").assertIsOff().assertTouchTarget()
+        // What is sent, as a ledger read as one phrase per row, plus the SHA-256 footnote.
+        rule.onNodeWithText(str(R.string.lrc_hub_ledger_lookup_value)).assertTextContains(str(R.string.lrc_hub_ledger_lookup))
+        rule.onNodeWithText(str(R.string.lrc_hub_ledger_publish_value)).assertTextContains(str(R.string.lrc_hub_ledger_publish))
+        rule.onNodeWithText(str(R.string.lrc_hub_ledger_yours_value)).assertTextContains(str(R.string.lrc_hub_ledger_yours))
         rule.onNodeWithTag("lrc-hub-privacy").assertTextContains("SHA-256", substring = true)
         rule.onNodeWithTag("lrc-hub-check").assertIsNotEnabled().assertTouchTarget()
         rule.onNodeWithTag("lrc-hub-status").assertTextContains(str(R.string.lrc_hub_check_needs_switch))
@@ -101,12 +106,18 @@ class LrcHubUiTest {
         rule.onNodeWithTag("lrc-hub-check").assertIsEnabled().performClick()
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("lrc-hub-status").assertTextContains(str(R.string.lrc_hub_check_ok, 1)) }.isSuccess }
         assertEquals(listOf("https://lrc.example.org/v1/health"), requests.map { it.url })
-        // The key: none until needed, then a confirmed reset creates one.
+        // The key: none until the first signed action, so nothing to reset; then its ID, and a
+        // confirmed reset replaces it.
         rule.onNodeWithTag("lrc-hub-key").assertTextContains(str(R.string.lrc_hub_key_none))
+        rule.onAllNodesWithTag("lrc-hub-reset-key").assertCountEquals(0)
+        val first = settings.getOrCreateIdentity().keyId
+        rule.onNodeWithTag("lrc-hub-key").assertContentDescriptionEquals(str(R.string.lrc_hub_key_value, first.take(8)))
         rule.onNodeWithTag("lrc-hub-reset-key").assertTouchTarget().performClick()
         rule.onNodeWithTag("lrc-hub-reset-confirm").assertTouchTarget().performClick()
         val keyId = settings.keyId.value!!
-        rule.onNodeWithTag("lrc-hub-key").assertTextContains(str(R.string.lrc_hub_key_value, keyId.take(8)))
+        assertTrue("a new key", keyId != first)
+        rule.onNodeWithTag("lrc-hub-key").assertContentDescriptionEquals(str(R.string.lrc_hub_key_value, keyId.take(8)))
+        rule.onNodeWithTag("lrc-hub-status").assertTextContains(str(R.string.lrc_hub_key_reset_done))
         rule.onNodeWithTag("lrc-hub-done").performClick()
         assertTrue(dismissed)
         assertEquals("https://lrc.example.org", settings.baseUrl.value)
@@ -179,9 +190,11 @@ class LrcHubUiTest {
                 }
             }
         }
-        rule.onNodeWithTag("studio-publish-track").assertTextContains("Кино — Звезда")
-        rule.onNodeWithTag("studio-publish-lines").assertTextContains(str(R.string.lrc_hub_publish_lines, 6))
-        rule.onNodeWithText(str(R.string.lrc_hub_publish_notice, "lrc.example.org")).assertIsDisplayed()
+        rule.onNodeWithText("Звезда").assertIsDisplayed() // The track is the title, the artist its lead.
+        rule.onNodeWithText("Кино").assertIsDisplayed()
+        rule.onNodeWithTag("studio-publish-lines").assertTextContains(str(R.string.lrc_hub_ledger_lines)).assertTextContains("6")
+        rule.onNodeWithTag("studio-publish-server").assertTextContains("lrc.example.org")
+        rule.onNodeWithText(str(R.string.lrc_hub_publish_notice)).assertIsDisplayed()
         assertEquals("nothing is sent before the confirmation", 0, confirmed)
         rule.onNodeWithTag("studio-publish-cancel").assertTouchTarget().performClick()
         assertEquals(1, dismissed)

@@ -2,13 +2,22 @@
 <resources>
     <!-- Хаб LRC (SPEC-LRC-HUB-01) -->
     <string name="lrc_hub_title">Хаб LRC</string>
+    <string name="lrc_hub_kicker">Тексты сообщества</string>
+    <string name="lrc_hub_lead">Синхронизированные тексты от других слушателей — с сервера, который вы укажете.</string>
     <string name="lrc_hub_settings_off">Выключен</string>
     <string name="lrc_hub_settings_on">Включён: %1$s</string>
     <string name="lrc_hub_settings_no_url">Включён, адрес сервера не указан</string>
     <string name="lrc_hub_enable">Использовать LRC сообщества</string>
-    <string name="lrc_hub_privacy">По умолчанию выключено. Когда включено, Lirix запрашивает синхронизированный текст у указанного вами сервера. Запрос содержит только анонимный отпечаток исполнителя и названия (SHA-256) и длительность трека — ни названия, ни исполнителя, ни медиатеки, ни аккаунта. Публикации, одобрения и жалобы подписываются ключом, который хранится только на этом устройстве.</string>
-    <string name="lrc_hub_manual_kept">Ваш собственный текст и текст из Студии никогда не заменяются LRC сообщества.</string>
-    <string name="lrc_hub_url_label">Адрес сервера (https)</string>
+    <string name="lrc_hub_privacy_heading">Что отправляется</string>
+    <string name="lrc_hub_ledger_lookup">Поиск</string>
+    <string name="lrc_hub_ledger_lookup_value">отпечаток и длительность</string>
+    <string name="lrc_hub_ledger_publish">Публикация</string>
+    <string name="lrc_hub_ledger_publish_value">по подтверждению</string>
+    <string name="lrc_hub_ledger_yours">Ваши тексты</string>
+    <string name="lrc_hub_ledger_yours_value">не заменяются</string>
+    <string name="lrc_hub_server_heading">Сервер</string>
+    <string name="lrc_hub_privacy">Отпечаток — хеш SHA-256 исполнителя и названия: само название, исполнитель, медиатека и аккаунт не покидают телефон.</string>
+    <string name="lrc_hub_url_label">Адрес (https)</string>
     <string name="lrc_hub_url_hint">Например, https://lrc.example.org</string>
     <string name="lrc_hub_url_not_https">Разрешены только адреса https://</string>
     <string name="lrc_hub_url_bad">Это не адрес сервера</string>
@@ -22,7 +31,8 @@
     <string name="lrc_hub_check_needs_switch">Включите хаб, чтобы проверить сервер</string>
     <string name="lrc_hub_key_title">Ключ устройства</string>
     <string name="lrc_hub_key_value">ID ключа %1$s</string>
-    <string name="lrc_hub_key_none">Будет создан при первой публикации, одобрении или жалобе</string>
+    <string name="lrc_hub_key_none">Ещё не создан</string>
+    <string name="lrc_hub_key_caption">Подписывает ваши публикации, одобрения и жалобы. Создаётся при первой из них и хранится только на этом устройстве.</string>
     <string name="lrc_hub_key_reset">Сбросить ключ</string>
     <string name="lrc_hub_key_reset_title">Сбросить ключ устройства?</string>
     <string name="lrc_hub_key_reset_message">Ваши прежние публикации останутся на сервере, но это устройство больше не будет с ними связано. Отметки об одобрениях и жалобах на этом устройстве будут очищены.</string>
@@ -47,10 +57,9 @@
     <string name="lrc_hub_error_bad_response">Сервер прислал неожиданный ответ</string>
 
     <string name="lrc_hub_publish">Опубликовать в хаб LRC</string>
-    <string name="lrc_hub_publish_title">Опубликовать этот LRC?</string>
-    <string name="lrc_hub_publish_track">%1$s — %2$s</string>
-    <string name="lrc_hub_publish_lines">Синхронизированных строк: %1$d</string>
-    <string name="lrc_hub_publish_notice">Синхронизированный текст станет публичным на %1$s: его сможет скачать любой, кто пользуется этим сервером. Вместе с ним отправляется анонимный отпечаток трека, а не название и исполнитель. Публикуйте только тексты, которыми вправе делиться.</string>
+    <string name="lrc_hub_publish_kicker">Публикация в хаб LRC</string>
+    <string name="lrc_hub_ledger_lines">Строк с таймингом</string>
+    <string name="lrc_hub_publish_notice">После публикации текст сможет скачать любой, кто пользуется этим сервером. Отправляются только LRC и анонимный отпечаток трека. Публикуйте только тексты, которыми вправе делиться.</string>
     <string name="lrc_hub_publish_confirm">Опубликовать</string>
     <string name="lrc_hub_publish_running">Публикуем…</string>
     <string name="lrc_hub_publish_done">Опубликовано в хабе LRC</string>
@@ -61,6 +70,8 @@
     <string name="lrc_hub_liked">LRC одобрен</string>
     <string name="lrc_hub_unliked">Лайк убран</string>
     <string name="lrc_hub_report">Пожаловаться на LRC</string>
+    <string name="lrc_hub_report_kicker">Жалоба</string>
+    <string name="lrc_hub_report_lead">LRC сразу скроется для этого трека.</string>
     <string name="lrc_hub_report_title">Что не так с этим LRC?</string>
     <string name="lrc_hub_report_wrong_track">Текст другой песни</string>
     <string name="lrc_hub_report_bad_timing">Строки не попадают в музыку</string>
