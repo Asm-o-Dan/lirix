@@ -126,6 +126,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -192,7 +193,11 @@ import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.LiterataFontFamily
 import com.lirix.app.ui.theme.toSentenceCase
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -219,6 +224,39 @@ fun formatMs(ms: Long): String {
     val m = totalSec / 60
     val s = totalSec % 60
     return "%02d:%02d".format(m, s)
+}
+
+/**
+ * Track and starting text captured when "Edit song lyrics" is tapped; the save always targets
+ * [trackKey], even if playback has moved to another song meanwhile (AGENTS 7.2).
+ */
+internal data class EditLyricsTarget(
+    val trackKey: String,
+    val title: String,
+    val artist: String,
+    val initialLyrics: String,
+    val initialSyncedLrc: String?,
+    val initialUserNotes: String
+)
+
+/**
+ * "⋮ → Copy": puts [text] on the clipboard and confirms with a short Snackbar.
+ * Returns null while there is nothing to copy, so the menu hides the command.
+ */
+@Composable
+internal fun rememberCopyTextAction(text: String?, snackbarHostState: SnackbarHostState): (() -> Unit)? {
+    val clipboard = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val textToCopy = text?.takeIf { it.isNotBlank() } ?: return null
+    return {
+        clipboard.setText(AnnotatedString(textToCopy))
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        scope.launch {
+            snackbarHostState.showSnackbar(context.getString(R.string.snackbar_lyrics_copied), duration = SnackbarDuration.Short)
+        }
+    }
 }
 
 /**
@@ -365,10 +403,13 @@ fun NowPlayingScreen(
         !automaticLookupSatisfied(lookupTarget, currentTrack, lyricsCache)
     var isLoadingChords by remember { mutableStateOf(false) }
 
-    var isEditingNotes by remember { mutableStateOf(false) }
-    var notesInputText by remember(currentTrack?.trackKey) {
-        mutableStateOf(currentTrack?.userNotes.orEmpty())
-    }
+    // Draft and last persisted text belong to one track: both states are re-created per track key,
+    // and the flush below keeps the *old* state objects, so a track switch can never write one
+    // track's notes under another track's key (AGENTS 7.2).
+    val notesInputState = remember(currentTrack?.trackKey) { mutableStateOf(currentTrack?.userNotes.orEmpty()) }
+    var notesInputText by notesInputState
+    val lastSavedNotesState = remember(currentTrack?.trackKey) { mutableStateOf(currentTrack?.userNotes.orEmpty()) }
+    var lastSavedNotes by lastSavedNotesState
 
     var isAutoscrollRunning by rememberSaveable { mutableStateOf(false) }
     var autoscrollMultiplier by rememberSaveable { mutableFloatStateOf(1.0f) }
@@ -411,15 +452,41 @@ fun NowPlayingScreen(
     val hasSyncedLyrics = (lyricsCache?.trackKey == currentTrack?.trackKey && !lyricsCache?.syncedLyricsLrc.isNullOrBlank()) || (!isLoadingLyrics && !currentTrack?.syncedLyrics.isNullOrBlank())
     val isKaraokeWithLyrics = selectedMode == NowPlayingMode.KARAOKE && hasSyncedLyrics
 
-    val saveNotes: () -> Unit = {
-        val trackKey = currentTrack?.trackKey
-        if (trackKey != null) {
-            scope.launch(Dispatchers.IO) {
-                db.musicDao().updateUserNotes(trackKey, notesInputText)
-                val cached = db.lyricsDao().getLyrics(trackKey)
-                if (cached != null) {
-                    db.lyricsDao().saveLyrics(cached.copy(userNotes = notesInputText, updatedAt = System.currentTimeMillis()))
+    val displayedTrackKey by rememberUpdatedState(currentTrack?.trackKey)
+    val notesSaveMutex = remember { Mutex() }
+    /**
+     * Persists [snapshotText] for [targetKey]. Both are captured on the main thread before any
+     * I/O; writes are serialized, and an in-flight write survives the screen leaving composition.
+     */
+    fun commitNotes(targetKey: String?, snapshotText: String) {
+        if (targetKey == null) return
+        if (displayedTrackKey == targetKey) lastSavedNotes = snapshotText
+        scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
+            withContext(NonCancellable) {
+                notesSaveMutex.withLock {
+                    try {
+                        db.musicDao().updateUserNotes(targetKey, snapshotText)
+                        db.lyricsDao().getLyrics(targetKey)?.let { cached ->
+                            db.lyricsDao().saveLyrics(cached.copy(userNotes = snapshotText, updatedAt = System.currentTimeMillis()))
+                        }
+                    } catch (e: Exception) {
+                        timber.log.Timber.w(e, "Saving notes failed")
+                    }
                 }
+            }
+        }
+    }
+    val saveNotes: () -> Unit = { commitNotes(currentTrack?.trackKey, notesInputText) }
+
+    // Leaving the Notes tab, switching track or leaving the player flushes an unsaved draft.
+    if (selectedMode == NowPlayingMode.NOTES) {
+        val capturedNotesTrackKey = currentTrack?.trackKey
+        val latestCommitNotes by rememberUpdatedState(::commitNotes)
+        DisposableEffect(notesInputState, lastSavedNotesState) {
+            onDispose {
+                val latestNotesText = notesInputState.value
+                val latestLastSavedNotes = lastSavedNotesState.value
+                if (latestNotesText != latestLastSavedNotes) latestCommitNotes(capturedNotesTrackKey, latestNotesText)
             }
         }
     }
@@ -477,7 +544,6 @@ fun NowPlayingScreen(
     var showShareDialog by remember { mutableStateOf(false) }
     var infoTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var tapSyncTarget by remember { mutableStateOf<TapSyncEditingTarget?>(null) }
-    val displayedTrackKey by rememberUpdatedState(currentTrack?.trackKey)
     fun openTapSync() {
         currentTrack?.let { track ->
             tapSyncTarget = TapSyncEditingTarget(track.copy(sourcePackage = tapSyncSourcePackage(track, livePlayback)), lyricsCache?.plainLyrics ?: track.plainLyrics.orEmpty(),
@@ -485,7 +551,8 @@ fun NowPlayingScreen(
         }
     }
     var favoriteSaving by remember(currentTrack?.trackKey) { mutableStateOf(false) }
-    var showEditLyricsDialog by remember { mutableStateOf(false) }
+    // Captured when the editor opens: a track change while editing cannot redirect the save.
+    var editLyricsTarget by remember { mutableStateOf<EditLyricsTarget?>(null) }
     var showTranslationSettings by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     val readingPreferences = remember(context.applicationContext) { LyricsReadingPreferences(context) }
@@ -504,7 +571,7 @@ fun NowPlayingScreen(
     val isOverlayRunning by FloatingLyricsService.isRunning.collectAsStateWithLifecycle()
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
     val blockNavigationGesture = selectedMode == NowPlayingMode.NOTES || isNotesFocused || isImeVisible ||
-        isFocusMode || infoTrack != null || showShareDialog || tapSyncTarget != null || showEditLyricsDialog ||
+        isFocusMode || infoTrack != null || showShareDialog || tapSyncTarget != null || editLyricsTarget != null ||
         showTranslationSettings || showCalibrationDialog || showRomanizationDialog ||
         showConnectBottomSheet || showOverlayPermissionDialog
     SideEffect { onNavigationGestureBlocked(blockNavigationGesture) }
@@ -564,6 +631,16 @@ fun NowPlayingScreen(
         ?: automaticLookupAcceptedTrackField(currentTrack?.syncedLyrics, currentTrack, presentedCache)
     val presentedHasTimedLines = remember(presentedSynced) { presentedSynced != null && parseLrcLinesStrict(presentedSynced).isNotEmpty() }
     val inlineLyricsActions = karaokeInlineLyricsActions(selectedMode, isLoadingLyrics, presentedSynced, presentedPlain, presentedHasTimedLines)
+    fun openEditLyrics() {
+        currentTrack?.let { track ->
+            editLyricsTarget = EditLyricsTarget(
+                trackKey = track.trackKey, title = track.title, artist = track.artist,
+                initialLyrics = presentedPlain.orEmpty(),
+                initialSyncedLrc = presentedSynced ?: track.syncedLyrics,
+                initialUserNotes = track.userNotes
+            )
+        }
+    }
     val unknownArtistLabel = stringResource(R.string.unknown_artist)
     // "Wrong lyrics / wrong chords": the track is captured at the tap, so a track change during
     // the search cannot redirect the result (AGENTS 7.2).
@@ -605,6 +682,10 @@ fun NowPlayingScreen(
         }
     }
     val shownCache = lyricsCache?.takeIf { it.trackKey == currentTrack?.trackKey }
+    val copyableText = remember(selectedMode, presentedPlain, presentedSynced, shownCache?.chordsAmDm) {
+        playerCopyableText(selectedMode, presentedPlain, presentedSynced, shownCache?.chordsAmDm)
+    }
+    val copyText = rememberCopyTextAction(copyableText, snackbarHostState)
     val overflow: @Composable () -> Unit = {
         PlayerContextOverflow(
                 onWrongLyrics = { rejectContent(false) }.takeIf { !isRejectingContent && com.lirix.app.storage.ContentRejection.lyricsSource(shownCache) != null },
@@ -614,7 +695,7 @@ fun NowPlayingScreen(
                 inlineStudioVisible = inlineLyricsActions.studio,
                 onTrackInfo = currentTrack?.let { track -> { infoTrack = track } },
                 isOverlayActive = isOverlayRunning,
-                onEditLyrics = { showEditLyricsDialog = true },
+                onEditLyrics = { openEditLyrics() },
                 onSync = { openTapSync() },
                 onTranslations = { showTranslationSettings = true },
                 onRomanization = { showRomanizationDialog = true },
@@ -634,7 +715,8 @@ fun NowPlayingScreen(
                     }
                 },
                 onCalibrate = { showCalibrationDialog = true },
-                onTeach = onOpenTeachMode?.let { callback -> { callback(currentTrack) } }
+                onTeach = onOpenTeachMode?.let { callback -> { callback(currentTrack) } },
+                onCopy = copyText
             )
     }
 
@@ -644,7 +726,10 @@ fun NowPlayingScreen(
             keyboardController?.hide()
             focusManager.clearFocus()
             isNotesFocused = false
-            saveNotes()
+            commitNotes(currentTrack?.trackKey, notesInputText)
+        } else if (selectedMode == NowPlayingMode.NOTES && notesInputText != lastSavedNotes) {
+            commitNotes(currentTrack?.trackKey, notesInputText)
+            onBack()
         } else if (isFocusMode) {
             isFocusMode = false
         } else {
@@ -772,7 +857,6 @@ fun NowPlayingScreen(
                             MediaSessionCollector.seekTo(rawTarget)
                         },
                         onStartTapSync = { openTapSync() },
-                        onEditLyrics = { showEditLyricsDialog = true },
                         onOpenTeachMode = { onOpenTeachMode?.invoke(currentTrack) },
                         transposeSemitones = transposeSemitones,
                         onTransposeChange = { transposeSemitones = it },
@@ -878,13 +962,6 @@ fun NowPlayingScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "$shownArtist${if (currentTrack.album.isNotBlank()) ", «${currentTrack.album}»" else ""}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = lirixColors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                             val trackCache = lyricsCache?.takeIf { it.trackKey == currentTrack.trackKey }
                             val statusCache = trackCache?.takeUnless { it.provider == "note:user" }
                             val statusPlain = statusCache?.plainLyrics?.takeIf { it.isNotBlank() }
@@ -899,10 +976,13 @@ fun NowPlayingScreen(
                                 selectedMode, hasTimedLines, !statusPlain.isNullOrBlank(), hasChords,
                                 inlineLyricsActions.unsyncedBadge
                             )
-                            if (statusRes != null) Text(
-                                text = stringResource(statusRes),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                                color = lirixColors.textSecondary
+                            // One secondary line (ROADMAP A3): artist, album and content status together.
+                            Text(
+                                text = formatPlayerMetadataLine(shownArtist, currentTrack.album, statusRes?.let { stringResource(it) }),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                color = lirixColors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -979,7 +1059,6 @@ fun NowPlayingScreen(
                             MediaSessionCollector.seekTo(rawTarget)
                         },
                         onStartTapSync = { openTapSync() },
-                        onEditLyrics = { showEditLyricsDialog = true },
                         onOpenTeachMode = { onOpenTeachMode?.invoke(currentTrack) },
                         transposeSemitones = transposeSemitones,
                         onTransposeChange = { transposeSemitones = it },
@@ -1072,29 +1151,27 @@ fun NowPlayingScreen(
                     }
                 }
 
-                // 5. Контекстная строка сдвига и размера текста: под трекбаром, над вкладками
+                // 5. Text size and timing live in "⋮ → Настроить текст". Only a non-zero lyrics delay
+                //    stays visible here, as one compact pill that opens the same settings.
                 AnimatedVisibility(
-                    visible = (selectedMode == NowPlayingMode.KARAOKE || selectedMode == NowPlayingMode.LYRICS) &&
+                    visible = hasSyncedLyrics && syncOffsetMs != 0L &&
+                        (selectedMode == NowPlayingMode.KARAOKE || selectedMode == NowPlayingMode.LYRICS) &&
                         !isFocusMode && !isHideControlsForNotes && currentTrack != null
                 ) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp)
-                            .padding(horizontal = 16.dp, vertical = 2.dp),
-                        horizontalArrangement = if (hasSyncedLyrics) Arrangement.SpaceBetween else Arrangement.Center,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TextSizeControls(
-                            scale = textScaleFactor,
-                            onChange = { textScaleFactor = it }
-                        )
-
-                        if (hasSyncedLyrics) {
-                            TimingCorrectionControls(
-                                offsetMs = syncOffsetMs,
-                                onChange = { syncOffsetMs = syncOffsetStore.setOffsetAndGet(currentTrack.trackKey, it) },
-                                onDetails = { showCalibrationDialog = true }
+                    val delayLabel = stringResource(R.string.timing_delay_value, formatLyricsDelay(lyricsDelayMs(syncOffsetMs)))
+                    val delayDescription = "${stringResource(R.string.menu_text_settings)}: $delayLabel"
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        TextButton(
+                            onClick = { showCalibrationDialog = true },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("player-sync-offset-indicator")
+                                .semantics { contentDescription = delayDescription }
+                        ) {
+                            Text(
+                                text = delayLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = FontFeature.tabularFigures()),
+                                color = lirixColors.textSecondary
                             )
                         }
                     }
@@ -1202,24 +1279,23 @@ fun NowPlayingScreen(
             )
         }
 
-        if (showEditLyricsDialog && currentTrack != null) {
-            val track = currentTrack
-            val plainLyricsText = lyricsCache?.plainLyrics ?: track.plainLyrics.orEmpty()
+        editLyricsTarget?.let { target ->
             EditLyricsDialog(
-                trackTitle = track.title,
-                artist = track.artist,
-                initialLyrics = plainLyricsText,
-                onDismissRequest = { showEditLyricsDialog = false },
+                trackTitle = target.title,
+                artist = target.artist,
+                initialLyrics = target.initialLyrics,
+                onDismissRequest = { editLyricsTarget = null },
                 onSaveLyrics = { updatedLyrics ->
-                    showEditLyricsDialog = false
+                    editLyricsTarget = null
+                    // Always the captured track, never whatever is playing now (AGENTS 7.2).
                     scope.launch(Dispatchers.IO) {
-                        val cached = db.lyricsDao().getLyrics(track.trackKey)
+                        val cached = db.lyricsDao().getLyrics(target.trackKey)
                         val updatedEntity = (cached ?: LyricsCacheEntity(
-                            trackKey = track.trackKey,
+                            trackKey = target.trackKey,
                             plainLyrics = updatedLyrics,
-                            syncedLyricsLrc = track.syncedLyrics,
+                            syncedLyricsLrc = target.initialSyncedLrc,
                             chordsAmDm = null,
-                            userNotes = track.userNotes,
+                            userNotes = target.initialUserNotes,
                             provider = "USER:EDIT"
                         )).copy(
                             plainLyrics = updatedLyrics,
@@ -1227,9 +1303,9 @@ fun NowPlayingScreen(
                             updatedAt = System.currentTimeMillis()
                         )
                         db.lyricsDao().saveLyrics(updatedEntity)
-                        db.musicDao().updateLyrics(track.trackKey, updatedLyrics, updatedEntity.syncedLyricsLrc)
+                        db.musicDao().updateLyrics(target.trackKey, updatedLyrics, updatedEntity.syncedLyricsLrc)
                         withContext(Dispatchers.Main) {
-                            lyricsCache = updatedEntity
+                            if (displayedTrackKey == target.trackKey) lyricsCache = updatedEntity
                             snackbarHostState.showSnackbar(context.getString(R.string.snackbar_lyrics_saved))
                         }
                     }
@@ -1326,7 +1402,6 @@ internal fun RenderTeleprompterContent(
     isReducedMotion: Boolean,
     onSeekTo: (Long) -> Unit,
     onStartTapSync: () -> Unit,
-    onEditLyrics: () -> Unit = {},
     onOpenTeachMode: () -> Unit,
     transposeSemitones: Int,
     onTransposeChange: (Int) -> Unit,
@@ -1367,13 +1442,15 @@ internal fun RenderTeleprompterContent(
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.textSecondary
                     )
+                    // The only completion action of the notes editor (the field hint is not a second one).
                     TextButton(
                         onClick = {
                             keyboardController?.hide()
                             focusManager.clearFocus()
                             onNotesFocusChange(false)
                             onSaveNotes()
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Check,
@@ -1459,7 +1536,6 @@ internal fun RenderTeleprompterContent(
                     PlainLyricsReadingView(
                         lyricsText = effectivePlain.orEmpty(),
                         onStartTapSync = onStartTapSync,
-                        onEditLyrics = onEditLyrics,
                         fontScale = fontScale,
                         romanizationMode = romanizationMode,
                             readingResults = readingResults,
@@ -1523,7 +1599,7 @@ internal fun RenderTeleprompterContent(
                             com.lirix.app.ui.components.LookupRetryStatus(lookupPhase, onRetryLookup, searchingChords = true)
                             PlainLyricsReadingView(
                                 lyricsText = retainedWords, onStartTapSync = onStartTapSync,
-                                onEditLyrics = onEditLyrics, showUnsyncedBadge = false, fontScale = fontScale,
+                                showUnsyncedBadge = false, fontScale = fontScale,
                                 modifier = Modifier.weight(1f))
                         } else {
                             EmptyPlayerStateView(
@@ -1689,13 +1765,16 @@ fun HighFidelityKaraokePlayer(
 
 /**
  * Plain lyrics reader with Literata font and sentence case formatting.
+ *
+ * Untimed lyrics (ROADMAP A3) get one calm header: the "without timing" badge and, when
+ * [onStartTapSync] is available, a single prominent "Sync" button. Edit and Copy live in the
+ * player's "⋮" menu. The header wraps instead of clipping at 200 % font scale on narrow phones.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlainLyricsReadingView(
     lyricsText: String,
     onStartTapSync: (() -> Unit)? = null,
-    onEditLyrics: (() -> Unit)? = null,
     showUnsyncedBadge: Boolean = true,
     fontScale: Float = 1.0f,
     romanizationMode: RomanizationDisplayMode = RomanizationDisplayMode.ORIGINAL_ONLY,
@@ -1703,9 +1782,6 @@ fun PlainLyricsReadingView(
     modifier: Modifier = Modifier
 ) {
     val tokens = LirixThemeTokens.colors
-    val clipboard = LocalClipboardManager.current
-    val haptic = LocalHapticFeedback.current
-    var isCopied by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -1714,49 +1790,43 @@ fun PlainLyricsReadingView(
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         if (showUnsyncedBadge) {
-            Surface(
-                color = tokens.surfaceElevated,
-                shape = RoundedCornerShape(tokens.pillCornerRadius),
-                border = androidx.compose.foundation.BorderStroke(1.dp, tokens.borderSubtle)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().testTag("player-untimed-header"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.lyrics_unsynced_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.textSecondary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (onEditLyrics != null) {
-                IconButton(onClick = onEditLyrics, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Edit, stringResource(R.string.action_edit_lyrics), tint = tokens.accentPrimary)
+                Surface(
+                    color = tokens.surfaceElevated,
+                    shape = RoundedCornerShape(tokens.pillCornerRadius),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, tokens.borderSubtle),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Text(
+                        text = stringResource(R.string.lyrics_unsynced_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.textSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                if (onStartTapSync != null) {
+                    val studioDescription = stringResource(R.string.player_open_sync_studio)
+                    Button(
+                        onClick = onStartTapSync,
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary, contentColor = tokens.appBackground),
+                        shape = RoundedCornerShape(tokens.pillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .heightIn(min = 48.dp)
+                            .testTag("player-sync-cta")
+                            .semantics { contentDescription = studioDescription }
+                    ) {
+                        Text(stringResource(R.string.action_sync), textAlign = TextAlign.Center)
+                    }
                 }
             }
-            if (onStartTapSync != null) {
-                val studioDescription = stringResource(R.string.player_open_sync_studio)
-                Button(
-                    onClick = onStartTapSync,
-                    colors = ButtonDefaults.buttonColors(containerColor = tokens.surfaceElevated, contentColor = tokens.accentPrimary),
-                    shape = RoundedCornerShape(tokens.pillCornerRadius),
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = studioDescription }
-                ) { Text(stringResource(R.string.player_studio)) }
-            }
-            IconButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                clipboard.setText(AnnotatedString(lyricsText))
-                isCopied = true
-            }, modifier = Modifier.size(48.dp)) {
-                Icon(if (isCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                    stringResource(R.string.action_copy), tint = if (isCopied) tokens.accentPrimary else tokens.textSecondary)
-            }
+            Spacer(modifier = Modifier.height(14.dp))
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
 
         val sanitizedLyrics = remember(lyricsText) { LrcSyncEngine.sanitizePlainText(lyricsText) }
         if (romanizationMode == RomanizationDisplayMode.ORIGINAL_ONLY) {

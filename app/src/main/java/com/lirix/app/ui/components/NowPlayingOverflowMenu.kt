@@ -41,9 +41,11 @@ fun PlayerContextOverflow(
     /** Non-null only while the shown words / chords come from an automatic source. */
     onWrongLyrics: (() -> Unit)? = null,
     onWrongChords: (() -> Unit)? = null,
-    /** The text area already shows its own edit / studio button; the menu does not repeat it. */
+    /** The text area already shows its own edit / sync button; the menu does not repeat it. */
     inlineEditVisible: Boolean = false,
-    inlineStudioVisible: Boolean = false
+    inlineStudioVisible: Boolean = false,
+    /** Copies the text of the active tab; null while there is nothing to copy. */
+    onCopy: (() -> Unit)? = null
 ) {
     var expanded by remember(mode, trackKey, landscape) { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -53,6 +55,7 @@ fun PlayerContextOverflow(
         NowPlayingOverflowMenu(expanded, { expanded = false }, isOverlayActive, onToggleOverlay,
             onEditLyricsClick = onEditLyrics.takeIf { lyrics && !inlineEditVisible },
             onSyncClick = onSync.takeIf { lyrics && !inlineStudioVisible },
+            onCopyClick = onCopy.takeIf { trackKey != null && mode != NowPlayingMode.NOTES },
             onTranslationClick = onTranslations.takeIf { trackKey != null && mode == NowPlayingMode.LYRICS },
             onTrackInfoClick = onTrackInfo.takeIf { trackKey != null },
             onCalibrateClick = onCalibrate.takeIf { lyrics },
@@ -92,7 +95,8 @@ fun NowPlayingOverflowMenu(
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     onWrongLyricsClick: (() -> Unit)? = null,
-    onWrongChordsClick: (() -> Unit)? = null
+    onWrongChordsClick: (() -> Unit)? = null,
+    onCopyClick: (() -> Unit)? = null
 ) {
     val tokens = LirixThemeTokens.colors
     DropdownMenu(
@@ -113,6 +117,7 @@ fun NowPlayingOverflowMenu(
         }
         onEditLyricsClick?.let { Action(stringResource(R.string.menu_edit_lyrics), Icons.Default.Edit, it) }
         onSyncClick?.let { Action(stringResource(R.string.menu_sync_studio), Icons.Default.GraphicEq, it) }
+        onCopyClick?.let { Action(stringResource(R.string.action_copy), Icons.Default.ContentCopy, it) }
         onTranslationClick?.let { Action(stringResource(R.string.menu_translations), Icons.Default.Translate, it) }
         onCalibrateClick?.let { Action(stringResource(R.string.menu_text_settings), Icons.Default.Tune, it) }
         onWrongLyricsClick?.let { Action(stringResource(R.string.menu_wrong_lyrics), Icons.Default.Autorenew, it) }

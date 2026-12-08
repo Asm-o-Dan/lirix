@@ -89,12 +89,12 @@ class PlayerContextUiTest {
         ui.runOnIdle { mode.value = NowPlayingMode.KARAOKE }
         ui.onNodeWithText(label(R.string.menu_edit_lyrics)).assertDoesNotExist()
         ui.onNodeWithContentDescription(label(R.string.menu_overflow)).performClick()
-        ui.onNodeWithText(label(R.string.menu_calibrate_timing)).assertIsDisplayed()
+        ui.onNodeWithText(label(R.string.menu_text_settings)).assertIsDisplayed()
         ui.onNodeWithText(label(R.string.menu_translations)).assertDoesNotExist()
         ui.runOnIdle { mode.value = NowPlayingMode.CHORDS }
         ui.onNodeWithContentDescription(label(R.string.menu_overflow)).performClick()
         ui.onNodeWithText(label(R.string.menu_teach_mode)).assertIsDisplayed()
-        ui.onNodeWithText(label(R.string.menu_calibrate_timing)).assertDoesNotExist()
+        ui.onNodeWithText(label(R.string.menu_text_settings)).assertDoesNotExist()
         ui.onNodeWithText(label(R.string.menu_edit_lyrics)).assertDoesNotExist()
         ui.runOnIdle { mode.value = NowPlayingMode.NOTES }
         ui.onNodeWithContentDescription(label(R.string.menu_overflow)).performClick()
@@ -110,6 +110,37 @@ class PlayerContextUiTest {
         ui.onNodeWithContentDescription(label(R.string.menu_overflow)).performClick()
         ui.runOnIdle { landscape.value = true }
         ui.onNodeWithText(label(R.string.menu_floating_overlay)).assertDoesNotExist()
+    }
+
+    @Test fun copyFollowsTheActiveTabAndIsHiddenInNotesOrWithoutText() {
+        val mode = mutableStateOf(NowPlayingMode.KARAOKE)
+        val copyable = mutableStateOf(true)
+        var copies = 0
+        val copyAction: () -> Unit = { copies++ }
+        ui.setContent {
+            LirixTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                    PlayerContextOverflow(mode.value, "copy-track", false, false,
+                        onToggleOverlay = {}, onEditLyrics = {}, onSync = {}, onTranslations = {},
+                        onSaveNotes = {}, onCalibrate = {}, onTeach = {}, onTrackInfo = {}, onSettings = {},
+                        onCopy = if (copyable.value) copyAction else null)
+                }
+            }
+        }
+        fun open() = ui.onNodeWithContentDescription(label(R.string.menu_overflow)).performClick()
+        open()
+        ui.onNodeWithText(label(R.string.action_copy)).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        ui.runOnIdle { assertEquals(1, copies) }
+        ui.runOnIdle { mode.value = NowPlayingMode.CHORDS }
+        open()
+        ui.onNodeWithText(label(R.string.action_copy)).assertIsDisplayed()
+        ui.runOnIdle { mode.value = NowPlayingMode.NOTES }
+        open()
+        ui.onNodeWithText(label(R.string.action_copy)).assertDoesNotExist()
+        ui.runOnIdle { mode.value = NowPlayingMode.LYRICS; copyable.value = false }
+        open()
+        ui.onNodeWithText(label(R.string.action_copy)).assertDoesNotExist()
+        ui.onNodeWithText(label(R.string.menu_edit_lyrics)).assertIsDisplayed()
     }
 
     @Test fun transportHasOneConnectAndCenteredPlayWithDisabledSkipSlots() {

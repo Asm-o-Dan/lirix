@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,8 +43,12 @@ import com.lirix.app.storage.TrackEntity
 import com.lirix.app.ui.theme.LirixThemeTokens
 
 /**
- * Accessible Modal BottomSheet providing explicit touch alternatives
- * to swipe actions in LibraryScreen (SPEC-UI-MOBILE-2.0 / TASK-UI-MOB-04).
+ * Long-press action sheet for a library track (SPEC-UI-MOBILE-2.0,
+ * `.sdd/specs/android-ui/library_removal_and_navigation_20261027.md`).
+ *
+ * It mirrors the row's "⋮" menu and TalkBack `customActions`: toggle favorite and
+ * "Remove from library" (a durable `LibraryExclusions` entry with Undo; audio, history,
+ * lyrics and notes stay). Track rows have no swipe actions — horizontal swipes switch tabs.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,7 +136,7 @@ fun TrackActionBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Action 2: Hide track from library ("Игнорировать")
+            // Action 2: Remove from library (durable exclusion, Undo in the library Snackbar)
             ActionRowItem(
                 icon = Icons.Default.VisibilityOff,
                 iconTint = if (tokens.isDark) Color(0xFFE57373) else Color(0xFFC85A5A),
@@ -160,12 +165,12 @@ private fun ActionRowItem(
         border = BorderStroke(1.dp, tokens.borderSubtle),
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

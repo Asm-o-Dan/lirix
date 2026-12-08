@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -74,7 +78,11 @@ import com.lirix.app.ui.theme.LiterataFontFamily
  * - "Удалить аккорды": strips guitar chords, leaving clean singable text.
  * - "Вставить": one-tap paste from system clipboard.
  *
- * Spec: TASK-UI-EDIT-LYRICS-01
+ * One completion action ("Готово" saves). Close, the dialog's dismiss request and system Back
+ * close immediately when nothing changed; with unsaved edits they ask first ("Продолжить" keeps
+ * the draft, "Сбросить" closes without saving). All controls are at least 48 dp.
+ *
+ * Spec: TASK-UI-EDIT-LYRICS-01, ROADMAP A3 (`backlog/duplicate-player-editor-actions.md`).
  */
 @Composable
 fun EditLyricsDialog(
@@ -88,14 +96,22 @@ fun EditLyricsDialog(
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
     var lyricsDraft by remember(initialLyrics) { mutableStateOf(initialLyrics) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasUnsavedChanges = lyricsDraft.trim() != initialLyrics.trim()
+    val requestClose: () -> Unit = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onDismissRequest()
+    }
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = requestClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
         )
     ) {
+        // The dialog window owns its own back dispatcher; intercept Back only while edits are unsaved.
+        BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
+
         val dialogView = LocalView.current
         DisposableEffect(dialogView) {
             val window = (dialogView.parent as? DialogWindowProvider)?.window
@@ -129,9 +145,9 @@ fun EditLyricsDialog(
                     IconButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismissRequest()
+                            requestClose()
                         },
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -180,7 +196,7 @@ fun EditLyricsDialog(
                             contentColor = tokens.appBackground
                         ),
                         shape = RoundedCornerShape(tokens.pillCornerRadius),
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.edit_lyrics_done),
@@ -208,14 +224,14 @@ fun EditLyricsDialog(
                         color = tokens.surfaceElevated,
                         shape = RoundedCornerShape(tokens.pillCornerRadius),
                         border = androidx.compose.foundation.BorderStroke(1.dp, tokens.borderSubtle),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.heightIn(min = 48.dp).clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             lyricsDraft = LrcSyncEngine.sanitizePlainText(lyricsDraft)
                         }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
@@ -241,7 +257,7 @@ fun EditLyricsDialog(
                         color = tokens.surfaceElevated,
                         shape = RoundedCornerShape(tokens.pillCornerRadius),
                         border = androidx.compose.foundation.BorderStroke(1.dp, tokens.borderSubtle),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.heightIn(min = 48.dp).clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             val chordPattern = Regex("""\b[A-H][#b]?(?:m|maj|min|dim|aug|sus|add|\d)*\b""")
                             val cleaned = lyricsDraft.lines().map { line ->
@@ -252,7 +268,7 @@ fun EditLyricsDialog(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MusicNote,
@@ -278,7 +294,7 @@ fun EditLyricsDialog(
                         color = tokens.surfaceElevated,
                         shape = RoundedCornerShape(tokens.pillCornerRadius),
                         border = androidx.compose.foundation.BorderStroke(1.dp, tokens.borderSubtle),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.heightIn(min = 48.dp).clickable {
                             val clipText = clipboard.getText()?.text.orEmpty()
                             if (clipText.isNotBlank()) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -288,7 +304,7 @@ fun EditLyricsDialog(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentPaste,
@@ -379,6 +395,30 @@ fun EditLyricsDialog(
                     )
                 }
             }
+        }
+
+        if (showDiscardDialog) {
+            AlertDialog(
+                onDismissRequest = { showDiscardDialog = false },
+                title = { Text(stringResource(R.string.editor_unsaved_title)) },
+                text = { Text(stringResource(R.string.editor_unsaved_lyrics_message)) },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showDiscardDialog = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.editor_keep_editing)) }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDiscardDialog = false
+                            onDismissRequest()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.editor_discard_changes)) }
+                },
+                containerColor = tokens.surfaceElevated
+            )
         }
     }
 }

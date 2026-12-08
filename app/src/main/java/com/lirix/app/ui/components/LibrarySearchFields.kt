@@ -34,7 +34,8 @@ internal fun LibrarySearchFields(selected: Set<LibrarySearchField>, onChange: (S
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.library_search_fields_all)) },
-                onClick = { onChange(LibrarySearchField.entries.toSet()) })
+                onClick = { onChange(LibrarySearchField.entries.toSet()) },
+                modifier = Modifier.heightIn(min = 48.dp))
             LibrarySearchField.entries.forEach { field ->
                 DropdownMenuItem(
                     text = {

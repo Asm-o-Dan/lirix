@@ -1,5 +1,7 @@
 package com.lirix.app.ui
 
+import com.lirix.app.feature.lyrics.AmDmChordParser
+import com.lirix.app.feature.lyrics.LrcSyncEngine
 import com.lirix.app.storage.TrackEntity
 import java.text.NumberFormat
 import java.util.Locale
@@ -40,16 +42,18 @@ internal fun libraryTrackMatches(track: TrackEntity, query: String, unknownLabel
 internal fun formatGroupedNumber(value: Long, locale: Locale): String =
     NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = true }.format(value)
 
-/** Edit and studio buttons that the karaoke text area itself shows for the presented lyrics. */
+/** Actions that the karaoke text area itself shows for the presented lyrics. */
 internal data class InlineLyricsActions(val edit: Boolean, val studio: Boolean) {
-    /** The "lyrics without timing" badge is drawn together with the inline studio button. */
+    /** The "lyrics without timing" badge is drawn together with the inline sync button. */
     val unsyncedBadge: Boolean get() = studio
     companion object { val NONE = InlineLyricsActions(edit = false, studio = false) }
 }
 
 /**
- * Mirrors the karaoke branch of the teleprompter: plain-only lyrics show edit and studio
- * buttons; a non-blank LRC without timed lines falls back to plain text with studio only.
+ * Mirrors the karaoke branch of the teleprompter (ROADMAP A3). Untimed lyrics — plain text only,
+ * or LRC text without a single timed line — show one prominent "Sync" button next to the
+ * "without timing" badge; the menu then does not repeat "Sync — studio". Edit and Copy are never
+ * inline any more: they live in the "⋮" menu, so [InlineLyricsActions.edit] is always false.
  */
 internal fun karaokeInlineLyricsActions(
     mode: NowPlayingMode,
@@ -59,10 +63,36 @@ internal fun karaokeInlineLyricsActions(
     hasTimedLines: Boolean
 ): InlineLyricsActions {
     if (mode != NowPlayingMode.KARAOKE || isLoading) return InlineLyricsActions.NONE
-    val hasPlain = !plain.isNullOrBlank()
-    return when {
-        !synced.isNullOrBlank() -> InlineLyricsActions(edit = false, studio = !hasTimedLines && hasPlain)
-        hasPlain -> InlineLyricsActions(edit = true, studio = true)
-        else -> InlineLyricsActions.NONE
+    val timed = hasTimedLines && !synced.isNullOrBlank()
+    return InlineLyricsActions(edit = false, studio = !timed && !plain.isNullOrBlank())
+}
+
+/**
+ * The single secondary line under the track title: `Artist, «Album» · status`.
+ * The album and the status are omitted when blank.
+ */
+internal fun formatPlayerMetadataLine(artist: String, album: String, status: String?): String {
+    val base = if (album.isNotBlank()) "$artist, «$album»" else artist
+    return if (!status.isNullOrBlank()) "$base · $status" else base
+}
+
+/**
+ * Text the "⋮ → Copy" command puts on the clipboard for the active tab: the presented words for
+ * Karaoke / Lyrics (plain text, or the lines of the LRC without timestamps), the chord sheet for
+ * Chords. Notes have their own editor, so nothing is copied there; blank text means no command.
+ */
+internal fun playerCopyableText(mode: NowPlayingMode, plain: String?, synced: String?, cachedChords: String?): String? {
+    val presentedPlain = plain?.takeIf { it.isNotBlank() }
+    val text = when (mode) {
+        NowPlayingMode.KARAOKE, NowPlayingMode.LYRICS ->
+            presentedPlain?.let { LrcSyncEngine.sanitizePlainText(it) }
+                ?: synced?.takeIf { it.isNotBlank() }?.let { lrc ->
+                    LrcSyncEngine.parseLrcLinesStrict(lrc).joinToString("\n") { line -> line.text }.ifBlank { lrc }
+                }
+        NowPlayingMode.CHORDS -> cachedChords?.takeIf { it.isNotBlank() }
+            ?: AmDmChordParser.detectAndFormatInlineChords(presentedPlain.orEmpty())?.takeIf { it.isNotBlank() }
+            ?: presentedPlain
+        NowPlayingMode.NOTES -> null
     }
+    return text?.takeIf { it.isNotBlank() }
 }

@@ -585,4 +585,10 @@
     <string name="wrapped_duration_m">%1$d мин</string>
     <string name="wrapped_mood_label">Настроение</string>
     <string name="wrapped_genre_top">Главный жанр</string>
+    <!-- A3: спокойная поверхность плеера и редакторы -->
+    <string name="snackbar_lyrics_copied">Текст скопирован</string>
+    <string name="editor_unsaved_title">Несохранённые изменения</string>
+    <string name="editor_unsaved_lyrics_message">Изменения текста песни ещё не сохранены. Сбросить их?</string>
+    <string name="editor_keep_editing">Продолжить</string>
+    <string name="editor_discard_changes">Сбросить</string>
 </resources>

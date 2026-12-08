@@ -109,23 +109,27 @@ class PlayerSurfaceUiTest {
         open(); missing(R.string.menu_save_notes); has(R.string.menu_track_info); missing(R.string.menu_sync_studio); missing(R.string.menu_edit_lyrics)
     }
 
-    @Test fun menuDoesNotRepeatEditAndStudioButtonsVisibleInTheTextArea() {
-        val inlineEdit = mutableStateOf(true)
+    @Test fun menuDoesNotRepeatTheInlineSyncButtonAndOffersEditAndCopy() {
         val inlineStudio = mutableStateOf(true)
+        var copies = 0
         ui.setContent { LirixTheme {
             PlayerContextOverflow(NowPlayingMode.KARAOKE, "plain-only-song", false, false,
                 onToggleOverlay = {}, onEditLyrics = {}, onSync = {}, onTranslations = {}, onSaveNotes = {},
                 onCalibrate = {}, onTeach = null, onTrackInfo = {}, onSettings = {},
-                inlineEditVisible = inlineEdit.value, inlineStudioVisible = inlineStudio.value)
+                inlineEditVisible = false, inlineStudioVisible = inlineStudio.value, onCopy = { copies++ })
         } }
         fun open() = ui.onNodeWithContentDescription(ui.activity.getString(R.string.menu_overflow)).performClick()
         fun has(resource: Int) = ui.onNodeWithText(ui.activity.getString(resource)).assertExists()
         fun missing(resource: Int) = ui.onNodeWithText(ui.activity.getString(resource)).assertDoesNotExist()
         open()
-        missing(R.string.menu_edit_lyrics); missing(R.string.menu_sync_studio)
+        // Untimed song: the text area shows the single "Sync" CTA, so the menu skips the studio item.
+        missing(R.string.menu_sync_studio)
+        has(R.string.menu_edit_lyrics); has(R.string.action_copy)
         has(R.string.menu_text_settings); has(R.string.menu_track_info)
-        // The open menu follows the text area: once the inline buttons are gone, the items return.
-        ui.runOnIdle { inlineEdit.value = false; inlineStudio.value = false }
-        has(R.string.menu_edit_lyrics); has(R.string.menu_sync_studio)
+        // The open menu follows the text area: once the song is synced, the studio item returns.
+        ui.runOnIdle { inlineStudio.value = false }
+        has(R.string.menu_sync_studio); has(R.string.menu_edit_lyrics)
+        ui.onNodeWithText(ui.activity.getString(R.string.action_copy)).performClick()
+        ui.runOnIdle { assertEquals(1, copies) }
     }
 }

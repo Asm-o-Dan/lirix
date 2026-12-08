@@ -105,7 +105,9 @@ import androidx.compose.ui.res.stringResource
 import com.lirix.app.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lirix.app.storage.AppDatabase
+import com.lirix.app.storage.LyricsCacheEntity
 import com.lirix.app.storage.TrackEntity
+import com.lirix.app.storage.automaticLookupAcceptedTrackField
 import com.lirix.app.ui.library.LibraryExclusions
 import com.lirix.app.ui.components.AlbumArtImage
 import com.lirix.app.ui.components.TrackActionBottomSheet
@@ -132,6 +134,41 @@ enum class LibraryFilterChip(@StringRes val titleRes: Int) {
     OFFLINE(R.string.library_filter_offline)
 }
 
+/** Cache entry that only stores personal notes; its text never counts as song lyrics. */
+private const val USER_NOTE_PROVIDER = "note:user"
+
+/**
+ * Lyrics the player would present for [track] (same rule as the teleprompter): a non-note cache
+ * entry wins, otherwise the track's own field unless it merely mirrors the user's notes.
+ */
+internal data class LibraryLyricsAvailability(val synced: Boolean, val plain: Boolean)
+
+internal fun libraryLyricsAvailability(track: TrackEntity, cached: LyricsCacheEntity?): LibraryLyricsAvailability {
+    val cache = cached?.takeIf { it.trackKey == track.trackKey }
+    val lyricsCache = cache?.takeUnless { it.provider == USER_NOTE_PROVIDER }
+    val synced = lyricsCache?.syncedLyricsLrc?.takeIf { it.isNotBlank() }
+        ?: automaticLookupAcceptedTrackField(track.syncedLyrics, track, cache)
+    val plain = lyricsCache?.plainLyrics?.takeIf { it.isNotBlank() }
+        ?: automaticLookupAcceptedTrackField(track.plainLyrics, track, cache)
+    return LibraryLyricsAvailability(synced = !synced.isNullOrBlank(), plain = !plain.isNullOrBlank())
+}
+
+/**
+ * One filter rule for every chip. OFFLINE means content saved on the phone: synced or plain
+ * lyrics (personal notes alone do not count) or AmDm chords.
+ */
+internal fun trackMatchesLibraryFilter(track: TrackEntity, cached: LyricsCacheEntity?, filter: LibraryFilterChip): Boolean {
+    val cache = cached?.takeIf { it.trackKey == track.trackKey }
+    val hasChords = !cache?.chordsAmDm.isNullOrBlank()
+    return when (filter) {
+        LibraryFilterChip.ALL -> true
+        LibraryFilterChip.FAVORITES -> track.isFavorite
+        LibraryFilterChip.KARAOKE -> libraryLyricsAvailability(track, cache).synced
+        LibraryFilterChip.CHORDS -> hasChords
+        LibraryFilterChip.OFFLINE -> hasChords || libraryLyricsAvailability(track, cache).let { it.synced || it.plain }
+    }
+}
+
 /**
  * Segment modes: Tracks vs Artists.
  */
@@ -141,16 +178,17 @@ enum class LibrarySegmentMode(@StringRes val titleRes: Int) {
 }
 
 /**
- * Redesigned LibraryScreen conforming to SPEC-UI-MOBILE-2.0 / TASK-UI-MOB-04:
+ * Media library (SPEC-UI-MOBILE-2.0, `.sdd/specs/android-ui/library_removal_and_navigation_20261027.md`).
  *
- * Requirements:
- * 1. Stable AccentFallback (#7FA6F0 dark / #29549E light).
- * 2. Gesture separation: 0..28dp passed freely to system Back (prohibition of systemGestureExclusion on list!).
- *    Swipe right (>28dp, scaledTouchSlop) marks favorite.
- *    Swipe left ("Игнорировать") hides track with Snackbar + 'Отменить'.
- * 3. Accessible alternatives: Long-press opens TrackActionBottomSheet; TalkBack customActions.
- * 4. Unified adaptive Snackbar timeout (6-8s via AccessibilityManager).
- * 5. Track row (64dp) with 44x44 cover, title (15sp SemiBold), artist/album (13sp Mist), playcount, badges.
+ * Calm first screen (ROADMAP A2): row 1 — search field + one "⋮" tools menu (removed tracks,
+ * blacklist, settings); row 2 — Tracks/Artists · content filter · count. Every control is ≥ 48 dp.
+ *
+ * Track rows have no horizontal swipe actions; horizontal swipes belong to tab navigation
+ * (`AppScaffold` / `TabSwipeGesture`). Per-track actions are reachable three ways: the row's "⋮"
+ * menu, a long press ([TrackActionBottomSheet]) and TalkBack `customActions`.
+ * "Remove from library" is a durable [LibraryExclusions] entry (history, lyrics, notes and audio
+ * stay intact) confirmed by a Snackbar with Undo (adaptive 6–8 s timeout via AccessibilityManager);
+ * removed tracks can be restored later from the tools menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,12 +236,7 @@ fun LibraryScreen(
     ) {
         value = withContext(Dispatchers.Default) {
             visibleTracks.asSequence().filter { track ->
-                when (selectedFilter) {
-                    LibraryFilterChip.FAVORITES -> track.isFavorite
-                    LibraryFilterChip.KARAOKE -> !(lyricsByKey[track.trackKey]?.syncedLyricsLrc ?: track.syncedLyrics).isNullOrBlank()
-                    LibraryFilterChip.CHORDS -> !lyricsByKey[track.trackKey]?.chordsAmDm.isNullOrBlank()
-                    else -> true
-                }
+                trackMatchesLibraryFilter(track, lyricsByKey[track.trackKey], selectedFilter)
             }.mapNotNull { track ->
                 val match = librarySearchMatch(track, lyricsByKey[track.trackKey], searchQuery, searchFields, unknownArtistLabel)
                 if (searchQuery.isBlank() || match != null) track to match else null
@@ -318,21 +351,26 @@ fun LibraryScreen(
                 )
 
                 Box {
-                    IconButton(onClick = { showLibraryTools = true }, modifier = Modifier.size(48.dp)) {
+                    IconButton(
+                        onClick = { showLibraryTools = true },
+                        modifier = Modifier.size(48.dp).testTag("library-tools-button")
+                    ) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu_overflow), tint = lirixColors.textSecondary)
                     }
                     DropdownMenu(expanded = showLibraryTools, onDismissRequest = { showLibraryTools = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.library_removed_title)) },
-                            onClick = { showLibraryTools = false; showRemovedTracks = true })
+                            onClick = { showLibraryTools = false; showRemovedTracks = true },
+                            modifier = Modifier.heightIn(min = 48.dp))
                         DropdownMenuItem(text = { Text(stringResource(R.string.library_blacklist_button)) },
-                            onClick = { showLibraryTools = false; onOpenBlacklistSettings() })
+                            onClick = { showLibraryTools = false; onOpenBlacklistSettings() },
+                            modifier = Modifier.heightIn(min = 48.dp))
                         HorizontalDivider()
                         // Same destination as the player's "⋮" menu, so Settings is reachable from both main tabs.
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.settings_title)) },
                             leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             onClick = { showLibraryTools = false; com.lirix.app.ui.settings.SettingsActivity.open(context) },
-                            modifier = Modifier.testTag("library-menu-settings")
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("library-menu-settings")
                         )
                     }
                 }
@@ -407,8 +445,12 @@ fun LibraryScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(filteredTracks, key = { it.trackKey }) { track ->
+                                    val lyricsAvailability = libraryLyricsAvailability(track, lyricsByKey[track.trackKey])
                                     LibraryTrackItemRow(
                                         track = track,
+                                        hasSyncedLyrics = lyricsAvailability.synced,
+                                        hasPlainLyrics = lyricsAvailability.plain,
+                                        // Lyric excerpts only explain a match; an empty query shows a calm list.
                                         searchExcerpt = matchByKey[track.trackKey]?.takeIf { searchQuery.isNotBlank() && it.rank >= 4 }?.excerpt,
                                         accentPrimary = accentPrimary,
                                         onClick = { onTrackSelected(track) },
@@ -495,12 +537,18 @@ fun LibraryScreen(
                                     Text(track?.title ?: context.getString(R.string.library_removed_missing), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (track != null) Text(displayArtist(track.artist, unknownArtistLabel), style = MaterialTheme.typography.bodySmall)
                                 }
-                                TextButton(onClick = { restoreTrack(key) }) { Text(stringResource(R.string.library_restore)) }
+                                TextButton(onClick = { restoreTrack(key) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(R.string.library_restore))
+                                }
                             }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showRemovedTracks = false }) { Text(stringResource(R.string.action_close)) } }
+                confirmButton = {
+                    TextButton(onClick = { showRemovedTracks = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.action_close))
+                    }
+                }
             )
         }
 
@@ -523,18 +571,20 @@ fun LibraryScreen(
 }
 
 /**
- * 64dp track item row conforming to SPEC-UI-MOBILE-2.0 / TASK-UI-MOB-04.
+ * 64 dp track row (SPEC-UI-MOBILE-2.0, `library_removal_and_navigation_20261027.md`).
  *
- * Safe gesture separation:
- * - 0..28dp passed freely to system Back (prohibition of systemGestureExclusion on list!).
- * - Swipe right (> 28dp, scaledTouchSlop) toggles Favorite.
- * - Swipe left ("Игнорировать") hides track from library.
- * - Long press opens TrackActionBottomSheet.
- * - TalkBack customActions implemented.
+ * - Tap opens the track; long press opens [TrackActionBottomSheet].
+ * - The trailing "⋮" (48 dp) menu offers favorite toggle and "Remove from library".
+ * - TalkBack exposes the same two commands as `customActions`.
+ * - No horizontal swipe actions: horizontal drags are left to tab navigation and system Back.
+ * - Badges come from [hasSyncedLyrics] / [hasPlainLyrics], i.e. the lyrics cache as well as the
+ *   track row, so edits from the lyrics editor, Karaoke Studio and Teach Mode show up immediately.
  */
 @Composable
 private fun LibraryTrackItemRow(
     track: TrackEntity,
+    hasSyncedLyrics: Boolean,
+    hasPlainLyrics: Boolean,
     searchExcerpt: String? = null,
     accentPrimary: Color,
     onClick: () -> Unit,
@@ -653,9 +703,9 @@ private fun LibraryTrackItemRow(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!track.syncedLyrics.isNullOrBlank()) {
+                    if (hasSyncedLyrics) {
                         BorderBadge(text = stringResource(R.string.badge_synced), borderColor = accentPrimary)
-                    } else if (!track.plainLyrics.isNullOrBlank()) {
+                    } else if (hasPlainLyrics) {
                         BorderBadge(
                             text = stringResource(R.string.badge_lyrics),
                             borderColor = tokens.borderSubtle,
@@ -674,11 +724,13 @@ private fun LibraryTrackItemRow(
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(if (track.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite)) },
-                        onClick = { menuExpanded = false; onToggleFavorite() }
+                        onClick = { menuExpanded = false; onToggleFavorite() },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.library_remove)) },
-                        onClick = { menuExpanded = false; onHideTrack() }
+                        onClick = { menuExpanded = false; onHideTrack() },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
             }

@@ -66,13 +66,13 @@ class PlayerDisplayTextTest {
         val lrc = "[00:01.00]Строка"
         val plain = "Строка"
         val karaoke = NowPlayingMode.KARAOKE
-        // Plain text only: the reading view shows edit, studio and the unsynced badge.
+        // Plain text only: one inline "Sync" CTA with the unsynced badge; Edit lives in the "⋮" menu.
         val plainOnly = karaokeInlineLyricsActions(karaoke, false, null, plain, false)
-        assertEquals(InlineLyricsActions(edit = true, studio = true), plainOnly)
+        assertEquals(InlineLyricsActions(edit = false, studio = true), plainOnly)
         assertTrue(plainOnly.unsyncedBadge)
         // Timed lyrics: karaoke view, no inline buttons, menu keeps both items.
         assertEquals(InlineLyricsActions.NONE, karaokeInlineLyricsActions(karaoke, false, lrc, plain, true))
-        // LRC text without timed lines falls back to plain reading with studio only.
+        // LRC text without timed lines falls back to plain reading with the inline Sync CTA.
         assertEquals(InlineLyricsActions(edit = false, studio = true), karaokeInlineLyricsActions(karaoke, false, "garbage", plain, false))
         assertEquals(InlineLyricsActions.NONE, karaokeInlineLyricsActions(karaoke, false, "garbage", null, false))
         // Loading, no lyrics and other tabs show no inline buttons.
@@ -80,5 +80,70 @@ class PlayerDisplayTextTest {
         assertEquals(InlineLyricsActions.NONE, karaokeInlineLyricsActions(karaoke, false, null, "  ", false))
         assertEquals(InlineLyricsActions.NONE, karaokeInlineLyricsActions(NowPlayingMode.LYRICS, false, null, plain, false))
         assertEquals(InlineLyricsActions.NONE, karaokeInlineLyricsActions(NowPlayingMode.CHORDS, false, null, plain, false))
+        // Edit is never inline any more, whatever the karaoke text area shows.
+        for (synced in listOf(null, "garbage", lrc)) for (timed in listOf(false, true)) {
+            assertFalse(karaokeInlineLyricsActions(karaoke, false, synced, plain, timed).edit)
+        }
+    }
+
+    @Test fun metadataIsOneSecondaryLineWithOptionalAlbumAndStatus() {
+        assertEquals("Кино, «Группа крови» · Текст: синхронно",
+            formatPlayerMetadataLine("Кино", "Группа крови", "Текст: синхронно"))
+        assertEquals("Кино, «Группа крови»", formatPlayerMetadataLine("Кино", "Группа крови", null))
+        assertEquals("Кино, «Группа крови»", formatPlayerMetadataLine("Кино", "Группа крови", "  "))
+        assertEquals("Кино · Lyrics: static", formatPlayerMetadataLine("Кино", "", "Lyrics: static"))
+        assertEquals("Кино", formatPlayerMetadataLine("Кино", " ", null))
+        assertFalse(formatPlayerMetadataLine("A", "B", "C").contains('\n'))
+    }
+
+    @Test fun copyTakesTheTextOfTheActiveTab() {
+        val lrc = "[00:01.00]Первая\n[00:02.00]Вторая"
+        // Karaoke and Lyrics copy the presented words: plain text first, LRC lines without timestamps otherwise.
+        assertEquals("Слова песни", playerCopyableText(NowPlayingMode.KARAOKE, "Слова песни", lrc, null))
+        assertEquals("Первая\nВторая", playerCopyableText(NowPlayingMode.LYRICS, null, lrc, null))
+        assertEquals("Первая\nВторая", playerCopyableText(NowPlayingMode.KARAOKE, "   ", lrc, null))
+        // Chords copy the chord sheet, falling back to the words.
+        assertEquals("Am Dm\nСлова", playerCopyableText(NowPlayingMode.CHORDS, "Слова", null, "Am Dm\nСлова"))
+        assertEquals("Слова", playerCopyableText(NowPlayingMode.CHORDS, "Слова", null, "  "))
+        // Notes and empty content expose no Copy command.
+        assertEquals(null, playerCopyableText(NowPlayingMode.NOTES, "Слова", lrc, "Am"))
+        assertEquals(null, playerCopyableText(NowPlayingMode.KARAOKE, null, null, null))
+        assertEquals(null, playerCopyableText(NowPlayingMode.LYRICS, " ", "  ", null))
+        assertEquals(null, playerCopyableText(NowPlayingMode.CHORDS, null, null, null))
+    }
+
+    @Test fun libraryFiltersShareOneRuleAndIgnorePersonalNotes() {
+        fun cache(key: String, plain: String? = null, synced: String? = null, chords: String? = null, provider: String = "LRCLIB") =
+            com.lirix.app.storage.LyricsCacheEntity(key, plain, synced, chords, null, provider)
+        val bare = track("bare", "Кино")
+        val favorite = track("fav", "Кино", favorite = true)
+        val cachedPlain = track("plain", "Кино")
+        val cachedSynced = track("synced", "Кино")
+        val chordsOnly = track("chords", "Кино")
+        val trackFieldPlain = track("field", "Кино").copy(plainLyrics = "Слова из трека")
+        val trackFieldSynced = track("field-lrc", "Кино").copy(syncedLyrics = "[00:01.00]Строка")
+        val notesOnly = track("notes", "Кино").copy(userNotes = "Каподастр 2", plainLyrics = "Каподастр 2")
+        val caches = mapOf(
+            cachedPlain.trackKey to cache("plain", plain = "Слова"),
+            cachedSynced.trackKey to cache("synced", synced = "[00:01.00]Строка"),
+            chordsOnly.trackKey to cache("chords", chords = "Am Dm"),
+            notesOnly.trackKey to cache("notes", plain = "Каподастр 2", synced = "[00:01.00]Каподастр 2", provider = "note:user")
+        )
+        val all = listOf(bare, favorite, cachedPlain, cachedSynced, chordsOnly, trackFieldPlain, trackFieldSynced, notesOnly)
+        fun keys(filter: LibraryFilterChip) = all.filter { trackMatchesLibraryFilter(it, caches[it.trackKey], filter) }.map { it.trackKey }
+
+        assertEquals(all.map { it.trackKey }, keys(LibraryFilterChip.ALL))
+        assertEquals(listOf("fav"), keys(LibraryFilterChip.FAVORITES))
+        assertEquals(listOf("synced", "field-lrc"), keys(LibraryFilterChip.KARAOKE))
+        assertEquals(listOf("chords"), keys(LibraryFilterChip.CHORDS))
+        // Offline: anything saved to read without network; personal notes alone do not count.
+        assertEquals(listOf("plain", "synced", "chords", "field", "field-lrc"), keys(LibraryFilterChip.OFFLINE))
+        // A cache entry of another track is never used.
+        assertFalse(trackMatchesLibraryFilter(bare, cache("other", plain = "Слова"), LibraryFilterChip.OFFLINE))
+        // Badges follow the same rule as the filters (cache edits included, notes excluded).
+        assertEquals(LibraryLyricsAvailability(synced = false, plain = true), libraryLyricsAvailability(cachedPlain, caches[cachedPlain.trackKey]))
+        assertEquals(LibraryLyricsAvailability(synced = true, plain = false), libraryLyricsAvailability(cachedSynced, caches[cachedSynced.trackKey]))
+        assertEquals(LibraryLyricsAvailability(synced = false, plain = false), libraryLyricsAvailability(notesOnly, caches[notesOnly.trackKey]))
+        assertEquals(LibraryLyricsAvailability(synced = false, plain = true), libraryLyricsAvailability(trackFieldPlain, null))
     }
 }
