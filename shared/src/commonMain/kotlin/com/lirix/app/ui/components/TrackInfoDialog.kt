@@ -1,31 +1,29 @@
 package com.lirix.app.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.lirix.app.storage.*
 import com.lirix.app.translations.*
+import com.lirix.app.ui.i18n.LirixStrings
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 
 data class TrackInfoSource(val kind: String, val source: String, val author: String?, val url: String?)
 
+/** Source id prefix of community LRC entries (`community:lrc-hub:<entry id>`, spec lrc_hub_v1.md). */
+private const val LRC_HUB_SOURCE_PREFIX = "community:lrc-hub:"
+
 /** Presentation only: no source lookup or network request is performed by track information. */
 fun trackInfoSources(cache: LyricsCacheEntity?, translations: List<SongTranslationEntity>): List<TrackInfoSource> {
+    fun isLrcHub(id: String): Boolean = id.lowercase().let { it.startsWith(LRC_HUB_SOURCE_PREFIX) || it == "lrc hub" }
     fun name(id: String): String = when (id.lowercase()) {
         "builtin:lrclib", "lrclib" -> "LRCLIB"
         "builtin:amdm", "amdm" -> "AmDm"
@@ -33,7 +31,16 @@ fun trackInfoSources(cache: LyricsCacheEntity?, translations: List<SongTranslati
         "builtin:akkords-pro" -> "Akkords.pro"
         "builtin:lyrics-ovh" -> "lyrics.ovh"
         "builtin:kugou" -> "KuGou"
-        else -> if (isManualLyricsProvider(id)) com.lirix.app.ui.i18n.LirixStrings.message("Сохранено вами") else id
+        else -> when {
+            isManualLyricsProvider(id) -> LirixStrings.message("Сохранено вами")
+            isLrcHub(id) -> LirixStrings.message("Хаб LRC")
+            else -> id
+        }
+    }
+    /** A hub entry is signed by an anonymous key; its stored author is `key:<key id>`. */
+    fun author(id: String, value: String?): String? {
+        val author = value?.takeIf { it.isNotBlank() } ?: return null
+        return if (isLrcHub(id) && author.startsWith("key:")) LirixStrings.message("ID ключа {0}", author.removePrefix("key:")) else author
     }
     val attribution = LyricsAttribution.decode(cache?.sourceAttributionJson)
     val sources = mutableListOf<TrackInfoSource>()
@@ -41,14 +48,14 @@ fun trackInfoSources(cache: LyricsCacheEntity?, translations: List<SongTranslati
         val id = value?.sourceId ?: cache?.provider?.takeIf { hasContent && it.isNotBlank() } ?: return
         val knownChordProvider = id.lowercase() in setOf("builtin:amdm", "amdm", "builtin:mychords", "mychords",
             "builtin:akkords-pro", "akkords.pro", "amdm / mychords") || isManualLyricsProvider(id)
-        val sourceName = if (kind == com.lirix.app.ui.i18n.LirixStrings.message("Аккорды") && value == null && !knownChordProvider) com.lirix.app.ui.i18n.LirixStrings.message("Источник не сохранён") else name(id)
-        sources += TrackInfoSource(kind, sourceName, value?.author?.takeIf { it.isNotBlank() }, value?.sourceUrl)
+        val sourceName = if (kind == LirixStrings.message("Аккорды") && value == null && !knownChordProvider) LirixStrings.message("Источник не сохранён") else name(id)
+        sources += TrackInfoSource(kind, sourceName, author(id, value?.author), value?.sourceUrl)
     }
-    add(com.lirix.app.ui.i18n.LirixStrings.message("Текст"), attribution.lyrics, !cache?.plainLyrics.isNullOrBlank() || !cache?.syncedLyricsLrc.isNullOrBlank())
-    add(com.lirix.app.ui.i18n.LirixStrings.message("Аккорды"), attribution.chords, !cache?.chordsAmDm.isNullOrBlank())
+    add(LirixStrings.message("Текст"), attribution.lyrics, !cache?.plainLyrics.isNullOrBlank() || !cache?.syncedLyricsLrc.isNullOrBlank())
+    add(LirixStrings.message("Аккорды"), attribution.chords, !cache?.chordsAmDm.isNullOrBlank())
     translations.take(8).forEach { row ->
         val document = runCatching { TranslationDocuments.decode(row.documentJson) }.getOrNull() ?: return@forEach
-        sources += TrackInfoSource(com.lirix.app.ui.i18n.LirixStrings.message("Перевод · {0}", TranslationLanguages.labels[document.language] ?: document.language),
+        sources += TrackInfoSource(LirixStrings.message("Перевод · {0}", TranslationLanguages.labels[document.language] ?: document.language),
             document.sourceName, document.translator.takeIf { it.isNotBlank() }, document.sourceUrl)
     }
     return sources.distinct()
@@ -59,6 +66,27 @@ fun trackInfoPublicUrl(value: String?): String? = value?.takeIf {
         !Regex("[?&](?:accesskey|token|secret)=", RegexOption.IGNORE_CASE).containsMatchIn(it)
 }
 
+/** Host of a public source link without `www.` ("amalgama-lab.com"); null for anything [trackInfoPublicUrl] refuses. */
+fun trackInfoHost(value: String?): String? = trackInfoPublicUrl(value)
+    ?.removePrefix("https://")?.substringBefore('/')?.substringBefore(':')?.lowercase()?.removePrefix("www.")
+
+/**
+ * A public source link as one readable line: host and path without scheme, `www.`, query,
+ * fragment or trailing slash ("amalgama-lab.com/songs/s/slipknot/nero_forte.html").
+ */
+fun trackInfoDisplayUrl(value: String?): String? {
+    val url = trackInfoPublicUrl(value) ?: return null
+    val host = trackInfoHost(url) ?: return null
+    val path = url.removePrefix("https://").substringAfter('/', "").substringBefore('?').substringBefore('#').trimEnd('/')
+    return if (path.isEmpty()) host else "$host/$path"
+}
+
+/**
+ * «Инфо о треке» as an editorial sheet, identical on Android and Desktop: the track title as the
+ * serif heading, artist and album as the lead, then a ledger per source (where the lyrics,
+ * chords and translations came from, who made them and a link out) and the stored catalogue
+ * data. Reads only the local database; no network request is made.
+ */
 @Composable
 fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: SongTranslationDao,
                     language: String = "ru",
@@ -80,44 +108,48 @@ fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: S
                 loading = false
             }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { loading = false; error = com.lirix.app.ui.i18n.LirixStrings.message("Не удалось прочитать информацию об источниках") }
+        catch (_: Exception) { loading = false; error = LirixStrings.message("Не удалось прочитать информацию об источниках") }
     }
     val trackMetadata = metadata?.let { flow -> remember(track.trackKey, flow) { flow }.collectAsState(initial = null).value }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(com.lirix.app.ui.i18n.LirixStrings.message("Инфо о треке"), color = c.textPrimary) },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(track.title, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
-                Text(track.artist, color = c.textSecondary)
-                if (track.album.isNotBlank()) Text(track.album, color = c.textSecondary)
-                HorizontalDivider(color = c.borderSubtle)
-                when {
-                    loading -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Загружаем информацию…"), color = c.textSecondary)
-                    sources.isEmpty() -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Сведения об источниках пока не сохранены"), color = c.textSecondary)
-                }
-                sources.forEach { source ->
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(source.kind, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(com.lirix.app.ui.i18n.LirixStrings.message("Источник: {0}", source.source), color = c.textSecondary)
-                        source.author?.let { Text(com.lirix.app.ui.i18n.LirixStrings.message("Автор: {0}", it), color = c.textSecondary) }
-                        trackInfoPublicUrl(source.url)?.let { url ->
-                            SelectionContainer { Text(url, color = c.textSecondary) }
-                            TextButton(onClick = {
-                                runCatching { uri.openUri(url) }.onFailure { error = com.lirix.app.ui.i18n.LirixStrings.message("Не удалось открыть источник") }
-                            }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Открыть источник")) }
-                        }
-                    }
-                }
-                error?.let { Text(it, color = c.textSecondary) }
-                if (metadata != null) {
-                    HorizontalDivider(color = c.borderSubtle)
-                    TrackMetadataSection(trackMetadata, metadataEnabled)
-                }
+    val lead = listOf(track.artist, track.album).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" · ").ifEmpty { null }
+    val sourceLabel = LirixStrings.message("Источник")
+    val authorLabel = LirixStrings.message("Автор")
+    val openLabel = LirixStrings.message("Открыть источник")
+    EditorialSheet(
+        onDismiss = onDismiss,
+        kicker = LirixStrings.message("Инфо о треке"),
+        title = track.title,
+        lead = lead,
+        titleModifier = Modifier.testTag("track-info-title"),
+        modifier = Modifier.testTag("track-info"),
+        actions = { EditorialPrimaryButton(LirixStrings.message("Закрыть"), onClick = onDismiss, modifier = Modifier.testTag("track-info-close")) }
+    ) {
+        when {
+            loading -> Note(LirixStrings.message("Загружаем информацию…"))
+            sources.isEmpty() -> Note(LirixStrings.message("Сведения об источниках пока не сохранены"))
+        }
+        sources.forEach { source ->
+            EditorialLabel(source.kind)
+            EditorialLedgerRow(sourceLabel, source.source, spoken = LirixStrings.message("Источник: {0}", source.source))
+            source.author?.let { EditorialLedgerRow(authorLabel, it, spoken = LirixStrings.message("Автор: {0}", it)) }
+            trackInfoPublicUrl(source.url)?.let { url ->
+                Spacer(Modifier.height(8.dp))
+                EditorialLinkRow(
+                    title = openLabel,
+                    detail = trackInfoDisplayUrl(url) ?: url,
+                    spoken = "$openLabel: ${trackInfoHost(url) ?: url}",
+                    onClick = { runCatching { uri.openUri(url) }.onFailure { error = LirixStrings.message("Не удалось открыть источник") } },
+                    modifier = Modifier.testTag("track-info-link")
+                )
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Закрыть")) } },
-        containerColor = c.surfaceElevated
-    )
+        }
+        error?.let { Note(it) }
+        if (metadata != null) TrackMetadataSection(trackMetadata, metadataEnabled, Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = EditorialType.caption, color = LirixThemeTokens.colors.textSecondary, modifier = Modifier.padding(top = 14.dp))
 }

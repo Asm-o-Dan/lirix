@@ -588,6 +588,17 @@ object UiMessageCatalog {
         "Речь" to "Speechiness",
         "Данные каталогов: {0}. Оценки звучания рассчитаны автоматически и могут ошибаться." to "Catalogue data: {0}. Sound estimates are computed automatically and can be wrong.",
         "Данные о треке" to "Track data",
+        // Track info ledger: row labels and values of the editorial sheet.
+        "Источник" to "Source",
+        "Автор" to "Author",
+        "Хаб LRC" to "LRC hub",
+        "ID ключа {0}" to "Key ID {0}",
+        "Жанр" to "Genre",
+        "Год выпуска" to "Released",
+        "Темп" to "Tempo",
+        "Тональность" to "Key",
+        "Теги слушателей" to "Listener tags",
+        "{0} уд/мин" to "{0} bpm",
         // Achievements: titles and descriptions are stored in Russian in the database.
         "Первая нота" to "First note",
         "Прослушан 1 трек" to "1 track played",

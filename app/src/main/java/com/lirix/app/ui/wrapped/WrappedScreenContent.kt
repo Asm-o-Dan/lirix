@@ -2,7 +2,6 @@ package com.lirix.app.ui.wrapped
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,17 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +43,7 @@ import com.lirix.app.analytics.SoundSummary
 import com.lirix.app.analytics.WrappedStats
 import com.lirix.app.storage.AchievementEntity
 import com.lirix.app.ui.WrappedSoundSection
-import com.lirix.app.ui.achievementCategoryLabel
-import com.lirix.app.ui.achievementCategoryOrder
+import com.lirix.app.ui.components.EditorialLedgerRow
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.LiterataFontFamily
@@ -64,8 +61,9 @@ internal data class WrappedScreenState(
 )
 
 /**
- * Stateless layout of «Итоги»: sticky period header, story banner, spotlight and leaders,
- * rhythm, profile, sound, facts, export and achievements. Opens the stories deck itself and
+ * Stateless layout of «Итоги»: sticky header (title, the [profile] avatar entry, period tabs),
+ * story banner, spotlight and leaders, rhythm, sound, the saved-lyrics line, export and a compact
+ * achievements summary whose full catalogue opens in a sheet. Opens the stories deck itself and
  * hands the export request to [onShare] after the deck is closed.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -89,6 +87,9 @@ internal fun WrappedScreenContent(
     openStory?.let { story ->
         WrappedStoryDialog(story, motion = motion, onClose = { openStory = null }, onShare = { openStory = null; onShare() })
     }
+    var achievementsOpen by rememberSaveable { mutableStateOf(false) }
+    if (achievementsOpen) WrappedAchievementsSheet(state.achievementGroups, state.unlockedAchievements, state.totalAchievements,
+        state.metadataEnabled, onDismiss = { achievementsOpen = false })
     val rhythm = remember(stats) { stats?.let(::listeningRhythm) }
 
     LazyColumn(
@@ -101,11 +102,15 @@ internal fun WrappedScreenContent(
                 Modifier.fillMaxWidth().background(colors.appBackground).padding(top = 8.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    stringResource(R.string.wrapped_screen_title),
-                    style = LirixMobileTypography.titleLarge.copy(fontFamily = LiterataFontFamily, fontWeight = FontWeight.Bold),
-                    color = colors.textPrimary, modifier = Modifier.semantics { heading() }
-                )
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.wrapped_screen_title),
+                        style = LirixMobileTypography.titleLarge.copy(fontFamily = LiterataFontFamily, fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary, modifier = Modifier.weight(1f).semantics { heading() }
+                    )
+                    // Local profile: the avatar the user chose, a ≥ 48 dp entry to its editor.
+                    profile()
+                }
                 WrappedTimeframeSelector(state.timeframe, onTimeframeSelected, animate = motion.animate)
             }
         }
@@ -128,13 +133,11 @@ internal fun WrappedScreenContent(
             }
         }
 
-        // Local profile: avatar and genres, only from data that is really stored.
-        item(key = "profile") { profile() }
-
         // How the selected period sounded: mood, genres, decades, records.
         state.sound?.let { summary -> item(key = "sound") { WrappedSoundSection(summary, state.metadataEnabled) } }
 
-        if (stats != null) item(key = "facts") { FactsCard(stats) }
+        // The one fact no other block shows: how many of the period's tracks have saved lyrics.
+        if (stats != null && stats.hasListening()) item(key = "lyrics-coverage") { SavedLyricsLine(stats) }
 
         item(key = "share") {
             val enabled = stats != null
@@ -153,47 +156,24 @@ internal fun WrappedScreenContent(
             }
         }
 
-        item(key = "achievements-header") { WrappedAchievementsHeader(state.unlockedAchievements, state.totalAchievements) }
-        if (!state.metadataEnabled && state.achievementGroups.containsKey("SOUND")) item(key = "achievements-sound-hint") {
-            Text(stringResource(R.string.achievement_sound_needs_data), style = LirixMobileTypography.bodySmall, color = colors.textSecondary)
-        }
-        for (category in achievementCategoryOrder) {
-            val group = state.achievementGroups[category] ?: continue
-            item(key = "achievements-$category") {
-                Text(
-                    stringResource(R.string.achievement_group_title, achievementCategoryLabel(category), group.count { it.isUnlocked }, group.size),
-                    style = LirixMobileTypography.labelLarge, color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 4.dp).semantics { heading() }
-                )
-            }
-            items(group, key = { it.id }) { WrappedAchievementRow(it) }
+        // Achievements: a compact summary here; the full catalogue opens in its own sheet.
+        if (state.achievementGroups.isNotEmpty()) item(key = "achievements") {
+            WrappedAchievementsCard(state.achievementGroups, state.unlockedAchievements, state.totalAchievements,
+                onOpen = { achievementsOpen = true })
         }
     }
 }
 
-/** Honest facts: unique tracks and how many of them have saved lyrics. */
+/** Saved-lyrics coverage of the period as one hairline-ruled ledger line, no card. */
 @Composable
-private fun FactsCard(stats: WrappedStats) {
+private fun SavedLyricsLine(stats: WrappedStats) {
     val colors = LirixThemeTokens.colors
-    val withLyrics = (stats.uniqueTracksCount * stats.lyricsCoverageRatio).roundToInt()
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(colors.cardCornerRadius)).background(colors.surfaceCard)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(colors.cardCornerRadius)).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        FactRow(stringResource(R.string.wrapped_fact_unique_tracks), "${stats.uniqueTracksCount}")
-        HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.5f), thickness = 1.dp)
-        FactRow(stringResource(R.string.wrapped_fact_saved_lyrics), stringResource(R.string.wrapped_saved_lyrics_count, withLyrics))
-    }
-}
-
-@Composable
-private fun FactRow(label: String, value: String) {
-    val colors = LirixThemeTokens.colors
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = LirixMobileTypography.bodyMedium, color = colors.textSecondary, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.width(16.dp))
-        Text(value, style = LirixMobileTypography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val withLyrics = (stats.uniqueTracksCount * stats.lyricsCoverageRatio).roundToInt().coerceIn(0, stats.uniqueTracksCount)
+    val label = stringResource(R.string.wrapped_fact_saved_lyrics)
+    val value = stringResource(R.string.wrapped_saved_lyrics_share, withLyrics, stats.uniqueTracksCount)
+    Column(Modifier.fillMaxWidth().testTag("wrapped-lyrics-coverage")) {
+        HairlineRule(color = colors.borderSubtle)
+        EditorialLedgerRow(label, value, spoken = "$label: $value", modifier = Modifier.padding(vertical = 6.dp))
+        HairlineRule(color = colors.borderSubtle)
     }
 }

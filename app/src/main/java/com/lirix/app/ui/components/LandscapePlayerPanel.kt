@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,7 +37,7 @@ import com.lirix.app.ui.NowPlayingMode
 import com.lirix.app.ui.formatMs
 import com.lirix.app.ui.theme.LirixThemeTokens
 
-/** Fixed landscape deck. Only the optional full-metadata dialog scrolls, never the panel. */
+/** Fixed landscape deck. Only the optional full-metadata sheet scrolls, never the panel. */
 @Composable
 fun LandscapePlayerPanel(
     title: String, artist: String, albumArtUri: String?, sourceLabel: String,
@@ -132,13 +130,19 @@ fun LandscapePlayerPanel(
             } else PlayerModeSelector(selectedMode, onSelectMode)
         }
     }
-    if (showMetadata) AlertDialog(onDismissRequest = { showMetadata = false },
-        title = { Text(stringResource(R.string.menu_track_info)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, modifier = Modifier.fillMaxWidth().testTag("landscape-full-title"))
-            Text(artist, modifier = Modifier.fillMaxWidth().testTag("landscape-full-artist"))
-            Text(stringResource(R.string.player_in_source, sourceLabel), modifier = Modifier.fillMaxWidth())
-        } }, confirmButton = { TextButton(onClick = { showMetadata = false }) { Text(stringResource(R.string.action_close)) } })
+    // Without the full track sheet (no database here): the complete title and artist in the same editorial sheet.
+    if (showMetadata) EditorialSheet(
+        onDismiss = { showMetadata = false },
+        kicker = stringResource(R.string.menu_track_info),
+        title = title,
+        titleModifier = Modifier.fillMaxWidth().testTag("landscape-full-title"),
+        actions = { EditorialPrimaryButton(stringResource(R.string.action_close), onClick = { showMetadata = false }) }
+    ) {
+        Text(artist, style = EditorialText.control, color = colors.textPrimary,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).testTag("landscape-full-artist"))
+        Text(stringResource(R.string.player_in_source, sourceLabel), style = EditorialType.caption, color = colors.textSecondary,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp))
+    }
 }
 
 /** Raw media times and seek callback stay owned by the existing playback clock. */

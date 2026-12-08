@@ -147,14 +147,7 @@ fun WrappedScreen() {
             evaluatedAchievements = GamificationEngine.checkAchievements(rawAchievements, tracks, sessions, metadata)
         }
     }
-    // Grouped by kind; inside a group completed ones first, then the closest to completion.
-    val achievementGroups = remember(evaluatedAchievements) {
-        evaluatedAchievements.groupBy { if (it.category in achievementCategoryOrder) it.category else "SPECIAL" }
-            .mapValues { (_, list) ->
-                list.sortedWith(compareByDescending<AchievementEntity> { it.isUnlocked }
-                    .thenByDescending { it.currentProgress.toFloat() / it.maxProgress.coerceAtLeast(1) }.thenBy { it.id })
-            }
-    }
+    val achievementGroups = remember(evaluatedAchievements) { com.lirix.app.ui.wrapped.achievementGroups(evaluatedAchievements) }
 
     val unlockedCount = evaluatedAchievements.count { it.isUnlocked }
     val totalCount = evaluatedAchievements.size.coerceAtLeast(1)
@@ -172,6 +165,6 @@ fun WrappedScreen() {
         onTimeframeSelected = { selectedTimeframe = it },
         onShare = { if (stats != null) showShareDialog = true },
         reveal = { reveal.value },
-        profile = { ProfileCard(tracks) }
+        profile = { ProfileAvatarButton(tracks, metadata) }
     )
 }

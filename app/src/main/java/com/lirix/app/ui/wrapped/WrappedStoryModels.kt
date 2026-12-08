@@ -142,9 +142,6 @@ fun artworkMonogram(title: String): String =
  * its two accents; text stays on [LirixColors.textPrimary], display numbers on a contrast-clamped accent.
  */
 object WrappedPalette {
-    private val Dark = Color(0xFF111215)
-    private val Light = Color(0xFFFFFFFF)
-
     /**
      * The backdrop's contrast budget, shared by the accent glows and the line work drawn over them
      * (rings, beams, grids, ribbons): line work gets a fixed visible step first, the glows then take
@@ -235,10 +232,7 @@ object WrappedPalette {
     const val LARGE_TEXT_CONTRAST = 3.0
 
     /** Black or white, whichever contrasts more with [background]. */
-    fun onColor(background: Color): Color {
-        val opaque = background.copy(alpha = 1f)
-        return if (ContrastClampHelper.calculateContrastRatio(Dark, opaque) >= ContrastClampHelper.calculateContrastRatio(Light, opaque)) Dark else Light
-    }
+    fun onColor(background: Color): Color = com.lirix.app.ui.components.editorialInkOn(background)
 
     /**
      * Every colour the backdrop can reach on the story background and on the card-based banner:
