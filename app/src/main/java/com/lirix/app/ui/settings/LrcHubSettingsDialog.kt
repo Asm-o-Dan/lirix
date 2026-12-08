@@ -2,16 +2,22 @@ package com.lirix.app.ui.settings
 
 import android.content.res.Resources
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,7 +57,7 @@ import com.lirix.app.ui.wrapped.HairlineRule
 import com.lirix.app.ui.wrapped.WrappedType
 import kotlinx.coroutines.launch
 
-/** Subtitle of the Settings row: off, on with its server, or on without an address yet. */
+/** Subtitle of the Settings row: off, on (default server), or on with a custom server host. */
 @Composable
 fun lrcHubSettingsState(settings: LrcHubSettings): String {
     val enabled by settings.enabled.collectAsState()
@@ -60,13 +66,14 @@ fun lrcHubSettingsState(settings: LrcHubSettings): String {
     return when {
         !enabled -> stringResource(R.string.lrc_hub_settings_off)
         origin == null -> stringResource(R.string.lrc_hub_settings_no_url)
+        origin == LrcHubSettings.DEFAULT_BASE_URL -> stringResource(R.string.lrc_hub_settings_on_default)
         else -> stringResource(R.string.lrc_hub_settings_on, origin.removePrefix("https://"))
     }
 }
 
 /**
- * Opt-in switch, what is sent (as a ledger, not a paragraph), the https address with a server
- * check, and this device's key. Editorial sheet in the type system of Wrapped.
+ * Opt-in switch, what is sent (as a ledger, not a paragraph), a server check with an optional
+ * hidden custom-server field, and this device's key. Editorial sheet in the type system of Wrapped.
  */
 @Composable
 fun LrcHubSettingsDialog(
@@ -79,11 +86,15 @@ fun LrcHubSettingsDialog(
     val scope = rememberCoroutineScope()
     val enabled by settings.enabled.collectAsState()
     val keyId by settings.keyId.collectAsState()
-    var url by rememberSaveable { mutableStateOf(settings.baseUrl.value) }
+    var customUrl by rememberSaveable {
+        mutableStateOf(if (settings.isCustomBaseUrl()) settings.baseUrl.value else "")
+    }
+    var showCustomServer by rememberSaveable { mutableStateOf(settings.isCustomBaseUrl()) }
     var status by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    val violation = url.takeIf { it.isNotBlank() }?.let(LrcHubUrlPolicy::violation)
+    val violation = customUrl.takeIf { it.isNotBlank() }?.let(LrcHubUrlPolicy::violation)
+    val effectiveUrl = customUrl.takeIf { it.isNotBlank() } ?: LrcHubSettings.DEFAULT_BASE_URL
     EditorialSheet(
         onDismiss = onDismiss,
         kicker = stringResource(R.string.lrc_hub_kicker),
@@ -92,7 +103,7 @@ fun LrcHubSettingsDialog(
         modifier = Modifier.testTag("lrc-hub-dialog"),
         actions = {
             EditorialPrimaryButton(stringResource(R.string.action_done), enabled = violation == null,
-                modifier = Modifier.testTag("lrc-hub-done"), onClick = { settings.setBaseUrl(url); onDismiss() })
+                modifier = Modifier.testTag("lrc-hub-done"), onClick = { settings.setBaseUrl(customUrl); onDismiss() })
         }
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -113,21 +124,13 @@ fun LrcHubSettingsDialog(
             modifier = Modifier.padding(top = 8.dp).testTag("lrc-hub-privacy"))
 
         EditorialLabel(stringResource(R.string.lrc_hub_server_heading))
-        OutlinedTextField(value = url, onValueChange = { url = it.take(MAX_URL_LENGTH); status = null }, singleLine = true,
-            isError = violation != null, textStyle = EditorialText.field,
-            modifier = Modifier.fillMaxWidth().testTag("lrc-hub-url"),
-            label = { Text(stringResource(R.string.lrc_hub_url_label)) },
-            supportingText = {
-                Text(violation?.let { stringResource(urlViolationText(it)) } ?: stringResource(R.string.lrc_hub_url_hint),
-                    modifier = Modifier.testTag("lrc-hub-url-support"))
-            })
         OutlinedButton(
-            enabled = enabled && url.isNotBlank() && violation == null && !checking,
+            enabled = enabled && violation == null && !checking,
             onClick = {
                 checking = true
                 status = resources.getString(R.string.lrc_hub_check_running)
                 scope.launch {
-                    status = when (val r = actions.check(url)) {
+                    status = when (val r = actions.check(effectiveUrl)) {
                         is LrcHubResult.Ok -> resources.getString(R.string.lrc_hub_check_ok, r.value.version)
                         is LrcHubResult.Failed -> lrcHubErrorText(resources, r.error)
                     }
@@ -142,6 +145,54 @@ fun LrcHubSettingsDialog(
         shownStatus?.let {
             Text(it, style = LirixMobileTypography.bodySmall, color = colors.textSecondary,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("lrc-hub-status").semantics { liveRegion = LiveRegionMode.Polite })
+        }
+
+        // Custom server override stays tucked away for normal users; self-hosters can expand it.
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { showCustomServer = !showCustomServer }
+                .testTag("lrc-hub-custom-server-toggle"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.lrc_hub_custom_server), Modifier.weight(1f),
+                style = LirixMobileTypography.bodyMedium, color = colors.textSecondary)
+            val customHost = customUrl.takeIf { !showCustomServer && it.isNotBlank() }
+                ?.let(LrcHubUrlPolicy::normalize)?.removePrefix("https://")
+            if (customHost != null) {
+                Text(customHost, style = LirixMobileTypography.bodySmall, color = colors.textSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 6.dp))
+            }
+            Icon(
+                imageVector = if (showCustomServer) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.textSecondary
+            )
+        }
+        if (showCustomServer) {
+            OutlinedTextField(
+                value = customUrl,
+                onValueChange = { customUrl = it.take(MAX_URL_LENGTH); status = null },
+                singleLine = true,
+                isError = violation != null,
+                textStyle = EditorialText.field,
+                modifier = Modifier.fillMaxWidth().testTag("lrc-hub-url"),
+                label = { Text(stringResource(R.string.lrc_hub_url_label)) },
+                placeholder = { Text(stringResource(R.string.lrc_hub_url_hint)) },
+                supportingText = {
+                    Text(
+                        violation?.let { stringResource(urlViolationText(it)) }
+                            ?: stringResource(R.string.lrc_hub_custom_server_hint),
+                        modifier = Modifier.testTag("lrc-hub-url-support")
+                    )
+                }
+            )
+            if (customUrl.isNotBlank()) {
+                EditorialTextButton(
+                    stringResource(R.string.lrc_hub_url_reset),
+                    onClick = { customUrl = ""; status = null },
+                    modifier = Modifier.testTag("lrc-hub-reset-url")
+                )
+            }
         }
 
         // The key: its short ID as a figure with the reset beside it; before the first signed action

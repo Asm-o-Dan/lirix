@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -91,28 +92,40 @@ class LrcHubUiTest {
         rule.onNodeWithTag("lrc-hub-privacy").assertTextContains("SHA-256", substring = true)
         rule.onNodeWithTag("lrc-hub-check").assertIsNotEnabled().assertTouchTarget()
         rule.onNodeWithTag("lrc-hub-status").assertTextContains(str(R.string.lrc_hub_check_needs_switch))
-        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("http://lrc.example.org")
-        rule.onNodeWithTag("lrc-hub-url-support", useUnmergedTree = true).assertTextContains(str(R.string.lrc_hub_url_not_https))
-        rule.onNodeWithTag("lrc-hub-done").assertIsNotEnabled()
-        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("https://10.0.0.7")
-        rule.onNodeWithTag("lrc-hub-url-support", useUnmergedTree = true).assertTextContains(str(R.string.lrc_hub_url_local))
-        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("https://LRC.example.org")
-        rule.onNodeWithTag("lrc-hub-done").assertIsEnabled()
-        // A valid address alone sends nothing: the switch is still off.
-        rule.onNodeWithTag("lrc-hub-check").assertIsNotEnabled()
+        // Custom server field is hidden by default; normal users only flip the switch.
+        rule.onAllNodesWithTag("lrc-hub-url").assertCountEquals(0)
+        rule.onNodeWithTag("lrc-hub-custom-server-toggle").assertTouchTarget()
         assertTrue(requests.isEmpty())
+        // Turning the switch on activates the default server immediately.
         rule.onNodeWithTag("lrc-hub-switch").performClick().assertIsOn()
         assertTrue(settings.enabled.value)
         rule.onNodeWithTag("lrc-hub-check").assertIsEnabled().performClick()
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("lrc-hub-status").assertTextContains(str(R.string.lrc_hub_check_ok, 1)) }.isSuccess }
-        assertEquals(listOf("https://lrc.example.org/v1/health"), requests.map { it.url })
+        assertEquals(listOf("${LrcHubSettings.DEFAULT_BASE_URL}/v1/health"), requests.map { it.url })
+        // Expanding "Custom server" reveals URL validation and reset to default.
+        rule.onNodeWithTag("lrc-hub-custom-server-toggle").performClick()
+        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("http://lrc.example.org")
+        rule.onNodeWithTag("lrc-hub-url-support", useUnmergedTree = true).assertTextContains(str(R.string.lrc_hub_url_not_https))
+        rule.onNodeWithTag("lrc-hub-done").assertIsNotEnabled()
+        rule.onNodeWithTag("lrc-hub-check").assertIsNotEnabled()
+        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("https://10.0.0.7")
+        rule.onNodeWithTag("lrc-hub-url-support", useUnmergedTree = true).assertTextContains(str(R.string.lrc_hub_url_local))
+        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("https://LRC.example.org")
+        rule.onNodeWithTag("lrc-hub-done").assertIsEnabled()
+        rule.onNodeWithTag("lrc-hub-check").assertIsEnabled().performClick()
+        rule.waitUntil(5_000) { requests.size == 2 }
+        assertEquals("https://lrc.example.org/v1/health", requests.last().url)
+        // Reset button clears the custom input back to the default server, then re-enter to verify save.
+        rule.onNodeWithTag("lrc-hub-reset-url").assertTouchTarget().performClick()
+        rule.onAllNodesWithTag("lrc-hub-reset-url").assertCountEquals(0)
+        rule.onNodeWithTag("lrc-hub-url").performTextReplacement("https://LRC.example.org")
         // The key: none until the first signed action, so nothing to reset; then its ID, and a
         // confirmed reset replaces it.
         rule.onNodeWithTag("lrc-hub-key").assertTextContains(str(R.string.lrc_hub_key_none))
         rule.onAllNodesWithTag("lrc-hub-reset-key").assertCountEquals(0)
         val first = settings.getOrCreateIdentity().keyId
-        rule.onNodeWithTag("lrc-hub-key").assertContentDescriptionEquals(str(R.string.lrc_hub_key_value, first.take(8)))
-        rule.onNodeWithTag("lrc-hub-reset-key").assertTouchTarget().performClick()
+        rule.onNodeWithTag("lrc-hub-key").performScrollTo().assertContentDescriptionEquals(str(R.string.lrc_hub_key_value, first.take(8)))
+        rule.onNodeWithTag("lrc-hub-reset-key").performScrollTo().assertTouchTarget().performClick()
         rule.onNodeWithTag("lrc-hub-reset-confirm").assertTouchTarget().performClick()
         val keyId = settings.keyId.value!!
         assertTrue("a new key", keyId != first)

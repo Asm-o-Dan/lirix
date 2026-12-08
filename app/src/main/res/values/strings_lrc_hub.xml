@@ -3,8 +3,9 @@
     <!-- LRC Hub (SPEC-LRC-HUB-01) -->
     <string name="lrc_hub_title">LRC hub</string>
     <string name="lrc_hub_kicker">Community lyrics</string>
-    <string name="lrc_hub_lead">Synced lyrics from other listeners, from a server you choose.</string>
+    <string name="lrc_hub_lead">Synced lyrics shared by other listeners — optional and off by default.</string>
     <string name="lrc_hub_settings_off">Off</string>
+    <string name="lrc_hub_settings_on_default">On</string>
     <string name="lrc_hub_settings_on">On: %1$s</string>
     <string name="lrc_hub_settings_no_url">On, no server address yet</string>
     <string name="lrc_hub_enable">Use community LRC</string>
@@ -16,6 +17,9 @@
     <string name="lrc_hub_ledger_yours">Your lyrics</string>
     <string name="lrc_hub_ledger_yours_value">never replaced</string>
     <string name="lrc_hub_server_heading">Server</string>
+    <string name="lrc_hub_custom_server">Custom server</string>
+    <string name="lrc_hub_custom_server_hint">Leave blank to use the default server</string>
+    <string name="lrc_hub_url_reset">Use default server</string>
     <string name="lrc_hub_privacy">The fingerprint is a SHA-256 hash of the artist and title: the title, the artist, your library and accounts never leave the phone.</string>
     <string name="lrc_hub_url_label">Address (https)</string>
     <string name="lrc_hub_url_hint">For example https://lrc.example.org</string>
@@ -51,7 +55,7 @@
     <string name="lrc_hub_error_self_vote">You cannot approve your own LRC</string>
     <string name="lrc_hub_error_invalid_lrc">The LRC was rejected: %1$s</string>
     <string name="lrc_hub_error_too_large">The server answer is too large</string>
-    <string name="lrc_hub_error_not_configured">Turn on the LRC hub and enter its address in Settings</string>
+    <string name="lrc_hub_error_not_configured">Turn on the LRC hub in Settings</string>
     <string name="lrc_hub_error_invalid_track">The track needs a title and an artist to be published</string>
     <string name="lrc_hub_error_http">Server error (%1$d)</string>
     <string name="lrc_hub_error_bad_response">The server sent an unexpected answer</string>

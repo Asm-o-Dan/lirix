@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * The LRC Hub switch, its address and this device's signing key.
  * Spec: .sdd/specs/lyrics-engine/lrc_hub_v1.md, section "Приватность".
  *
- * Off with no address by default: nothing is sent until the user turns it on and enters an https
- * address. Both preference files are device-only (excluded from backup and transfer): the key is a
- * pseudonym of this install, and liked/reported marks belong to that key.
+ * Off by default with the standard community server preconfigured: nothing is sent until the user
+ * turns the switch on. Power users can override the address with their own https server. Both
+ * preference files are device-only (excluded from backup and transfer): the key is a pseudonym of
+ * this install, and liked/reported marks belong to that key.
  */
 class LrcHubSettings(
     private val preferences: SharedPreferences,
@@ -25,7 +26,7 @@ class LrcHubSettings(
     private val _enabled = MutableStateFlow(preferences.getBoolean(KEY_ENABLED, false))
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
-    private val _baseUrl = MutableStateFlow(preferences.getString(KEY_BASE_URL, "").orEmpty())
+    private val _baseUrl = MutableStateFlow(readStoredBaseUrl())
     val baseUrl: StateFlow<String> = _baseUrl.asStateFlow()
 
     private val _keyId = MutableStateFlow(identityPreferences.getString(KEY_ID, null)?.takeIf { it.length == 64 })
@@ -43,23 +44,46 @@ class LrcHubSettings(
         _enabled.value = value
     }
 
-    /** Stores the normalised origin; returns the reason when [raw] is refused (nothing is stored then). Blank clears it. */
+    /**
+     * Stores the normalised custom origin; returns the reason when [raw] is refused (nothing is
+     * stored then). Blank or the default server address clears any custom override and restores
+     * [DEFAULT_BASE_URL].
+     */
     fun setBaseUrl(raw: String): LrcHubUrlPolicy.Violation? {
         if (raw.isBlank()) {
-            preferences.edit().putString(KEY_BASE_URL, "").apply()
-            _baseUrl.value = ""
+            preferences.edit().remove(KEY_BASE_URL).apply()
+            _baseUrl.value = DEFAULT_BASE_URL
             return null
         }
         val origin = LrcHubUrlPolicy.normalize(raw) ?: return LrcHubUrlPolicy.violation(raw)
+        if (origin == DEFAULT_BASE_URL) {
+            preferences.edit().remove(KEY_BASE_URL).apply()
+            _baseUrl.value = DEFAULT_BASE_URL
+            return null
+        }
         preferences.edit().putString(KEY_BASE_URL, origin).apply()
         _baseUrl.value = origin
         return null
     }
 
+    /** Clears any custom server override and restores [DEFAULT_BASE_URL]. */
+    fun resetBaseUrl() {
+        setBaseUrl("")
+    }
+
+    /** True when the user has configured a server different from [DEFAULT_BASE_URL]. */
+    fun isCustomBaseUrl(url: String = _baseUrl.value): Boolean =
+        url.isNotBlank() && LrcHubUrlPolicy.normalize(url) != DEFAULT_BASE_URL
+
     /** The hub origin when the user has turned the hub on with an allowed address, otherwise null (no network). */
     fun activeOrigin(): String? = if (_enabled.value) LrcHubUrlPolicy.normalize(_baseUrl.value) else null
 
     fun isActive(): Boolean = activeOrigin() != null
+
+    private fun readStoredBaseUrl(): String =
+        preferences.getString(KEY_BASE_URL, null)
+            ?.let(LrcHubUrlPolicy::normalize)
+            ?: DEFAULT_BASE_URL
 
     /** The signing key, created on first use (the first publish, like or report) and kept on this device only. */
     @Synchronized
@@ -116,6 +140,7 @@ class LrcHubSettings(
     }
 
     companion object {
+        const val DEFAULT_BASE_URL = "https://lirix-lrc-hub.lirix-lrc-hub.workers.dev"
         const val PREFS_NAME = "lirix_lrc_hub"
         const val IDENTITY_PREFS_NAME = "lirix_lrc_hub_identity"
         const val MAX_MARKS = 500

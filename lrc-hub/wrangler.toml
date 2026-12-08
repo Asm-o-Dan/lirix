@@ -8,8 +8,8 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "lirix-lrc-hub"
-# Printed by `npx wrangler@4 d1 create lirix-lrc-hub`; paste it here before the first deploy.
-database_id = "00000000-0000-0000-0000-000000000000"
+# Printed by `npx wrangler@4 d1 create lirix-lrc-hub` (region EEUR).
+database_id = "3f81c0a1-aa4c-45ed-acd8-7467cce32584"
 migrations_dir = "migrations"
 
 [observability]

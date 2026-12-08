@@ -1104,7 +1104,7 @@ Approved bounded contract .sdd/specs/media-ui/player_gold_repair_v1.md: favorite
 - Обе настройки хаба (`lirix_lrc_hub`, `lirix_lrc_hub_identity`) — только для устройства: восстановление из копии не включает хаб и не копирует ключ.
 - Закрытый ключ пока в SharedPreferences, не в Android Keystore: это псевдоним установки для лимитов и модерации. Перенос в Keystore — backlog.
 - Окна хаба (настройки, жалоба, подтверждение публикации) оформлены одним `EditorialSheet` в типографике «Итогов»: кикер, заголовок Literata, строки с точечными выносками вместо абзацев (что отправляется, строк с таймингом, сервер), одна акцентная кнопка. Без фонов и свечений. Это полноэкранный `Dialog`, а не `AlertDialog`: тело может содержать поле ввода, а `AlertDialog` с полем не выходит в idle под Robolectric. Студия целиком в Robolectric-тестах не рендерится: её экспорт проверяет `StudioPublishCheckTest`, окно — `LrcHubUiTest`.
-- Деплой — вручную владельцем (`lrc-hub/README.md`); `wrangler login`/`deploy` агентом не выполнялись. Для пользователей из РФ/СНГ рекомендован собственный домен вместо `*.workers.dev`.
+- Деплой Worker + D1 выполнен на Cloudflare (`https://lirix-lrc-hub.lirix-lrc-hub.workers.dev`, D1 `lirix-lrc-hub` в `EEUR`, миграция `0001_init.sql` применена, `/v1/health` и `/v1/lrc` проверены по HTTPS — 200 OK). По решению владельца адрес прошит по умолчанию в `LrcHubSettings.DEFAULT_BASE_URL` при сохранении строгого opt-in (`enabled = false`, 0 сетевых запросов без тумблера), а выбор собственного сервера скрыт под сворачиваемую строку «Свой сервер» в `LrcHubSettingsDialog` (с кнопкой сброса к стандартному).
 
 ## «Инфо о треке» и «Итоги» в редакционной типографике — 2026-12-08
 

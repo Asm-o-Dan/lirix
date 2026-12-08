@@ -52,7 +52,7 @@
 | `SPEC-ANIM-POSTER-01` | `media-ui` | [.sdd/specs/media-ui/animated_poster_v1.md](file:///c:/Users/DaniilTuT/Documents/antigravity/quick-nobel/.sdd/specs/media-ui/animated_poster_v1.md) | Анимированные MP4 постеры: Vinyl Spin, Counter Roll, Pulse Bars | v1.0 | **FROZEN** | **DONE** |
 | `SPEC-ROMAN-01` | `lyrics-engine` | [.sdd/specs/lyrics-engine/lyrics_romanization_v1.md](file:///c:/Users/DaniilTuT/Documents/antigravity/quick-nobel/.sdd/specs/lyrics-engine/lyrics_romanization_v1.md) | Романизация японских и китайских текстов (Hepburn Romaji / Pinyin) | v1.0 | **FROZEN** | **DONE** |
 | `SPEC-I18N-01` | `media-ui` | [.sdd/specs/media-ui/i18n_localization_v1.md](file:///c:/Users/DaniilTuT/Documents/antigravity/quick-nobel/.sdd/specs/media-ui/i18n_localization_v1.md) | Мультиязычная локализация интерфейса (English / Russian) | v1.0 | **FROZEN** | **DONE** |
-| `SPEC-LRC-HUB-01` | `lyrics-engine` | [.sdd/specs/lyrics-engine/lrc_hub_v1.md](file:///c:/Users/DaniilTuT/Documents/antigravity/quick-nobel/.sdd/specs/lyrics-engine/lrc_hub_v1.md) | Хаб LRC сообщества: Cloudflare Worker + D1, общий клиент, публикация из Студии, лайки/жалобы | v1.0 | **APPROVED** | **IMPLEMENTED / AUTOMATED PASS** (деплой и устройство `NOT RUN`) |
+| `SPEC-LRC-HUB-01` | `lyrics-engine` | [.sdd/specs/lyrics-engine/lrc_hub_v1.md](file:///c:/Users/DaniilTuT/Documents/antigravity/quick-nobel/.sdd/specs/lyrics-engine/lrc_hub_v1.md) | Хаб LRC сообщества: Cloudflare Worker + D1, общий клиент, публикация из Студии, лайки/жалобы | v1.0 | **APPROVED** | **IMPLEMENTED / DEPLOYED / AUTOMATED PASS** (деплой `workers.dev` PASS) |
 
 
 ---

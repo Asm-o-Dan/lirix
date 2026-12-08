@@ -94,28 +94,35 @@ class LrcHubProviderTest {
     private fun aggregated() = AggregatedLyricsProvider(lrcLibProvider = lrcLib, fallbackScraper = null, lyricsDao = null,
         additionalLookup = { _, _ -> null }, lrcHubProvider = provider())
 
-    @Test fun offByDefaultAndWithoutAnAllowedAddressNothingIsSent() = runBlocking {
+    @Test fun offByDefaultAndNothingIsSentUntilOptIn() = runBlocking {
         assertFalse(settings.enabled.value)
-        assertEquals("", settings.baseUrl.value)
+        assertEquals(LrcHubSettings.DEFAULT_BASE_URL, settings.baseUrl.value)
+        assertFalse(settings.isCustomBaseUrl())
         assertFalse(settings.isActive())
-        assertEquals(LyricsSourceIds.NONE, provider().getLyrics(track, emptySet(), true).sourceId)
-        settings.setEnabled(true) // on, but no address
+        assertNull(settings.activeOrigin())
         assertEquals(LyricsSourceIds.NONE, provider().getLyrics(track, emptySet(), true).sourceId)
         assertEquals(LrcHubUrlPolicy.Violation.NOT_HTTPS, settings.setBaseUrl("http://lrc.example.org"))
         assertEquals(LrcHubUrlPolicy.Violation.IP_OR_LOCAL, settings.setBaseUrl("https://192.168.0.2"))
-        assertEquals("", settings.baseUrl.value)
+        assertEquals(LrcHubSettings.DEFAULT_BASE_URL, settings.baseUrl.value)
         assertEquals(LyricsSourceIds.NONE, provider().getLyrics(track, emptySet(), true).sourceId)
-        settings.setEnabled(false)
-        assertNull(settings.setBaseUrl("https://lrc.example.org")) // address, but switched off
+        assertNull(settings.setBaseUrl("https://lrc.example.org")) // custom address, still switched off
+        assertTrue(settings.isCustomBaseUrl())
         assertEquals(LyricsSourceIds.NONE, provider().getLyrics(track, emptySet(), true).sourceId)
         val actions = LrcHubActions(settings, hub)
         assertEquals(LrcHubResult.Failed(LrcHubError.NotConfigured), actions.check("https://lrc.example.org"))
         assertEquals(LrcHubResult.Failed(LrcHubError.NotConfigured), actions.publish("Кино", "Звезда", 0, lrc("x")))
         assertEquals(LrcHubResult.Failed(LrcHubError.NotConfigured), actions.setLiked(first, true))
-        // The cascade falls through to LRCLIB untouched.
+        // The cascade falls through to LRCLIB untouched while disabled.
         assertEquals(LyricsSourceIds.LRCLIB, aggregated().getLyrics(track, emptySet(), true).sourceId)
         assertTrue("no request may leave the device before opt-in", hub.requests.isEmpty())
         assertNull("no key is created before the first write", settings.keyId.value)
+        // Reset restores the default server; enabling activates it immediately without manual URL setup.
+        settings.resetBaseUrl()
+        assertFalse(settings.isCustomBaseUrl())
+        assertEquals(LrcHubSettings.DEFAULT_BASE_URL, settings.baseUrl.value)
+        settings.setEnabled(true)
+        assertTrue(settings.isActive())
+        assertEquals(LrcHubSettings.DEFAULT_BASE_URL, settings.activeOrigin())
     }
 
     @Test fun lookupSendsOnlyTheFingerprintAndReturnsAttributedCommunityLrc() = runBlocking {
