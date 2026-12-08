@@ -1,0 +1,16 @@
+# LRC Hub v1 — Cloudflare Worker + D1 (SPEC-LRC-HUB-01).
+# Deploy only with the owner's authorisation; see README.md.
+name = "lirix-lrc-hub"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lirix-lrc-hub"
+# Printed by `npx wrangler@4 d1 create lirix-lrc-hub`; paste it here before the first deploy.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true

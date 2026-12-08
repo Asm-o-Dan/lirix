@@ -682,6 +682,37 @@ fun NowPlayingScreen(
         }
     }
     val shownCache = lyricsCache?.takeIf { it.trackKey == currentTrack?.trackKey }
+    // LRC Hub (spec lrc_hub_v1.md): like / report only while the shown words are community LRC and
+    // the hub is on. The track and the entry are captured at the tap (AGENTS 7.2).
+    val lrcHub = remember(context.applicationContext) { com.lirix.app.feature.lrchub.LrcHubSettings.of(context) }
+    val lrcHubActions = remember(lrcHub) { com.lirix.app.feature.lrchub.LrcHubActions(lrcHub) }
+    val lrcHubEnabled by lrcHub.enabled.collectAsState()
+    val lrcHubUrl by lrcHub.baseUrl.collectAsState()
+    val lrcHubLiked by lrcHub.likedIds.collectAsState()
+    val lrcHubOrigin = if (lrcHubEnabled) com.lirix.app.lrchub.LrcHubUrlPolicy.normalize(lrcHubUrl) else null
+    var lrcHubBusy by remember { mutableStateOf(false) }
+    var lrcHubReportTarget by remember { mutableStateOf<com.lirix.app.feature.lrchub.CommunityLrcTarget?>(null) }
+    val communityEntryId = lrcHubOrigin?.let { com.lirix.app.feature.lrchub.lrcHubEntryIdOf(shownCache) }
+    val likeCommunityLrc: (() -> Unit)? = communityEntryId?.takeIf { !lrcHubBusy }?.let { entryId -> {
+        val like = entryId !in lrcHubLiked
+        lrcHubBusy = true
+        scope.launch {
+            val result = try { lrcHubActions.setLiked(entryId, like) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { com.lirix.app.lrchub.LrcHubResult.Failed(com.lirix.app.lrchub.LrcHubError.Network) }
+                finally { lrcHubBusy = false }
+            snackbarHostState.showSnackbar(when (result) {
+                is com.lirix.app.lrchub.LrcHubResult.Ok ->
+                    context.getString(if (result.value.liked) R.string.lrc_hub_liked else R.string.lrc_hub_unliked)
+                is com.lirix.app.lrchub.LrcHubResult.Failed -> com.lirix.app.ui.settings.lrcHubErrorText(context.resources, result.error)
+            })
+        }
+    } }
+    val reportCommunityLrc: (() -> Unit)? = communityEntryId?.takeIf { !lrcHubBusy }?.let { entryId -> {
+        currentTrack?.let { track ->
+            lrcHubReportTarget = com.lirix.app.feature.lrchub.CommunityLrcTarget(track.trackKey, track.title, track.artist, entryId)
+        }
+    } }
     val copyableText = remember(selectedMode, presentedPlain, presentedSynced, shownCache?.chordsAmDm) {
         playerCopyableText(selectedMode, presentedPlain, presentedSynced, shownCache?.chordsAmDm)
     }
@@ -716,7 +747,10 @@ fun NowPlayingScreen(
                 },
                 onCalibrate = { showCalibrationDialog = true },
                 onTeach = onOpenTeachMode?.let { callback -> { callback(currentTrack) } },
-                onCopy = copyText
+                onCopy = copyText,
+                onLikeCommunityLrc = likeCommunityLrc,
+                communityLrcLiked = communityEntryId != null && communityEntryId in lrcHubLiked,
+                onReportCommunityLrc = reportCommunityLrc
             )
     }
 
@@ -1275,6 +1309,37 @@ fun NowPlayingScreen(
                     }
                     tapSyncTarget = target.copy(plainLyrics = generatedPlain, initialLrc = generatedLrc)
                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.snackbar_karaoke_synced)) }
+                },
+                // Bound to the track the Studio was opened for, not to whatever plays when "Publish" is tapped.
+                onPublishLrc = lrcHubOrigin?.let { { lrc, durationMs -> lrcHubActions.publish(target.artist, target.title, durationMs, lrc) } },
+                publishServer = lrcHubOrigin?.removePrefix("https://").orEmpty()
+            )
+        }
+
+        lrcHubReportTarget?.let { target ->
+            com.lirix.app.ui.components.LrcHubReportDialog(
+                onDismiss = { lrcHubReportTarget = null },
+                onReport = { reason ->
+                    lrcHubReportTarget = null
+                    lrcHubBusy = true
+                    scope.launch {
+                        try {
+                            val result = try { lrcHubActions.report(target.entryId, reason) }
+                                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                catch (e: Exception) { com.lirix.app.lrchub.LrcHubResult.Failed(com.lirix.app.lrchub.LrcHubError.Network) }
+                            // Hidden for this track whatever the server answered.
+                            try {
+                                com.lirix.app.feature.lrchub.CommunityLrcRejector.forDb(db) { LookupNetworkMonitor.usable(context) }
+                                    .reject(target.trackKey, target.entryId)
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Exception) { timber.log.Timber.w(e, "Community LRC rejection failed") }
+                            snackbarHostState.showSnackbar(when (result) {
+                                is com.lirix.app.lrchub.LrcHubResult.Ok -> context.getString(R.string.lrc_hub_reported)
+                                is com.lirix.app.lrchub.LrcHubResult.Failed -> context.getString(R.string.lrc_hub_reported_locally,
+                                    com.lirix.app.ui.settings.lrcHubErrorText(context.resources, result.error))
+                            })
+                        } finally { lrcHubBusy = false }
+                    }
                 }
             )
         }

@@ -14,7 +14,9 @@ class AndroidBackupPolicyTest {
         "lirix_sync_prefs", "media_sync_offsets", "lyrics_reading_preferences", "lirix_profile")
     // Update-check throttling belongs to this installation, not the user's restored library/settings.
     // Track-data consent and the personal Last.fm key stay on this device: a restore must not switch network lookups on.
-    private val devicePrefs = setOf("lirix_trusted_devices", "lirix_device_addrs", "updates", "lirix_track_metadata")
+    // LRC Hub opt-in, address and signing key likewise: a restore must not opt in or copy the pseudonymous key.
+    private val devicePrefs = setOf("lirix_trusted_devices", "lirix_device_addrs", "updates", "lirix_track_metadata",
+        "lirix_lrc_hub", "lirix_lrc_hub_identity")
 
     private fun xml(path: String): Element = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true

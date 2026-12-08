@@ -7,9 +7,9 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class LocaleResourceParityTest {
-    private fun strings(folder: String): Map<String, String> {
-        val root = File("src/main/res/$folder/strings.xml").takeIf { it.isFile }
-            ?: File("app/src/main/res/$folder/strings.xml")
+    private fun strings(folder: String, file: String = "strings.xml"): Map<String, String> {
+        val root = File("src/main/res/$folder/$file").takeIf { it.isFile }
+            ?: File("app/src/main/res/$folder/$file")
         val document = DocumentBuilderFactory.newInstance().apply {
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         }.newDocumentBuilder().parse(root)
@@ -18,9 +18,20 @@ class LocaleResourceParityTest {
         assertEquals("Duplicate resource names in $folder", entries.size, entries.map { it.first }.toSet().size)
         return entries.toMap()
     }
-    @Test fun englishAndRussianNamesAndFormatArgumentsMatch() {
-        val english = strings("values")
-        val russian = strings("values-ru")
+    @Test fun englishAndRussianNamesAndFormatArgumentsMatch() = assertParity("strings.xml")
+
+    /** LRC Hub texts live in their own file; same parity, and no name may shadow one in strings.xml. */
+    @Test fun lrcHubEnglishAndRussianMatch() {
+        assertParity("strings_lrc_hub.xml")
+        val names = strings("values", "strings_lrc_hub.xml").keys
+        assertTrue(names.isNotEmpty() && names.all { it.startsWith("lrc_hub_") })
+        assertTrue((names intersect strings("values").keys).isEmpty())
+        assertTrue(strings("values-ru", "strings_lrc_hub.xml").values.none { it.isBlank() })
+    }
+
+    private fun assertParity(file: String) {
+        val english = strings("values", file)
+        val russian = strings("values-ru", file)
         assertEquals(english.keys, russian.keys)
         val arguments = Regex("%[0-9]+\\$[dsf]")
         english.forEach { (name, text) ->

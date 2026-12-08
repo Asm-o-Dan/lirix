@@ -25,6 +25,9 @@ class LirixApp : Application() {
         Timber.plant(Timber.DebugTree())
         Timber.i("Lirix application initialized.")
 
+        // LRC Hub settings, before anything that looks up lyrics (off by default: no network until the user opts in).
+        com.lirix.app.feature.lrchub.LrcHubSettings.of(this)
+
         // Pre-warm Room database connection
         appScope.launch {
             val db = AppDatabase.getInstance(this@LirixApp)

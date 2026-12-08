@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Хаб LRC (SPEC-LRC-HUB-01) -->
+    <string name="lrc_hub_title">Хаб LRC</string>
+    <string name="lrc_hub_settings_off">Выключен</string>
+    <string name="lrc_hub_settings_on">Включён: %1$s</string>
+    <string name="lrc_hub_settings_no_url">Включён, адрес сервера не указан</string>
+    <string name="lrc_hub_enable">Использовать LRC сообщества</string>
+    <string name="lrc_hub_privacy">По умолчанию выключено. Когда включено, Lirix запрашивает синхронизированный текст у указанного вами сервера. Запрос содержит только анонимный отпечаток исполнителя и названия (SHA-256) и длительность трека — ни названия, ни исполнителя, ни медиатеки, ни аккаунта. Публикации, одобрения и жалобы подписываются ключом, который хранится только на этом устройстве.</string>
+    <string name="lrc_hub_manual_kept">Ваш собственный текст и текст из Студии никогда не заменяются LRC сообщества.</string>
+    <string name="lrc_hub_url_label">Адрес сервера (https)</string>
+    <string name="lrc_hub_url_hint">Например, https://lrc.example.org</string>
+    <string name="lrc_hub_url_not_https">Разрешены только адреса https://</string>
+    <string name="lrc_hub_url_bad">Это не адрес сервера</string>
+    <string name="lrc_hub_url_credentials">Уберите логин и пароль из адреса</string>
+    <string name="lrc_hub_url_port">Разрешён только стандартный порт 443</string>
+    <string name="lrc_hub_url_local">Локальные и IP-адреса не разрешены</string>
+    <string name="lrc_hub_url_path">Введите только адрес сервера, без пути</string>
+    <string name="lrc_hub_check">Проверить сервер</string>
+    <string name="lrc_hub_check_running">Проверяем…</string>
+    <string name="lrc_hub_check_ok">Сервер ответил: хаб LRC, API v%1$d</string>
+    <string name="lrc_hub_check_needs_switch">Включите хаб, чтобы проверить сервер</string>
+    <string name="lrc_hub_key_title">Ключ устройства</string>
+    <string name="lrc_hub_key_value">ID ключа %1$s</string>
+    <string name="lrc_hub_key_none">Будет создан при первой публикации, одобрении или жалобе</string>
+    <string name="lrc_hub_key_reset">Сбросить ключ</string>
+    <string name="lrc_hub_key_reset_title">Сбросить ключ устройства?</string>
+    <string name="lrc_hub_key_reset_message">Ваши прежние публикации останутся на сервере, но это устройство больше не будет с ними связано. Отметки об одобрениях и жалобах на этом устройстве будут очищены.</string>
+    <string name="lrc_hub_key_reset_confirm">Сбросить</string>
+    <string name="lrc_hub_key_reset_done">Создан новый ключ</string>
+    <string name="lrc_hub_cancel">Отмена</string>
+
+    <string name="lrc_hub_error_network">Сервер недоступен. Проверьте подключение.</string>
+    <string name="lrc_hub_error_not_hub">Это не сервер хаба LRC</string>
+    <string name="lrc_hub_error_rate_limited">Слишком много запросов. Попробуйте позже.</string>
+    <string name="lrc_hub_error_rate_limited_minutes">Слишком много запросов. Попробуйте через %1$d мин.</string>
+    <string name="lrc_hub_error_blocked">Сервер заблокировал ключ этого устройства</string>
+    <string name="lrc_hub_error_unauthorized">Сервер отклонил подпись. Проверьте дату и время на устройстве.</string>
+    <string name="lrc_hub_error_removed">Этот LRC снят модерацией</string>
+    <string name="lrc_hub_error_not_found">Этого LRC больше нет на сервере</string>
+    <string name="lrc_hub_error_self_vote">Нельзя одобрить собственный LRC</string>
+    <string name="lrc_hub_error_invalid_lrc">LRC отклонён: %1$s</string>
+    <string name="lrc_hub_error_too_large">Ответ сервера слишком большой</string>
+    <string name="lrc_hub_error_not_configured">Включите хаб LRC и укажите его адрес в Настройках</string>
+    <string name="lrc_hub_error_invalid_track">Для публикации у трека должны быть название и исполнитель</string>
+    <string name="lrc_hub_error_http">Ошибка сервера (%1$d)</string>
+    <string name="lrc_hub_error_bad_response">Сервер прислал неожиданный ответ</string>
+
+    <string name="lrc_hub_publish">Опубликовать в хаб LRC</string>
+    <string name="lrc_hub_publish_title">Опубликовать этот LRC?</string>
+    <string name="lrc_hub_publish_track">%1$s — %2$s</string>
+    <string name="lrc_hub_publish_lines">Синхронизированных строк: %1$d</string>
+    <string name="lrc_hub_publish_notice">Синхронизированный текст станет публичным на %1$s: его сможет скачать любой, кто пользуется этим сервером. Вместе с ним отправляется анонимный отпечаток трека, а не название и исполнитель. Публикуйте только тексты, которыми вправе делиться.</string>
+    <string name="lrc_hub_publish_confirm">Опубликовать</string>
+    <string name="lrc_hub_publish_running">Публикуем…</string>
+    <string name="lrc_hub_publish_done">Опубликовано в хабе LRC</string>
+    <string name="lrc_hub_publish_duplicate">Такой LRC уже есть в хабе</string>
+
+    <string name="lrc_hub_like">Одобрить LRC</string>
+    <string name="lrc_hub_unlike">Убрать лайк LRC</string>
+    <string name="lrc_hub_liked">LRC одобрен</string>
+    <string name="lrc_hub_unliked">Лайк убран</string>
+    <string name="lrc_hub_report">Пожаловаться на LRC</string>
+    <string name="lrc_hub_report_title">Что не так с этим LRC?</string>
+    <string name="lrc_hub_report_wrong_track">Текст другой песни</string>
+    <string name="lrc_hub_report_bad_timing">Строки не попадают в музыку</string>
+    <string name="lrc_hub_report_spam">Спам или реклама</string>
+    <string name="lrc_hub_report_offensive">Оскорбительное содержание</string>
+    <string name="lrc_hub_report_send">Пожаловаться</string>
+    <string name="lrc_hub_reported">Жалоба отправлена. Этот LRC скрыт для трека.</string>
+    <string name="lrc_hub_reported_locally">Этот LRC скрыт для трека. Жалоба не отправлена: %1$s</string>
+</resources>

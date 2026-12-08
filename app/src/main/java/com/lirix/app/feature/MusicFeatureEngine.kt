@@ -44,7 +44,8 @@ class MusicFeatureEngine(
     private val lyricsAdapter: LyricsProvider = AggregatedLyricsProvider(
         lyricsDao = lyricsDao,
         onLyricsDiscovered = { trackKey, plain, synced ->
-        }
+        },
+        lrcHubProvider = com.lirix.app.feature.lrchub.LrcHubLyricsProvider.fromInstalledSettings()
     ),
     private val blacklistDao: BlacklistDao? = null
 ) {
@@ -286,7 +287,8 @@ class MusicFeatureEngine(
                 val db = com.lirix.app.storage.AppDatabase.getInstance(appContext)
                 prefetchUpcoming(title, artist, sourcePackage,
                     com.lirix.app.feature.lyrics.LookupNetworkMonitor.usable(appContext)) { probe ->
-                    AggregatedLyricsProvider(lyricsDao = db.lyricsDao())
+                    AggregatedLyricsProvider(lyricsDao = db.lyricsDao(),
+                        lrcHubProvider = com.lirix.app.feature.lrchub.LrcHubLyricsProvider.fromInstalledSettings())
                         .acquireAutomatic(probe, com.lirix.app.feature.lyrics.LookupTarget.LYRICS, emptySet())
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }

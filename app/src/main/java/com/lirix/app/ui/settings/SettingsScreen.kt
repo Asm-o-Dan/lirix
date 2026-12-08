@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -58,6 +59,8 @@ fun SettingsContent(onBack: () -> Unit) {
     var showTrackData by rememberSaveable { mutableStateOf(false) }
     var hubOpen by rememberSaveable { mutableStateOf(false) }
     var sourcesOpen by rememberSaveable { mutableStateOf(false) }
+    var showLrcHub by rememberSaveable { mutableStateOf(false) }
+    val lrcHub = remember(context.applicationContext) { com.lirix.app.feature.lrchub.LrcHubSettings.of(context) }
     val trackData = remember(context.applicationContext) { com.lirix.app.feature.metadata.TrackMetadataSettings.of(context) }
     val trackDataEnabled by trackData.enabled.collectAsState()
     val listScroll = rememberScrollState()
@@ -103,8 +106,11 @@ fun SettingsContent(onBack: () -> Unit) {
         onSources = { sourcesOpen = true },
         scrollState = listScroll,
         trackDataState = stringResource(if (trackDataEnabled) R.string.track_data_on else R.string.track_data_off),
-        onTrackData = { showTrackData = true })
+        onTrackData = { showTrackData = true },
+        lrcHubState = lrcHubSettingsState(lrcHub),
+        onLrcHub = { showLrcHub = true })
     if (showTrackData) TrackDataSettingsDialog(trackData) { showTrackData = false }
+    if (showLrcHub) LrcHubSettingsDialog(lrcHub, onDismiss = { showLrcHub = false })
     if (showTheme) ThemeSelectionDialog(theme, { repository.setTheme(it) }, { showTheme = false })
     if (showLanguage) LanguageSelectionDialog(onDismiss = { showLanguage = false })
 }
@@ -114,7 +120,8 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
     onTheme: () -> Unit, onLanguage: () -> Unit, onUpdates: () -> Unit, onBlacklist: () -> Unit, onBack: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
     trackDataState: String? = null, onTrackData: (() -> Unit)? = null, onRulesHub: (() -> Unit)? = null,
-    onSources: (() -> Unit)? = null) {
+    onSources: (() -> Unit)? = null,
+    lrcHubState: String? = null, onLrcHub: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Scaffold(containerColor = colors.background, contentColor = colors.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -149,6 +156,9 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
                 }
                 onRulesHub?.let {
                     SettingsRow("rules-hub", stringResource(R.string.hub_title), stringResource(R.string.hub_settings_subtitle), Icons.Default.Public, it)
+                }
+                onLrcHub?.let {
+                    SettingsRow("lrc-hub", stringResource(R.string.lrc_hub_title), lrcHubState, Icons.Default.Subtitles, it)
                 }
             }
         }

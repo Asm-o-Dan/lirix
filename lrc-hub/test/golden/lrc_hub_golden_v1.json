@@ -1,0 +1,44 @@
+{
+  "comment": "Cross-language golden vectors of LRC Hub v1 (contract .sdd/contracts/lrc_hub_api_v1.md). Read by lrc-hub/test/golden.test.ts and shared/src/desktopTest/.../lrchub/LrcHubGoldenVectorTest.kt. Normalised fields were written by hand from the contract; every SHA-256 below was computed with coreutils sha256sum, not with Lirix code. The key pair is a throwaway test key.",
+  "fingerprints": [
+    { "artist": "Кино", "title": "Группа крови", "normArtist": "кино", "normTitle": "группа крови", "trackFp": "4795812feb168bd57d38588ebb05c6d834a4317047ea474a2fc2472d0d81d80d" },
+    { "artist": "  The   Beatles ", "title": "Let It Be (Remastered 2009)", "normArtist": "the beatles", "normTitle": "let it be", "trackFp": "0fc41f77866bdde04d503227b7b6fb71eea63eda863d55952f3c0f4ec397bdaf" },
+    { "artist": "Daft Punk", "title": "Get Lucky (feat. Pharrell Williams)", "normArtist": "daft punk", "normTitle": "get lucky", "trackFp": "6efce2e17e02bd464bb3c14e2498b6145a210ddfed160e171f3d81de1e5b05a4" },
+    { "artist": "Земфира", "title": "Ромашки (Live)", "normArtist": "земфира", "normTitle": "ромашки live", "trackFp": "2fb6b77128a2216fbaeef351856c01203585522f76f7a95e2bee546eec941a14" },
+    { "artist": "Ёлка", "title": "Прованс", "normArtist": "елка", "normTitle": "прованс", "trackFp": "0dac4e0bb5af10ce4973a2951b0119260ac234e08358c1922e50915f963b4cb7" },
+    { "artist": "Queen", "title": "Bohemian Rhapsody - Remastered 2011", "normArtist": "queen", "normTitle": "bohemian rhapsody", "trackFp": "91fcdd7827b7e7cc25c1c7e11c7cf7f58f0fe6ff380c20cba7fa48094af073de" },
+    { "artist": "Nirvana", "title": "Something in the Way (Acoustic Version)", "normArtist": "nirvana", "normTitle": "something in the way acoustic version", "trackFp": "1e48d5435bff5d9288eab10aa90c3c8f2a8e9aeba0d08eb7d13fcad2391b20a6" },
+    { "artist": "AC/DC", "title": "Back In Black [Deluxe Edition]", "normArtist": "ac dc", "normTitle": "back in black", "trackFp": "7db6c4bb206101b161d824034598699d06b05b9e130108ceb520437a8476b8d4" },
+    { "artist": "Guns N' Roses", "title": "Sweet Child O’ Mine", "normArtist": "guns n roses", "normTitle": "sweet child o mine", "trackFp": "947e10568bc6425ed65905c2b2f17170e123de5b038ec565c6d11455068b6b37" },
+    { "artist": "Mark Ronson ft. Bruno Mars", "title": "Uptown Funk", "normArtist": "mark ronson", "normTitle": "uptown funk", "trackFp": "02eda8dba1a05fb0af2eaa9ca9cd5ff6f09bab32208101db7b14c024e4872f47" },
+    { "artist": "\uff21\uff22\uff22\uff21", "title": "Dancing Queen", "normArtist": "abba", "normTitle": "dancing queen", "trackFp": "8888a498bedc3de4100e845411e393463bab2c0236e9d30d018199a44d4e4c18" },
+    { "artist": "Сплин", "title": "Выхода нет (2012 Remaster)", "normArtist": "сплин", "normTitle": "выхода нет", "trackFp": "ff567dec0f2c48e75e022ac83643e3a892faca3b0741cecebf1c1e05c720d569" },
+    { "artist": "Ludovico Einaudi", "title": "Defeat", "normArtist": "ludovico einaudi", "normTitle": "defeat", "trackFp": "6404c11f9d2181de755974e9a849ece0316e3bb4c6126be29037cd261d2b6d76" },
+    { "artist": "Beyonce\u0301", "title": "Halo", "normArtist": "beyoncé", "normTitle": "halo", "trackFp": "8a84958007ce7b1d881070b87de32037b2060cd8ade21df553fd10369b799b86" },
+    { "artist": "ΟΔΟΣ", "title": "ΣΗΜΑ", "normArtist": "οδοσ", "normTitle": "σημα", "trackFp": "44e9ba15763e352dc1f7c85e3bbb5932022a956301b46020424e46daacbeae9d" },
+    { "artist": "Queen", "title": "Bohemian Rhapsody - Live Aid", "normArtist": "queen", "normTitle": "bohemian rhapsody live aid", "trackFp": "6f75cd8258e2b2d73e8dec6e52c3c0c622fdb0857cca1db7cf1bec0db3ff96a8" },
+    { "artist": "The Weeknd", "title": "Featuring Me", "normArtist": "the weeknd", "normTitle": "featuring me", "trackFp": "09e035bc31a22b75d7868990f8d738332623f99035e728aab20c385b52ab3c57" }
+  ],
+  "signature": {
+    "privateKeyPkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg31aobVVrkb7qwM8DNXDkwXDXPqST5nAHuj3x9Adf5dihRANCAAR+porEMjL30cgdxBuyms4KELXNA0pLPkX2sO/KmeEVC4lxa3xkZ4zwPNbe1TZ0CaMPTEKHxQS9nBx/mU1I6VKm",
+    "publicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfqaKxDIy99HIHcQbsprOChC1zQNKSz5F9rDvypnhFQuJcWt8ZGeM8DzW3tU2dAmjD0xCh8UEvZwcf5lNSOlSpg==",
+    "keyId": "7e17ee9d54ec694e163e33da2ec1cba3a91eed163443eae343c6e03621961983",
+    "method": "POST",
+    "path": "/v1/lrc",
+    "timestampSec": 1765180800,
+    "nonce": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "body": "{\"trackFp\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"durationMs\":215000,\"lrcText\":\"[00:01.00]x\"}",
+    "bodySha256": "618fceabfe4cd2c05ee21763e1478a27c5d04b97bd0e8094e986e444058e436b",
+    "canonicalPayload": "POST\n/v1/lrc\n1765180800\na1b2c3d4e5f60718293a4b5c6d7e8f90\n618fceabfe4cd2c05ee21763e1478a27c5d04b97bd0e8094e986e444058e436b",
+    "signatureP1363Base64Url": "fhqgTt_HCTXyNIFvQrqTA8RHHLvRyYMXZ1iEXU9QlU_vkYm6DjWSOqGyZnWUIrSeLiK5n-9dI6Rdkibt_AIY1g",
+    "signatureDerBase64": "MEUCIH4aoE7fxwk18jSBb0K6kwPERxy70cmDF2dYhF1PUJVPAiEA75GJug41kjqhsmZ1lCK0ni4iuZ/vXSOkXZIm7fwCGNY="
+  },
+  "lrc": {
+    "raw": "[ar:Synthetic Artist]\r\n[ti:Golden Fixture]\r\n\r\n[00:00.50]\r\n[00:12.40]Morning light is on the river   \r\n[00:16.05]Paper boats are drifting slow\r\n[00:19.80]Every bridge remembers someone\t\r\n[00:23.10]Who forgot which way to go\r\n[00:27.35]\r\n[00:30.00]Hold the lantern, hold it steady\r\n[00:33.90]Let the water carry home\r\n[00:37.25]Ночь пройдёт, и станет ясно\r\n[01:02.125]We were never quite alone\r\n",
+    "canonical": "[00:00.50]\n[00:12.40]Morning light is on the river\n[00:16.05]Paper boats are drifting slow\n[00:19.80]Every bridge remembers someone\n[00:23.10]Who forgot which way to go\n[00:27.35]\n[00:30.00]Hold the lantern, hold it steady\n[00:33.90]Let the water carry home\n[00:37.25]Ночь пройдёт, и станет ясно\n[01:02.125]We were never quite alone",
+    "contentSha256": "b3c812dbc33ec5f6c09f084d355a178533d7f0b0ed65f2a7984cb0ee91807dab",
+    "timedLines": 10,
+    "lastTimestampMs": 62125,
+    "plain": "Morning light is on the river\nPaper boats are drifting slow\nEvery bridge remembers someone\nWho forgot which way to go\nHold the lantern, hold it steady\nLet the water carry home\nНочь пройдёт, и станет ясно\nWe were never quite alone"
+  }
+}

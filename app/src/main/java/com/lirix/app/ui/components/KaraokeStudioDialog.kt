@@ -29,6 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import com.lirix.app.lrchub.LrcHubError
+import com.lirix.app.lrchub.LrcHubResult
+import com.lirix.app.lrchub.LrcHubSubmitResult
+import com.lirix.app.lrchub.LrcHubValidator
+import com.lirix.app.ui.settings.lrcHubErrorText
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +65,11 @@ fun KaraokeStudioDialog(
     trackKey: String,
     sourcePackage: String,
     onDismissRequest: () -> Unit,
-    onSaveLrc: suspend (String, String) -> Unit
+    onSaveLrc: suspend (String, String) -> Unit,
+    /** Publishes the exported LRC to LRC Hub; null hides the button (hub off or no address). The track is bound by the caller. */
+    onPublishLrc: (suspend (lrcText: String, durationMs: Long) -> LrcHubResult<LrcHubSubmitResult>)? = null,
+    /** Host shown in the public notice before publishing. */
+    publishServer: String = ""
 ) {
     val colors = LirixThemeTokens.colors
     val context = LocalContext.current
@@ -98,6 +108,7 @@ fun KaraokeStudioDialog(
     var follow by remember(trackKey) { mutableStateOf(true) }
     var advanced by remember(trackKey) { mutableStateOf(false) }
     var confirmSkipCredits by remember(trackKey) { mutableStateOf(false) }
+    var publishDraft by remember(trackKey) { mutableStateOf<StudioPublishDraft?>(null) }
     var playback by remember { mutableStateOf(StudioPlaybackReading()) }
     var loopA by remember { mutableStateOf<Long?>(null) }
     var loopB by remember { mutableStateOf<Long?>(null) }
@@ -511,8 +522,47 @@ fun KaraokeStudioDialog(
                         }
                     }) { Text(if (busy) context.getString(R.string.studio_saving_73bfb) else context.getString(R.string.studio_apply_short)) }
                 }
+                onPublishLrc?.let {
+                    OutlinedButton(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).testTag("studio-publish-lrc"),
+                        enabled = ready && !busy && validation == null,
+                        onClick = {
+                            when (val check = studioPublishCheck(state)) {
+                                null -> Unit
+                                is StudioPublishCheck.Rejected -> {
+                                    error = lrcHubErrorText(context.resources, LrcHubError.InvalidLrc(check.reason)); status = null
+                                }
+                                is StudioPublishCheck.Ready -> publishDraft = check.draft
+                            }
+                        }) { Text(stringResource(if (busy && publishDraft != null) R.string.lrc_hub_publish_running else R.string.lrc_hub_publish)) }
+                }
             }
         }
+    }
+
+    publishDraft?.let { draft ->
+        StudioPublishDialog(draft, artist, trackTitle, publishServer, busy,
+            onDismiss = { if (!busy) publishDraft = null },
+            onConfirm = confirm@{
+                val publish = onPublishLrc ?: return@confirm
+                scope.launch {
+                    busy = true
+                    try {
+                        when (val result = publish(draft.lrc, draft.durationMs)) {
+                            is LrcHubResult.Ok -> {
+                                status = context.getString(if (result.value.duplicate) R.string.lrc_hub_publish_duplicate else R.string.lrc_hub_publish_done)
+                                error = null
+                            }
+                            is LrcHubResult.Failed -> { error = lrcHubErrorText(context.resources, result.error); status = null }
+                        }
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException) throw failure
+                        error = lrcHubErrorText(context.resources, LrcHubError.Network); status = null
+                    } finally {
+                        busy = false
+                        publishDraft = null
+                    }
+                }
+            })
     }
 
     if (confirmSkipCredits) AlertDialog(
@@ -613,4 +663,61 @@ private fun StudioNudgeButton(label: String, enabled: Boolean, onNudge: () -> Un
         while (isActive) { action(); delay(100) }
     }
     OutlinedButton(onClick = onNudge, enabled = enabled, interactionSource = interactions, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+}
+
+/** What the publish confirmation shows and sends: the canonical LRC exactly as validated. */
+internal data class StudioPublishDraft(val lrc: String, val durationMs: Long, val lineCount: Int)
+
+internal sealed interface StudioPublishCheck {
+    data class Ready(val draft: StudioPublishDraft) : StudioPublishCheck
+    /** The hub would refuse this LRC; [reason] is a canonical `LrcHubValidator.Reason` name. */
+    data class Rejected(val reason: String) : StudioPublishCheck
+}
+
+/**
+ * The Studio's export checked by the hub's own rules, so an LRC the hub would refuse never reaches
+ * the confirmation. `null` while the Studio itself cannot export (unsynced or out-of-order lines).
+ */
+internal fun studioPublishCheck(state: KaraokeStudioState): StudioPublishCheck? {
+    val lrc = KaraokeStudioEngine.exportLrc(state) ?: return null
+    return when (val check = LrcHubValidator.validate(lrc, LrcHubValidator.wireDuration(state.durationMs))) {
+        is LrcHubValidator.Check.Invalid -> StudioPublishCheck.Rejected(check.reason.name)
+        is LrcHubValidator.Check.Valid -> StudioPublishCheck.Ready(StudioPublishDraft(check.canonical, state.durationMs, check.timedLines))
+    }
+}
+
+/** Explicit confirmation before anything is sent: which track, how many lines, which server. */
+@Composable
+internal fun StudioPublishDialog(
+    draft: StudioPublishDraft,
+    artist: String,
+    trackTitle: String,
+    server: String,
+    busy: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        modifier = Modifier.testTag("studio-publish-dialog"),
+        title = { Text(stringResource(R.string.lrc_hub_publish_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.lrc_hub_publish_track, artist, trackTitle), style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.testTag("studio-publish-track"))
+                Text(stringResource(R.string.lrc_hub_publish_lines, draft.lineCount), modifier = Modifier.testTag("studio-publish-lines"))
+                Text(stringResource(R.string.lrc_hub_publish_notice, server.ifBlank { "LRC Hub" }), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("studio-publish-confirm"), onClick = onConfirm) {
+                Text(stringResource(if (busy) R.string.lrc_hub_publish_running else R.string.lrc_hub_publish_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("studio-publish-cancel"), onClick = onDismiss) {
+                Text(stringResource(R.string.lrc_hub_cancel))
+            }
+        }
+    )
 }

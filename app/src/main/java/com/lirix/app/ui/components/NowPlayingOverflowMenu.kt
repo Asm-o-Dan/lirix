@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,11 @@ fun PlayerContextOverflow(
     inlineEditVisible: Boolean = false,
     inlineStudioVisible: Boolean = false,
     /** Copies the text of the active tab; null while there is nothing to copy. */
-    onCopy: (() -> Unit)? = null
+    onCopy: (() -> Unit)? = null,
+    /** Non-null only while the shown words are community LRC from an active LRC Hub. */
+    onLikeCommunityLrc: (() -> Unit)? = null,
+    communityLrcLiked: Boolean = false,
+    onReportCommunityLrc: (() -> Unit)? = null
 ) {
     var expanded by remember(mode, trackKey, landscape) { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -63,7 +68,10 @@ fun PlayerContextOverflow(
             onRomanizationClick = onRomanization.takeIf { lyrics },
             onWrongLyricsClick = onWrongLyrics.takeIf { lyrics },
             onWrongChordsClick = onWrongChords.takeIf { trackKey != null && mode == NowPlayingMode.CHORDS },
-            onSettingsClick = settings)
+            onSettingsClick = settings,
+            onLikeCommunityLrcClick = onLikeCommunityLrc.takeIf { lyrics },
+            communityLrcLiked = communityLrcLiked,
+            onReportCommunityLrcClick = onReportCommunityLrc.takeIf { lyrics })
     }
 }
 
@@ -96,7 +104,10 @@ fun NowPlayingOverflowMenu(
     modifier: Modifier = Modifier,
     onWrongLyricsClick: (() -> Unit)? = null,
     onWrongChordsClick: (() -> Unit)? = null,
-    onCopyClick: (() -> Unit)? = null
+    onCopyClick: (() -> Unit)? = null,
+    onLikeCommunityLrcClick: (() -> Unit)? = null,
+    communityLrcLiked: Boolean = false,
+    onReportCommunityLrcClick: (() -> Unit)? = null
 ) {
     val tokens = LirixThemeTokens.colors
     DropdownMenu(
@@ -107,12 +118,12 @@ fun NowPlayingOverflowMenu(
             .border(1.dp, tokens.borderSubtle, RoundedCornerShape(16.dp))
     ) {
         @Composable
-        fun Action(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, callback: () -> Unit) {
+        fun Action(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, callback: () -> Unit, tag: String? = null) {
             DropdownMenuItem(
                 text = { Text(label, color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = { Icon(icon, null, tint = tokens.accentPrimary) },
                 onClick = { onDismissRequest(); callback() },
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier.heightIn(min = 48.dp).then(tag?.let { Modifier.testTag(it) } ?: Modifier)
             )
         }
         onEditLyricsClick?.let { Action(stringResource(R.string.menu_edit_lyrics), Icons.Default.Edit, it) }
@@ -122,6 +133,11 @@ fun NowPlayingOverflowMenu(
         onCalibrateClick?.let { Action(stringResource(R.string.menu_text_settings), Icons.Default.Tune, it) }
         onWrongLyricsClick?.let { Action(stringResource(R.string.menu_wrong_lyrics), Icons.Default.Autorenew, it) }
         onWrongChordsClick?.let { Action(stringResource(R.string.menu_wrong_chords), Icons.Default.Autorenew, it) }
+        onLikeCommunityLrcClick?.let {
+            Action(stringResource(if (communityLrcLiked) R.string.lrc_hub_unlike else R.string.lrc_hub_like),
+                if (communityLrcLiked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt, it, "menu-lrc-hub-like")
+        }
+        onReportCommunityLrcClick?.let { Action(stringResource(R.string.lrc_hub_report), Icons.Default.Flag, it, "menu-lrc-hub-report") }
         onTeachModeClick?.let { Action(stringResource(R.string.menu_teach_mode), Icons.Default.School, it) }
         onRomanizationClick?.let { Action(stringResource(R.string.menu_romanization_reading), Icons.Default.Subtitles, it) }
         onTrackInfoClick?.let { Action(stringResource(R.string.menu_track_info), Icons.Default.Info, it) }

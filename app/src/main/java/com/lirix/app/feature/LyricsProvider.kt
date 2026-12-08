@@ -55,6 +55,8 @@ object LyricsSourceIds {
     const val LYRICS_OVH = "builtin:lyrics-ovh"
     const val AKKORDS_PRO = "builtin:akkords-pro"
     const val VSE_PESNI = "builtin:vse-pesni"
+    /** Community LRC from LRC Hub: `community:lrc-hub:<entry id>` (spec lrc_hub_v1.md). */
+    const val LRC_HUB_PREFIX = "community:lrc-hub:"
     const val NONE = "none"
 }
 
@@ -959,7 +961,9 @@ class AggregatedLyricsProvider(
     private val lyricsDao: LyricsDao? = null,
     private val customRuleFactory: ((CustomLyricsRuleEntity) -> LyricsProvider)? = null,
     private val onLyricsDiscovered: (suspend (trackKey: String, plain: String?, synced: String?) -> Unit)? = null,
-    private val additionalLookup: (suspend (String, TrackEntity) -> AdditionalLyricsResult?)? = null
+    private val additionalLookup: (suspend (String, TrackEntity) -> AdditionalLyricsResult?)? = null,
+    /** Community LRC (LRC Hub), asked after the user's rules and before LRCLIB; inactive unless switched on. */
+    private val lrcHubProvider: LyricsProvider? = null
 ) : LyricsProvider {
 
     /** Automatic recovery is side-effect free and never treats private notes as song words. */
@@ -998,6 +1002,7 @@ class AggregatedLyricsProvider(
             if (id in rejected) continue
             attempt(customRuleFactory?.invoke(rule) ?: CustomRuleLyricsProvider(rule), id)?.let { return candidate(it) }
         }
+        attempt(lrcHubProvider)?.takeIf { it.sourceId.startsWith(LyricsSourceIds.LRC_HUB_PREFIX) }?.let { return candidate(it) }
         val primary = attempt(lrcLibProvider, LyricsSourceIds.LRCLIB)
         if (!primary?.syncedLyrics.isNullOrBlank()) return candidate(primary!!)
         currentCoroutineContext().ensureActive()
@@ -1127,6 +1132,11 @@ class AggregatedLyricsProvider(
             val result = (customRuleFactory?.invoke(rule) ?: CustomRuleLyricsProvider(rule)).getLyrics(track, rejectedSourceIds, forceNetwork)
             if (result.hasLyrics && result.sourceId !in rejectedSourceIds) return finish(result.copy(sourceId = result.sourceId.ifBlank { "rule:${rule.id}" }))
         }
+        val community = try { lrcHubProvider?.getLyrics(track, rejectedSourceIds, forceNetwork) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { null }
+        if (community != null && community.hasLyrics && community.sourceId.startsWith(LyricsSourceIds.LRC_HUB_PREFIX) &&
+            community.sourceId !in rejectedSourceIds) return finish(community)
         val primary = if (LyricsSourceIds.LRCLIB !in rejectedSourceIds) lrcLibProvider?.getLyrics(track, rejectedSourceIds, forceNetwork)
             ?.takeIf { it.hasLyrics && it.sourceId !in rejectedSourceIds } else null
         if (!primary?.syncedLyrics.isNullOrBlank()) return finish(primary!!.copy(sourceId = primary.sourceId.ifBlank { LyricsSourceIds.LRCLIB }))

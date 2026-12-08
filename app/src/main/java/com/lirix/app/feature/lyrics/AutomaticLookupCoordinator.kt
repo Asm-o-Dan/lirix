@@ -134,7 +134,9 @@ class AutomaticLookupCoordinator(
             }, { track, target, rejected ->
                 // A lookup already made while the previous track was playing is used first.
                 (if (target == LookupTarget.LYRICS) NextTrackWarmCache.shared.take(track.title, track.artist, rejected) else null)
-                    ?: AggregatedLyricsProvider(lyricsDao = db.lyricsDao()).acquireAutomatic(track, target, rejected)
+                    ?: AggregatedLyricsProvider(lyricsDao = db.lyricsDao(),
+                        lrcHubProvider = com.lirix.app.feature.lrchub.LrcHubLyricsProvider.fromInstalledSettings())
+                        .acquireAutomatic(track, target, rejected)
             })
         }
     }

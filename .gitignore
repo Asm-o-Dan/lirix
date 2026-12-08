@@ -95,3 +95,7 @@ __pycache__/
 /plan-pervogo-udalennogo-zakaza.md
 # Screens captured from a personal phone
 /.marketing/*phone-screens*/
+
+# LRC Hub Worker: local dependencies and Wrangler state
+lrc-hub/node_modules/
+lrc-hub/.wrangler/

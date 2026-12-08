@@ -1,0 +1,21 @@
+{
+  "name": "lirix-lrc-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LRC Hub v1: community synced lyrics for Lirix (Cloudflare Worker + D1)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "npx wrangler@4 dev",
+    "db:migrate:local": "npx wrangler@4 d1 migrations apply lirix-lrc-hub --local",
+    "db:migrate:remote": "npx wrangler@4 d1 migrations apply lirix-lrc-hub --remote",
+    "deploy": "npx wrangler@4 deploy"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
