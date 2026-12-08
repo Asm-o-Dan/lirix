@@ -61,10 +61,10 @@ internal data class WrappedScreenState(
 )
 
 /**
- * Stateless layout of «Итоги»: sticky header (title, the [profile] avatar entry, period tabs),
- * story banner, spotlight and leaders, rhythm, sound, the saved-lyrics line, export and a compact
- * achievements summary whose full catalogue opens in a sheet. Opens the stories deck itself and
- * hands the export request to [onShare] after the deck is closed.
+ * Stateless layout of «Итоги»: sticky header (title and period tabs), story banner, spotlight and
+ * leaders, rhythm, sound, the saved-lyrics line, export and a compact achievements summary whose
+ * full catalogue opens in a sheet. Opens the stories deck itself and hands the export request to
+ * [onShare] after the deck is closed.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -73,7 +73,6 @@ internal fun WrappedScreenContent(
     onTimeframeSelected: (AnalyticsTimeframe) -> Unit,
     onShare: () -> Unit,
     reveal: () -> Float,
-    profile: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     motion: WrappedStoryMotion = rememberWrappedStoryMotion()
 ) {
@@ -102,15 +101,11 @@ internal fun WrappedScreenContent(
                 Modifier.fillMaxWidth().background(colors.appBackground).padding(top = 8.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.wrapped_screen_title),
-                        style = LirixMobileTypography.titleLarge.copy(fontFamily = LiterataFontFamily, fontWeight = FontWeight.Bold),
-                        color = colors.textPrimary, modifier = Modifier.weight(1f).semantics { heading() }
-                    )
-                    // Local profile: the avatar the user chose, a ≥ 48 dp entry to its editor.
-                    profile()
-                }
+                Text(
+                    stringResource(R.string.wrapped_screen_title),
+                    style = LirixMobileTypography.titleLarge.copy(fontFamily = LiterataFontFamily, fontWeight = FontWeight.Bold),
+                    color = colors.textPrimary, modifier = Modifier.fillMaxWidth().semantics { heading() }
+                )
                 WrappedTimeframeSelector(state.timeframe, onTimeframeSelected, animate = motion.animate)
             }
         }

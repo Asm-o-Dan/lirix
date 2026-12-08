@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -23,8 +22,6 @@ import com.lirix.app.analytics.AchievementCatalog
 import com.lirix.app.analytics.AnalyticsTimeframe
 import com.lirix.app.analytics.SoundAchievements
 import com.lirix.app.storage.AchievementEntity
-import com.lirix.app.ui.ProfileAvatarButton
-import com.lirix.app.ui.ProfileAvatarStore
 import com.lirix.app.ui.i18n.InterfaceLanguage
 import com.lirix.app.ui.i18n.LirixStrings
 import com.lirix.app.ui.theme.AppThemeType
@@ -40,9 +37,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * «Итоги» after the declutter: the avatar sits in the sticky header, the profile and facts cards
- * no longer repeat the banner and «Звучание», and the 42 achievements are a compact summary
- * whose full catalogue (categories, progress, the sound-data note) opens in an editorial sheet.
+ * «Итоги» after the declutter: no profile/avatar entry or facts card repeating the banner and
+ * «Звучание», one saved-lyrics ledger row, and the 42 achievements as a compact summary whose
+ * full catalogue (categories, progress, the sound-data note) opens in an editorial sheet.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -81,7 +78,7 @@ class WrappedCompactScreenUiTest {
 
     @Test fun achievementsAreACompactSummaryInsteadOfFortyTwoRows() {
         rule.setContent {
-            LirixTheme(AppThemeType.OBSIDIAN_PULSE) { WrappedScreenContent(state(), {}, {}, reveal = { 1f }, profile = {}, motion = still) }
+            LirixTheme(AppThemeType.OBSIDIAN_PULSE) { WrappedScreenContent(state(), {}, {}, reveal = { 1f }, motion = still) }
         }
         assertEquals(42, catalogue().size)
         list().performScrollToNode(hasTestTag("wrapped-achievements"))
@@ -98,7 +95,7 @@ class WrappedCompactScreenUiTest {
     @Test fun theSheetHoldsTheWholeCatalogueByCategoryWithProgressAndTheSoundNote() {
         rule.setContent {
             LirixTheme(AppThemeType.PAPER_INK) {
-                WrappedScreenContent(state(metadataEnabled = false), {}, {}, reveal = { 1f }, profile = {}, motion = still)
+                WrappedScreenContent(state(metadataEnabled = false), {}, {}, reveal = { 1f }, motion = still)
             }
         }
         list().performScrollToNode(hasTestTag("wrapped-achievements"))
@@ -118,37 +115,27 @@ class WrappedCompactScreenUiTest {
         rule.onNodeWithTag("wrapped-achievements-sheet").assertDoesNotExist()
     }
 
-    @Test fun avatarLivesInTheHeaderAndOpensTheEditorWithoutRepeatingStats() {
+    @Test fun profileAndFactsCardsAreAbsentWhileSavedLyricsLineStays() {
         rule.setContent {
             LirixTheme(AppThemeType.YANDEX_MUSIC) {
-                WrappedScreenContent(state(), {}, {}, reveal = { 1f }, profile = { ProfileAvatarButton(emptyList(), emptyList()) }, motion = still)
+                WrappedScreenContent(state(), {}, {}, reveal = { 1f }, motion = still)
             }
         }
-        val avatar = rule.onNodeWithTag("profile-avatar")
-        avatar.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assert(hasContentDescription(str(R.string.profile_avatar_change)))
-        // The old profile card with its genre summary and the facts card are gone.
+        // Neither the old profile card nor the header avatar nor the facts card appear on «Итоги».
+        rule.onNodeWithTag("profile-avatar").assertDoesNotExist()
         rule.onNodeWithTag("profile-card").assertDoesNotExist()
         rule.onNodeWithText(str(R.string.profile_title)).assertDoesNotExist()
         rule.onNodeWithText("Уникальных треков").assertDoesNotExist()
         // The one fact no other block shows: 42 tracks × 25 % with lyrics ≈ 11.
         list().performScrollToNode(hasTestTag("wrapped-lyrics-coverage"))
         rule.onNodeWithContentDescription("С сохранённым текстом: 11 из 42").assertExists()
-
-        avatar.performClick()
-        rule.onNodeWithTag("profile-avatar-sheet").assertExists()
-        heading(str(R.string.profile_avatar_title)).assertExists()
-        rule.onNodeWithTag("avatar-from-stats").performScrollTo().assertHeightIsAtLeast(48.dp)
-        rule.onNodeWithTag("avatar-palette-3").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
-        rule.onNodeWithTag("avatar-done").assertHeightIsAtLeast(48.dp).performClick()
-        rule.onNodeWithTag("profile-avatar-sheet").assertDoesNotExist()
-        assertEquals(3, ProfileAvatarStore.of(context).avatar.value.palette)
     }
 
     @Config(qualifiers = "en-w360dp-h780dp-xhdpi")
     @Test fun summaryAndSheetReadInEnglish() {
         LirixStrings.currentLanguage = InterfaceLanguage.EN
         rule.setContent {
-            LirixTheme(AppThemeType.SPOTIFY_MOOD) { WrappedScreenContent(state(), {}, {}, reveal = { 1f }, profile = {}, motion = still) }
+            LirixTheme(AppThemeType.SPOTIFY_MOOD) { WrappedScreenContent(state(), {}, {}, reveal = { 1f }, motion = still) }
         }
         list().performScrollToNode(hasTestTag("wrapped-achievements"))
         heading("ACHIEVEMENTS").assertExists()

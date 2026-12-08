@@ -89,7 +89,7 @@ class WrappedStoryUiTest {
     @Test fun heroButtonOpensTheStoriesWithTheRealPeriodFigures() {
         rule.setContent {
             LirixTheme(AppThemeType.OBSIDIAN_PULSE) {
-                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, {}, reveal = { 1f }, profile = {}, motion = still)
+                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, {}, reveal = { 1f }, motion = still)
             }
         }
         rule.onNodeWithTag("wrapped-hero-minutes").assertContentDescriptionContains("510", substring = true)
@@ -111,7 +111,7 @@ class WrappedStoryUiTest {
     @Test fun screenShowsTheBannerSpotlightLeadersAndRhythm() {
         rule.setContent {
             LirixTheme(AppThemeType.PAPER_INK) {
-                WrappedScreenContent(screenState(WrappedFixtures.rich()), {}, {}, reveal = { 1f }, profile = {}, motion = still)
+                WrappedScreenContent(screenState(WrappedFixtures.rich()), {}, {}, reveal = { 1f }, motion = still)
             }
         }
         rule.onNodeWithTag("wrapped-hero").assertExists()
@@ -134,7 +134,7 @@ class WrappedStoryUiTest {
         val empty = WrappedStatsEngine.calculateStats(emptyList(), emptyList(), AnalyticsTimeframe.TODAY, 1_780_000_000_000L)
         rule.setContent {
             LirixTheme(AppThemeType.PAPER_INK) {
-                WrappedScreenContent(screenState(empty, AnalyticsTimeframe.TODAY), {}, {}, reveal = { 1f }, profile = {}, motion = still)
+                WrappedScreenContent(screenState(empty, AnalyticsTimeframe.TODAY), {}, {}, reveal = { 1f }, motion = still)
             }
         }
         rule.onNodeWithText(str(R.string.wrapped_empty_stats)).assertIsDisplayed()
@@ -147,7 +147,7 @@ class WrappedStoryUiTest {
         var shared = 0
         rule.setContent {
             LirixTheme(AppThemeType.PASTEL_SERENITY) {
-                WrappedScreenContent(screenState(null), {}, { shared++ }, reveal = { 0f }, profile = {}, motion = still)
+                WrappedScreenContent(screenState(null), {}, { shared++ }, reveal = { 0f }, motion = still)
             }
         }
         rule.onNodeWithText(str(R.string.wrapped_gathering_stats)).assertIsDisplayed()
@@ -162,7 +162,7 @@ class WrappedStoryUiTest {
         rule.setContent {
             LirixTheme(AppThemeType.YANDEX_MUSIC) {
                 WrappedScreenContent(screenState(WrappedFixtures.rich(), selected), { requested += it; selected = it }, {},
-                    reveal = { 1f }, profile = {}, motion = still)
+                    reveal = { 1f }, motion = still)
             }
         }
         rule.onNodeWithTag("wrapped-period-MONTH").assertIsSelected()
@@ -183,7 +183,7 @@ class WrappedStoryUiTest {
         rule.setContent {
             LirixTheme(AppThemeType.SPOTIFY_MOOD) {
                 WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, { shareRequests++ },
-                    reveal = { 1f }, profile = {}, motion = still)
+                    reveal = { 1f }, motion = still)
             }
         }
         rule.onNodeWithTag("wrapped-play-stories").performClick()

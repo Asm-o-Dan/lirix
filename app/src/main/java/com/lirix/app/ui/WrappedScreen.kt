@@ -164,7 +164,6 @@ fun WrappedScreen() {
         ),
         onTimeframeSelected = { selectedTimeframe = it },
         onShare = { if (stats != null) showShareDialog = true },
-        reveal = { reveal.value },
-        profile = { ProfileAvatarButton(tracks, metadata) }
+        reveal = { reveal.value }
     )
 }
