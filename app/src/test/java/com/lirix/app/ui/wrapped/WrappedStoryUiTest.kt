@@ -20,6 +20,10 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeLeft
@@ -36,6 +41,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.lirix.app.R
 import com.lirix.app.analytics.AnalyticsTimeframe
 import com.lirix.app.analytics.SoundSummary
+import com.lirix.app.analytics.SoundTrait
+import com.lirix.app.analytics.TopArtistItem
 import com.lirix.app.analytics.WrappedStats
 import com.lirix.app.analytics.WrappedStatsEngine
 import com.lirix.app.ui.theme.AppThemeType
@@ -71,6 +78,9 @@ class WrappedStoryUiTest {
     private fun tapNext() = surface().performTouchInput { click(Offset(width * 0.9f, height * 0.5f)) }
     private fun tapPrevious() = surface().performTouchInput { click(Offset(width * 0.1f, height * 0.5f)) }
     private fun assertSlide(slide: WrappedStorySlide) = rule.onNodeWithTag("wrapped-story-slide-${slide.name}").assertExists()
+    /** Node inside the open story deck (the screen behind it shows some of the same facts). */
+    private fun inDeck(matcher: SemanticsMatcher) = rule.onNode(matcher and hasAnyAncestor(hasTestTag("wrapped-story-deck")))
+    private fun heading(text: String) = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(text, substring = true))
     private fun segmentFill(index: Int, fill: Float) = rule.onNodeWithTag("wrapped-story-segment-$index")
         .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(fill, 0f..1f)))
 
@@ -91,9 +101,33 @@ class WrappedStoryUiTest {
         assertSlide(WrappedStorySlide.HERO)
         status().assertTextEquals(str(R.string.wrapped_story_step, 1, 6))
         rule.onNodeWithTag("wrapped-story-minutes").assertContentDescriptionContains("510", substring = true)
-        rule.onNodeWithText(str(R.string.wrapped_stat_tracks, 42)).assertExists()
-        rule.onNodeWithText(str(R.string.wrapped_stat_artists, 17)).assertExists()
-        rule.onNodeWithText(str(R.string.wrapped_archetype_casual)).assertExists()
+        // Metric lockups are read as whole phrases, not as a bare figure and a label.
+        rule.onNodeWithContentDescription(str(R.string.wrapped_stat_tracks, 42)).assertExists()
+        rule.onNodeWithContentDescription(str(R.string.wrapped_stat_artists, 17)).assertExists()
+        inDeck(hasText(str(R.string.wrapped_archetype_casual))).assertExists()
+        rule.onNodeWithTag("wrapped-story-archetype").assertExists()
+    }
+
+    @Test fun screenShowsTheBannerSpotlightLeadersAndRhythm() {
+        rule.setContent {
+            LirixTheme(AppThemeType.PAPER_INK) {
+                WrappedScreenContent(screenState(WrappedFixtures.rich()), {}, {}, reveal = { 1f }, profile = {}, motion = still)
+            }
+        }
+        rule.onNodeWithTag("wrapped-hero").assertExists()
+        rule.onNodeWithTag("wrapped-hero-minutes")
+            .assertContentDescriptionContains("${str(R.string.wrapped_time_in_music)}: 510 ${str(R.string.wrapped_minutes_listening)}")
+        // 510 minutes = 8 h 30 min.
+        rule.onNodeWithText(str(R.string.wrapped_duration_hm, 8, 30)).assertExists()
+        rule.onNodeWithTag("wrapped-play-stories").assertHeightIsAtLeast(48.dp)
+        val list = rule.onNodeWithTag("wrapped-screen")
+        list.performScrollToNode(hasTestTag("wrapped-top-track"))
+        rule.onNodeWithContentDescription(str(R.string.wrapped_stat_plays, 12)).assertExists()
+        list.performScrollToNode(hasTestTag("wrapped-leaders"))
+        // The screen's leaderboard lists every artist it has; each row is one TalkBack phrase.
+        rule.onNodeWithContentDescription("03, Kiro, ${str(R.string.wrapped_stat_plays, 4)}").assertExists()
+        list.performScrollToNode(hasTestTag("wrapped-rhythm-card"))
+        rule.onNodeWithTag("wrapped-rhythm-dial").assertExists()
     }
 
     @Test fun emptyPeriodExplainsItselfAndOffersNoStories() {
@@ -279,12 +313,40 @@ class WrappedStoryUiTest {
         rule.setContent { LirixTheme(AppThemeType.OBSIDIAN_PULSE) { WrappedStoryDeck(story(), {}, {}, motion = still) } }
         tapNext()
         rule.onNodeWithText("Glass Harbour").assertExists()
-        rule.onNodeWithText(str(R.string.wrapped_stat_plays, 12)).assertExists()
+        rule.onNodeWithContentDescription(str(R.string.wrapped_stat_plays, 12)).assertExists()
         // 102 of 510 minutes.
-        rule.onNodeWithText(str(R.string.wrapped_listening_share, 20)).assertExists()
-        rule.onNodeWithText(str(R.string.wrapped_obsession_badge, 12)).assertExists()
+        rule.onNodeWithContentDescription(str(R.string.wrapped_listening_share, 20)).assertExists()
+        rule.onNodeWithContentDescription(str(R.string.wrapped_obsession_badge, 12)).assertExists()
+        rule.onNodeWithText(str(R.string.wrapped_top_track_badge)).assertExists()
         // No cover file: the monogram stands in, described with the title.
         rule.onNodeWithContentDescription(str(R.string.wrapped_artwork_cd, "Glass Harbour")).assertExists()
+    }
+
+    @Test fun topTrackSlideLeavesOutFactsItCannotMeasure() {
+        // No obsession and no listening time for the track: plays only.
+        val stats = WrappedFixtures.rich().let { it.copy(topObsession = null, topTracks = listOf(it.topTracks.first().copy(durationMs = 0L)) + it.topTracks.drop(1)) }
+        rule.setContent { LirixTheme(AppThemeType.YANDEX_MUSIC) { WrappedStoryDeck(story(stats), {}, {}, motion = still) } }
+        tapNext()
+        assertSlide(WrappedStorySlide.TOP_TRACK)
+        rule.onNodeWithContentDescription(str(R.string.wrapped_stat_plays, 12)).assertExists()
+        rule.onNode(hasContentDescription(str(R.string.wrapped_metric_share), substring = true)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(str(R.string.wrapped_obsession_badge, 12)).assertDoesNotExist()
+    }
+
+    @Test fun leaderboardReadsEveryRowAsOnePhraseAndShowsThreeArtists() {
+        val stats = WrappedFixtures.rich().let { it.copy(topArtists = it.topArtists + TopArtistItem("Fourth Wave", 2, 5 * 60_000L)) }
+        rule.setContent { LirixTheme(AppThemeType.GRAPHITE_CHALK) { WrappedStoryDeck(story(stats), {}, {}, motion = still) } }
+        repeat(2) { tapNext() }
+        assertSlide(WrappedStorySlide.LEADERBOARD)
+        heading(str(R.string.wrapped_leaders_title).uppercase()).assertExists()
+        rule.onNodeWithContentDescription("01, Glass Harbour, Nadia Velt, ${str(R.string.wrapped_stat_plays, 12)}").assertExists()
+        rule.onNodeWithContentDescription("02, Paper Moons, Orchid Lane, ${str(R.string.wrapped_stat_plays, 6)}").assertExists()
+        // An unknown artist is named as such, never as the raw placeholder.
+        rule.onNodeWithContentDescription("05, Low Tide, ${str(R.string.unknown_artist)}, ${str(R.string.wrapped_stat_plays, 2)}").assertExists()
+        rule.onNodeWithContentDescription("01, Nadia Velt, ${str(R.string.wrapped_stat_plays, 18)}").assertExists()
+        rule.onNodeWithContentDescription("03, Kiro, ${str(R.string.wrapped_stat_plays, 4)}").assertExists()
+        // The slide keeps to the top three artists.
+        rule.onNode(hasContentDescription("Fourth Wave", substring = true)).assertDoesNotExist()
     }
 
     @Test fun rhythmSlideNamesTheDominantSlotAndBusiestDay() {
@@ -295,6 +357,10 @@ class WrappedStoryUiTest {
         rule.onNodeWithTag("wrapped-rhythm-dial").assertContentDescriptionContains(str(R.string.wrapped_rhythm_slot_cd, str(R.string.wrapped_slot_evening), 40), substring = true)
         rule.onNodeWithText(str(R.string.wrapped_rhythm_peak_day, "Saturday")).assertExists()
         rule.onNodeWithText(str(R.string.wrapped_rhythm_basis_time)).assertExists()
+        rule.onNodeWithTag("wrapped-rhythm-week").assertExists()
+        for (slot in listOf(R.string.wrapped_slot_night to 10, R.string.wrapped_slot_morning to 20, R.string.wrapped_slot_afternoon to 30)) {
+            rule.onNodeWithTag("wrapped-rhythm-dial").assertContentDescriptionContains(str(R.string.wrapped_rhythm_slot_cd, str(slot.first), slot.second), substring = true)
+        }
     }
 
     @Test fun soundSlideExplainsDisabledDataInsteadOfInventingGenres() {
@@ -310,25 +376,68 @@ class WrappedStoryUiTest {
         rule.setContent { LirixTheme(AppThemeType.SPOTIFY_MOOD) { WrappedStoryDeck(story(), {}, {}, motion = still) } }
         repeat(4) { tapNext() }
         assertSlide(WrappedStorySlide.SOUND)
-        rule.onNodeWithText("Synth-pop ${str(R.string.wrapped_percent, 46)}").assertExists()
-        rule.onNodeWithText("${str(R.string.wrapped_sound_tempo)}: ${str(R.string.wrapped_sound_tempo_value, 118)}").assertExists()
+        rule.onNodeWithContentDescription("Synth-pop ${str(R.string.wrapped_percent, 46)}", substring = true).assertExists()
+        rule.onNodeWithContentDescription("${str(R.string.wrapped_sound_tempo)}: ${str(R.string.wrapped_sound_tempo_value, 118)}").assertExists()
         rule.onNodeWithText(str(R.string.wrapped_sound_note, 11, 14)).assertExists()
         rule.onNodeWithTag("wrapped-story-sound-note").assertDoesNotExist()
+        // Without all four meters there is no radar: no axis is ever invented.
+        rule.onNodeWithTag("wrapped-story-radar").assertDoesNotExist()
     }
 
-    @Test fun everyThemeRendersTheHeroAndFinale() {
-        var theme by mutableStateOf(AppThemeType.entries.first())
-        rule.setContent { LirixTheme(theme) { WrappedStoryDeck(story(), {}, {}, motion = still) } }
-        for (type in AppThemeType.entries) {
-            theme = type
-            rule.waitForIdle()
-            rule.onNodeWithTag("wrapped-story-archetype").assertExists()
+    @Test fun soundSlideDrawsTheRadarWithEveryAxisNamed() {
+        rule.setContent { LirixTheme(AppThemeType.OBSIDIAN_PULSE) { WrappedStoryDeck(story(sound = WrappedFixtures.fullSound()), {}, {}, motion = still) } }
+        repeat(4) { tapNext() }
+        assertSlide(WrappedStorySlide.SOUND)
+        val radar = rule.onNodeWithTag("wrapped-story-radar").assertIsDisplayed()
+        for ((trait, percent) in listOf(R.string.wrapped_trait_energy to 72, R.string.wrapped_trait_valence to 48,
+            R.string.wrapped_trait_danceability to 61, R.string.wrapped_trait_acousticness to 22)) {
+            radar.assertContentDescriptionContains("${str(trait)}, ${str(R.string.wrapped_percent, percent)}", substring = true)
         }
+        rule.onNodeWithText(str(R.string.wrapped_mood_bright_drive)).assertExists()
+        rule.onNodeWithContentDescription("${str(R.string.wrapped_sound_major)}: ${str(R.string.wrapped_percent, 38)}").assertExists()
+        rule.onNodeWithText(str(R.string.wrapped_sound_note, 11, 14)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun threeMetersShowAsFiguresInsteadOfAnIncompleteRadar() {
+        val partial = WrappedFixtures.fullSound().copy(meters = WrappedFixtures.fullSound().meters.filter { it.trait != SoundTrait.ACOUSTICNESS })
+        rule.setContent { LirixTheme(AppThemeType.PASTEL_SERENITY) { WrappedStoryDeck(story(sound = partial), {}, {}, motion = still) } }
+        repeat(4) { tapNext() }
+        rule.onNodeWithTag("wrapped-story-radar").assertDoesNotExist()
+        rule.onNodeWithContentDescription("${str(R.string.wrapped_trait_energy)}, ${str(R.string.wrapped_percent, 72)}").assertExists()
+        rule.onNode(hasContentDescription(str(R.string.wrapped_trait_acousticness), substring = true)).assertDoesNotExist()
+    }
+
+    @Test fun finaleActionsAreLargeTouchTargets() {
+        var replayed = false
+        rule.setContent { LirixTheme(AppThemeType.PAPER_INK) { WrappedStoryDeck(story(), {}, {}, motion = still) } }
         repeat(5) { tapNext() }
-        for (type in AppThemeType.entries) {
-            theme = type
-            rule.waitForIdle()
-            rule.onNodeWithTag("wrapped-story-share").assertExists()
+        assertSlide(WrappedStorySlide.FINALE)
+        heading(str(R.string.wrapped_finale_title).uppercase()).assertExists()
+        rule.onNodeWithTag("wrapped-story-share").performScrollTo().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithTag("wrapped-story-replay").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertSlide(WrappedStorySlide.HERO)
+    }
+
+    @Test fun everyThemeRendersEverySlide() {
+        var theme by mutableStateOf(AppThemeType.entries.first())
+        rule.setContent { LirixTheme(theme) { WrappedStoryDeck(story(sound = WrappedFixtures.fullSound()), {}, {}, motion = still) } }
+        val signature = mapOf(
+            WrappedStorySlide.HERO to "wrapped-story-archetype",
+            WrappedStorySlide.TOP_TRACK to "wrapped-story-slide-TOP_TRACK",
+            WrappedStorySlide.LEADERBOARD to "wrapped-story-slide-LEADERBOARD",
+            WrappedStorySlide.RHYTHM to "wrapped-rhythm-dial",
+            WrappedStorySlide.SOUND to "wrapped-story-radar",
+            WrappedStorySlide.FINALE to "wrapped-story-poster"
+        )
+        for ((index, slide) in WrappedStorySlide.entries.withIndex()) {
+            if (index > 0) tapNext()
+            assertSlide(slide)
+            for (type in AppThemeType.entries) {
+                theme = type
+                rule.waitForIdle()
+                rule.onNodeWithTag(signature.getValue(slide)).assertExists()
+            }
         }
+        rule.onNodeWithTag("wrapped-story-share").assertExists()
     }
 }

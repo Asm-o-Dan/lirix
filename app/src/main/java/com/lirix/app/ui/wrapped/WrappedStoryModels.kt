@@ -133,7 +133,7 @@ fun relativeLevels(values: List<Long>): List<Float> {
     return values.map { (it.coerceAtLeast(0L).toFloat() / max).coerceIn(0f, 1f) }
 }
 
-/** Letter shown instead of missing artwork. */
+/** Letter shown on a generated sleeve instead of missing artwork. */
 fun artworkMonogram(title: String): String =
     title.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "♪"
 
@@ -146,25 +146,65 @@ object WrappedPalette {
     private val Light = Color(0xFFFFFFFF)
 
     /**
-     * Strength of the accent glows: the strongest step that keeps body text at AA contrast (4.5:1)
-     * on every colour the backdrop can reach, so bright accents (e.g. yellow) get softer glows.
+     * The backdrop's contrast budget, shared by the accent glows and the line work drawn over them
+     * (rings, beams, grids, ribbons): line work gets a fixed visible step first, the glows then take
+     * the strongest step at which body text keeps AA contrast (4.5:1) on every colour the decorated
+     * backdrop can reach. Bright accents (e.g. yellow) therefore get softer glows and lines.
      */
-    fun blobAlpha(colors: LirixColors): Float = alphaCache.bounded().getOrPut(colors) { computeBlobAlpha(colors) }
+    private data class Budget(val glow: Float, val decor: Float)
 
-    private fun computeBlobAlpha(colors: LirixColors): Float {
-        val start = if (colors.isDark) 0.34f else 0.26f
-        var alpha = start
-        while (alpha > MIN_BLOB_ALPHA) {
-            if (extremesAt(colors, alpha).all { contrast(colors.textPrimary, it) >= ContrastClampHelper.MIN_WCAG_AA_CONTRAST }) return alpha
-            alpha -= 0.02f
+    private fun budget(colors: LirixColors): Budget = budgetCache.bounded().getOrPut(colors) { computeBudget(colors) }
+
+    private fun computeBudget(colors: LirixColors): Budget {
+        fun readable(glow: Float, decor: Float) = decorExtremesAt(colors, glow, decor)
+            .all { contrast(colors.textPrimary, it) >= ContrastClampHelper.MIN_WCAG_AA_CONTRAST }
+        val maxGlow = if (colors.isDark) 0.34f else 0.26f
+        val minGlow = if (colors.isDark) 0.14f else 0.12f
+        var decor = if (colors.isDark) 0.12f else 0.10f
+        while (decor > 0.001f) {
+            var glow = maxGlow
+            while (glow >= minGlow - 0.001f) {
+                if (readable(glow, decor)) return Budget(glow, decor)
+                glow -= 0.02f
+            }
+            decor -= 0.02f
         }
-        return MIN_BLOB_ALPHA
+        var glow = maxGlow
+        while (glow > 0.001f) {
+            if (readable(glow, 0f)) return Budget(glow, 0f)
+            glow -= 0.02f
+        }
+        // No glow at all is always readable: the theme pairs its text with its own background.
+        return Budget(0f, 0f)
     }
 
-    private const val MIN_BLOB_ALPHA = 0.08f
+    /** Peak strength of the two accent glows. */
+    fun blobAlpha(colors: LirixColors): Float = budget(colors).glow
+
+    /** Strength of one accent line of the backdrop's line work; two may cross. */
+    fun decorAlpha(colors: LirixColors): Float = budget(colors).decor
+
+    /** [backdropExtremes] with one or two accent lines of [decorAlpha] drawn over each of them. */
+    fun decorExtremes(colors: LirixColors): List<Color> = decorExtremesAt(colors, blobAlpha(colors), decorAlpha(colors))
+
+    private fun decorExtremesAt(colors: LirixColors, glow: Float, decor: Float): List<Color> {
+        val primary = colors.accentPrimary.copy(alpha = decor)
+        val secondary = colors.accentSecondary.copy(alpha = decor)
+        return extremesAt(colors, glow).flatMap { base ->
+            if (decor <= 0f) listOf(base) else listOf(
+                base,
+                primary.compositeOver(base),
+                secondary.compositeOver(base),
+                primary.compositeOver(primary.compositeOver(base)),
+                secondary.compositeOver(secondary.compositeOver(base)),
+                primary.compositeOver(secondary.compositeOver(base)),
+                secondary.compositeOver(primary.compositeOver(base))
+            )
+        }
+    }
 
     // Palettes are few and immutable; derived colours are computed once per palette .
-    private val alphaCache = java.util.concurrent.ConcurrentHashMap<LirixColors, Float>()
+    private val budgetCache = java.util.concurrent.ConcurrentHashMap<LirixColors, Budget>()
     private val accentCache = java.util.concurrent.ConcurrentHashMap<LirixColors, Color>()
 
     /** Album-art accents create a palette per track; keep the caches small. */
@@ -172,13 +212,13 @@ object WrappedPalette {
 
     /**
      * Accent for large display figures. Starts from the theme-clamped accent and moves its lightness
-     * away from the backdrop until it reaches large-text contrast (3:1) on every colour the backdrop
-     * can take; falls back to the body text colour if the hue cannot get there.
+     * away from the backdrop until it reaches large-text contrast (3:1) on every colour the decorated
+     * backdrop can take; falls back to the body text colour if the hue cannot get there.
      */
     fun displayAccent(colors: LirixColors): Color = accentCache.bounded().getOrPut(colors) { computeDisplayAccent(colors) }
 
     private fun computeDisplayAccent(colors: LirixColors): Color {
-        val backgrounds = backdropExtremes(colors)
+        val backgrounds = decorExtremes(colors)
         fun worst(color: Color) = backgrounds.minOf { contrast(color, it) }
         val start = ContrastClampHelper.clampAccentContrast(colors.accentPrimary, colors.isDark)
         if (worst(start) >= LARGE_TEXT_CONTRAST) return start

@@ -575,4 +575,14 @@
     <string name="wrapped_share_stories_cta">Поделиться итогами</string>
     <string name="wrapped_poster_preview_cd">Предпросмотр постера: %1$s</string>
     <string name="wrapped_artwork_cd">Обложка: %1$s</string>
+    <string name="wrapped_metric_tracks">Треки</string>
+    <string name="wrapped_metric_artists">Исполнители</string>
+    <string name="wrapped_metric_plays">Запуски</string>
+    <string name="wrapped_metric_share">Доля времени</string>
+    <string name="wrapped_metric_repeat">На повторе</string>
+    <string name="wrapped_unit_bpm">уд/мин</string>
+    <string name="wrapped_duration_hm">%1$d ч %2$d мин</string>
+    <string name="wrapped_duration_m">%1$d мин</string>
+    <string name="wrapped_mood_label">Настроение</string>
+    <string name="wrapped_genre_top">Главный жанр</string>
 </resources>

@@ -122,7 +122,7 @@ internal fun WrappedScreenContent(
                         storiesAvailable = storyContent != null, onPlayStories = { openStory = storyContent }
                     )
                 }
-                if (stats.topTracks.isNotEmpty()) item(key = "spotlight") { WrappedTopTrackSpotlight(stats) }
+                if (stats.topTracks.isNotEmpty()) item(key = "spotlight") { WrappedTopTrackSpotlight(stats, animate = motion.animate) }
                 if (stats.topTracks.size >= 2 || stats.topArtists.isNotEmpty()) item(key = "leaders") { WrappedLeadersCard(stats, reveal) }
                 rhythm?.let { item(key = "rhythm") { WrappedRhythmCard(it, reveal) } }
             }

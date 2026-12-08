@@ -575,4 +575,14 @@
     <string name="wrapped_share_stories_cta">Share Wrapped</string>
     <string name="wrapped_poster_preview_cd">Poster preview: %1$s</string>
     <string name="wrapped_artwork_cd">Cover of %1$s</string>
+    <string name="wrapped_metric_tracks">Tracks</string>
+    <string name="wrapped_metric_artists">Artists</string>
+    <string name="wrapped_metric_plays">Plays</string>
+    <string name="wrapped_metric_share">Of your time</string>
+    <string name="wrapped_metric_repeat">On repeat</string>
+    <string name="wrapped_unit_bpm">bpm</string>
+    <string name="wrapped_duration_hm">%1$d h %2$d min</string>
+    <string name="wrapped_duration_m">%1$d min</string>
+    <string name="wrapped_mood_label">Mood</string>
+    <string name="wrapped_genre_top">Top genre</string>
 </resources>

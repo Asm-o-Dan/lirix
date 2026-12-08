@@ -4,7 +4,6 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +15,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -205,10 +207,9 @@ fun WrappedStoryDeck(
     val regionLabel = stringResource(R.string.wrapped_story_region_cd, navigation.index + 1, slides.size)
     val nextLabel = stringResource(R.string.wrapped_story_next)
     val previousLabel = stringResource(R.string.wrapped_story_previous)
-    val backdropSeed by animateFloatAsState(navigation.index.toFloat(), if (motion.animate) tween(900) else tween(0), label = "wrapped-backdrop")
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
-    WrappedAuroraBackdrop(modifier.testTag("wrapped-story-deck"), seed = backdropSeed, animate = motion.animate) {
+    Box(modifier.background(colors.appBackground).testTag("wrapped-story-deck")) {
         // Gesture surface: tap zones, hold to pause, horizontal swipe, swipe down to close.
         Box(
             Modifier.fillMaxSize()
@@ -273,15 +274,26 @@ fun WrappedStoryDeck(
                 label = "wrapped-story-slide",
                 modifier = Modifier.fillMaxSize()
             ) { index ->
-                Column(
-                    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 24.dp, end = 24.dp, top = 96.dp, bottom = if (motion.accessibleControls) 96.dp else 40.dp)
-                ) {
-                    WrappedStorySlideContent(
-                        slide = slides[index], content = content, animate = motion.animate,
-                        onShare = onShare, onReplay = { goTo(navigation.restart()) }
-                    )
+                // Each slide brings its own backdrop, so the atmosphere changes with the slide.
+                WrappedSlideStage(slides[index], content, motion.animate) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val insets = WindowInsets.safeDrawing.asPaddingValues()
+                        val top = 92.dp
+                        val bottom = if (motion.accessibleControls) 96.dp else 32.dp
+                        // A slide fills the screen like a poster; taller content scrolls.
+                        val poster = (maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding() - top - bottom).coerceAtLeast(0.dp)
+                        Column(
+                            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 24.dp, end = 24.dp, top = top, bottom = bottom)
+                        ) {
+                            WrappedStorySlideContent(
+                                slide = slides[index], content = content, animate = motion.animate,
+                                onShare = onShare, onReplay = { goTo(navigation.restart()) },
+                                modifier = Modifier.heightIn(min = poster)
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -11,19 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,20 +44,38 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lirix.app.R
 import com.lirix.app.analytics.AnalyticsTimeframe
 import com.lirix.app.analytics.WrappedStats
 import com.lirix.app.ui.formatGroupedNumber
+import com.lirix.app.ui.theme.GolosTextFontFamily
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
-import com.lirix.app.ui.theme.LiterataFontFamily
 import kotlin.math.roundToLong
 
-/** Segmented period switch with a sliding indicator; each segment is a ≥ 48 dp tab. */
+/** Measurements of the period switch, shared with the layout test that proves its labels fit. */
+internal object WrappedTabMetrics {
+    val outerPadding: Dp = 3.dp
+    val labelPadding: Dp = 3.dp
+
+    fun labelStyle(selected: Boolean) = TextStyle(
+        fontFamily = GolosTextFontFamily, fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = (-0.1).sp,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+    )
+
+    /** Width each label may take in a switch [width] wide. */
+    fun labelWidth(width: Dp, count: Int): Dp = (width - outerPadding * 2) / count - labelPadding * 2
+}
+
+/** Segmented period switch with a sliding indicator; each segment is a ≥ 48 dp tab whose label never ellipsizes. */
 @Composable
 internal fun WrappedTimeframeSelector(
     selected: AnalyticsTimeframe,
@@ -75,13 +92,14 @@ internal fun WrappedTimeframeSelector(
     )
     val indicator = colors.accentPrimary
     Box(
-        modifier.fillMaxWidth().clip(shape).background(colors.surfaceCard).border(1.dp, colors.borderSubtle, shape).padding(4.dp)
+        modifier.fillMaxWidth().clip(shape).background(colors.surfaceCard).border(1.dp, colors.borderSubtle, shape).padding(WrappedTabMetrics.outerPadding)
     ) {
         Row(
             Modifier.fillMaxWidth().selectableGroup().drawBehind {
                 val segment = size.width / options.size
                 val radius = CornerRadius(minOf(size.height / 2f, 24.dp.toPx()))
-                drawRoundRect(indicator, topLeft = Offset(segment * position, 0f), size = Size(segment, size.height), cornerRadius = radius)
+                val index = if (layoutDirection == LayoutDirection.Rtl) options.size - 1 - position else position
+                drawRoundRect(indicator, topLeft = Offset(segment * index, 0f), size = Size(segment, size.height), cornerRadius = radius)
             }
         ) {
             options.forEach { option ->
@@ -94,12 +112,11 @@ internal fun WrappedTimeframeSelector(
                         .testTag("wrapped-period-${option.name}"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        option.shortLabel(),
-                        style = LirixMobileTypography.labelLarge.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
-                        color = if (isSelected) colors.onAccent() else colors.textPrimary,
-                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp).clearAndSetSemantics { }
+                    FitText(
+                        option.shortLabel(), WrappedTabMetrics.labelStyle(isSelected),
+                        if (isSelected) colors.onAccent() else colors.textPrimary,
+                        Modifier.padding(horizontal = WrappedTabMetrics.labelPadding).clearAndSetSemantics { },
+                        minScale = 0.72f, textAlign = TextAlign.Center
                     )
                 }
             }
@@ -108,8 +125,8 @@ internal fun WrappedTimeframeSelector(
 }
 
 /**
- * Story banner: layered theme backdrop, cover collage of the top tracks, the period's minutes
- * (counting up with [reveal]), the archetype teaser and the "Play stories" button.
+ * Story banner: record-groove backdrop, a fan of the top sleeves, the period's minutes (counting up
+ * with [reveal]) with hours, the listener type stamp and the "Play stories" button.
  */
 @Composable
 internal fun WrappedHeroBanner(
@@ -122,66 +139,65 @@ internal fun WrappedHeroBanner(
     modifier: Modifier = Modifier
 ) {
     val colors = LirixThemeTokens.colors
-    val shape = RoundedCornerShape(colors.cardCornerRadius.coerceAtLeast(20.dp))
+    val shape = RoundedCornerShape(colors.cardCornerRadius.coerceAtLeast(16.dp))
     val locale = LocalConfiguration.current.locales[0]
     val minutes = stats.totalListeningTimeMs / 60_000L
-    val spokenMinutes = "${stringResource(R.string.wrapped_time_in_music)}: ${formatGroupedNumber(minutes, locale)} ${stringResource(R.string.wrapped_minutes_listening)}"
-    WrappedAuroraBackdrop(
+    val finalFigure = formatGroupedNumber(minutes, locale)
+    val spokenMinutes = "${stringResource(R.string.wrapped_time_in_music)}: $finalFigure ${stringResource(R.string.wrapped_minutes_listening)}"
+    val accent = WrappedPalette.displayAccent(colors)
+    WrappedBackdrop(
+        WrappedMotif.BANNER, animate,
         modifier.fillMaxWidth().clip(shape).border(1.dp, colors.borderSubtle, shape).testTag("wrapped-hero"),
-        seed = 2f, animate = animate, baseColor = colors.surfaceCard
+        baseColor = colors.surfaceCard
     ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.wrapped_stories_ready).uppercase(),
-                        style = LirixMobileTypography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp),
+                Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                    Text(stringResource(R.string.wrapped_stories_ready).uppercase(), style = WrappedType.kicker.copy(fontSize = 11.sp),
                         color = colors.textPrimary, modifier = Modifier.semantics { heading() })
-                    Text(timeframe.periodLabel(), style = LirixMobileTypography.bodyMedium, color = colors.textPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(timeframe.periodLabel(), style = WrappedType.serif(21.sp), color = colors.textPrimary)
                 }
-                CoverCollage(stats)
+                SleeveFan(stats.topTracks.take(3).map { it.albumArtUri to (it.title to it.artist) }, size = 56.dp)
             }
-            Column(Modifier.clearAndSetSemantics { contentDescription = spokenMinutes; testTag = "wrapped-hero-minutes" }) {
-                Text(
-                    formatGroupedNumber((minutes * reveal().coerceIn(0f, 1f)).roundToLong(), locale),
-                    style = LirixMobileTypography.displayMedium.copy(fontFamily = LiterataFontFamily, fontWeight = FontWeight.Bold, fontSize = 60.sp, lineHeight = 66.sp),
-                    color = WrappedPalette.displayAccent(colors), maxLines = 1, softWrap = false
-                )
-                Text(stringResource(R.string.wrapped_minutes_listening), style = LirixMobileTypography.bodyLarge, color = colors.textPrimary)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spokenMinutes; testTag = "wrapped-hero-minutes" }) {
+                FitText(formatGroupedNumber((minutes * reveal().coerceIn(0f, 1f)).roundToLong(), locale), WrappedType.numeral(78.sp), accent,
+                    fitTo = finalFigure, minScale = 0.45f)
             }
-            WrappedPill(
-                "${stringResource(R.string.wrapped_archetype_label)}: ${stats.archetype.title()}", icon = Icons.Default.Star,
-                container = colors.textPrimary.copy(alpha = 0.10f)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.wrapped_minutes_listening).uppercase(), style = WrappedType.micro, color = colors.textPrimary,
+                    modifier = Modifier.weight(1f), maxLines = 2)
+                Spacer(Modifier.width(10.dp))
+                Text(durationLabel(minutes), style = LirixMobileTypography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1)
+            }
+            Spacer(Modifier.height(16.dp))
+            HairlineRule()
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ArchetypeStamp(stats.archetype, accent, Modifier.size(46.dp).rotate(-10f))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.wrapped_archetype_label).uppercase(), style = WrappedType.micro, color = colors.textPrimary)
+                    Text(stats.archetype.title(), style = WrappedType.serif(19.sp), color = colors.textPrimary)
+                }
+            }
             if (storiesAvailable) {
+                Spacer(Modifier.height(18.dp))
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(colors.pillCornerRadius.coerceAtMost(26.dp)))
                         .background(colors.accentPrimary).clickable(role = Role.Button, onClick = onPlayStories)
-                        .padding(horizontal = 20.dp, vertical = 12.dp).testTag("wrapped-play-stories"),
+                        .padding(horizontal = 16.dp, vertical = 10.dp).testTag("wrapped-play-stories"),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.onAccent(), modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.wrapped_stories_play), style = LirixMobileTypography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(colors.onAccent()), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.wrapped_stories_play), style = LirixMobileTypography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
                         color = colors.onAccent(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-        }
-    }
-}
-
-/** Up to three overlapping covers of the top tracks; nothing when there are no tracks. */
-@Composable
-private fun CoverCollage(stats: WrappedStats) {
-    val covers = stats.topTracks.take(3)
-    if (covers.isEmpty()) return
-    Box(Modifier.size(width = 104.dp, height = 84.dp).clearAndSetSemantics { }) {
-        covers.reversed().forEachIndexed { reversedIndex, track ->
-            val index = covers.size - 1 - reversedIndex
-            WrappedArtwork(
-                track.albumArtUri, track.title, (64 - index * 8).dp,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-index * 22).dp).rotate(listOf(0f, -8f, 8f)[index])
-            )
         }
     }
 }
@@ -194,7 +210,7 @@ internal fun WrappedEmptyCard(text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().clip(shape).background(colors.surfaceCard).border(1.dp, colors.borderSubtle, shape).padding(20.dp).testTag("wrapped-empty"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(44.dp).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(colors.accentPrimary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(colors.accentPrimary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = WrappedPalette.displayAccent(colors))
             }
             Text(text, style = LirixMobileTypography.bodyMedium, color = colors.textSecondary)
