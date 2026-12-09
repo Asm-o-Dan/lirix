@@ -4,7 +4,7 @@ import com.lirix.app.feature.lyrics.BlockReason
 import com.lirix.app.feature.lyrics.CandidateRanking
 import com.lirix.app.feature.lyrics.CustomRuleConfig
 import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
-import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider.Companion.ExtractResult
+import com.lirix.app.feature.lyrics.SiteRuleEngine.Companion.ExtractResult
 import com.lirix.app.feature.lyrics.RuleCandidateRanker
 import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.feature.lyrics.RuleUrlPolicy

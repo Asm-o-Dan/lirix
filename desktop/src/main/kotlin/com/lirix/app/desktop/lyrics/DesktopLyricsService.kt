@@ -4,6 +4,10 @@ import com.lirix.app.feature.lyrics.AdditionalLyricsResult
 import com.lirix.app.feature.lyrics.KugouLyricsProvider
 import com.lirix.app.feature.lyrics.AkkordsProProvider
 import com.lirix.app.feature.lyrics.LyricsOvhProvider
+import com.lirix.app.feature.lyrics.RuleFetcher
+import com.lirix.app.feature.lyrics.RuleHttpClient
+import com.lirix.app.feature.lyrics.RuleOutcome
+import com.lirix.app.feature.lyrics.SiteRuleEngine
 import com.lirix.app.storage.LyricsAttribution
 import com.lirix.app.storage.LyricsSourceAttribution
 import com.lirix.app.storage.isManualLyricsProvider
@@ -70,7 +74,8 @@ class DesktopLyricsService(
     private val persistLyrics: (suspend (String, String?, String?, String?, String) -> Unit)? = null,
     private val automaticLookup: (suspend (String, String, String, String, Set<String>) -> DesktopLyricsState)? = null,
     private val additionalLookup: (suspend (String, String, String, Long?) -> AdditionalLyricsResult?)? = null,
-    private val httpFetch: (suspend (String, Map<String, String>) -> String?)? = null
+    private val httpFetch: (suspend (String, Map<String, String>) -> String?)? = null,
+    private val ruleFetcher: RuleFetcher = RuleHttpClient
 ) {
     private val _lyricsState = MutableStateFlow(DesktopLyricsState())
     val lyricsState: StateFlow<DesktopLyricsState> = _lyricsState.asStateFlow()
@@ -167,10 +172,40 @@ class DesktopLyricsService(
                 for (rule in repository?.database?.lyricsDao()?.getActiveRules().orEmpty()) {
                     if (!isCurrent()) return@launch
                     if ("rule:${rule.id}" in rejected) continue
-                    val text = try { DesktopCustomSources.resolve(rule, cleanArtist, cleanTitle) }
-                        catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                    if (!text.isNullOrBlank()) {
-                        acceptAutomatic(stateFromSaved(trackKey, cleanTitle, cleanArtist, text, null, null, "rule:${rule.id}"))
+                    val ruleConfig = SiteRuleEngine.parseConfig(rule.ruleJson, rule.domain, rule.name)
+                    if (ruleConfig.mode.equals("TRANSLATION", ignoreCase = true)) continue
+                    val outcome = try {
+                        DesktopCustomSources.resolveOutcome(rule, cleanArtist, cleanTitle, allowDraft = false, fetcher = ruleFetcher)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (outcome is RuleOutcome.Success) {
+                        val candidate = when {
+                            outcome.mode.equals("SYNCED", ignoreCase = true) -> stateFromSaved(
+                                trackKey, cleanTitle, cleanArtist,
+                                plain = SiteRuleEngine.syncedToPlain(outcome.text),
+                                lrc = outcome.text,
+                                chords = null,
+                                source = "rule:${rule.id}"
+                            )
+                            !outcome.mode.equals("LYRICS", ignoreCase = true) -> stateFromSaved(
+                                trackKey, cleanTitle, cleanArtist,
+                                plain = outcome.text,
+                                lrc = null,
+                                chords = outcome.text,
+                                source = "rule:${rule.id}"
+                            )
+                            else -> stateFromSaved(
+                                trackKey, cleanTitle, cleanArtist,
+                                plain = outcome.text,
+                                lrc = null,
+                                chords = null,
+                                source = "rule:${rule.id}"
+                            )
+                        }
+                        acceptAutomatic(candidate)
                         return@launch
                     }
                 }
