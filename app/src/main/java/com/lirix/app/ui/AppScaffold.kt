@@ -351,9 +351,15 @@ fun AppScaffold(
                 enter = fadeIn(tween(if (reducedMotion) 0 else 300)) + slideInVertically(tween(if (reducedMotion) 0 else 300)) { it / 24 },
                 exit = fadeOut(tween(if (reducedMotion) 0 else 180))
             ) {
+                val teachContext = LocalContext.current
+                val teachLanguage = remember(isTeachModeOpen) {
+                    teachContext.getSharedPreferences("lirix_translations", android.content.Context.MODE_PRIVATE)
+                        .getString("target_language", "ru") ?: "ru"
+                }
                 TeachModeScreen(
                     initialUrl = activeTeachUrl,
                     targetTrack = activeTeachTrack ?: viewingTrack,
+                    initialTargetLanguage = teachLanguage,
                     onClose = {
                         isTeachModeOpen = false
                         activeTeachUrl = null

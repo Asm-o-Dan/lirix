@@ -11,6 +11,11 @@ import com.lirix.app.storage.LyricsCacheEntity
 import com.lirix.app.storage.LyricsSourceAttribution
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.storage.libraryTransaction
+import com.lirix.app.translations.SongTranslation
+import com.lirix.app.translations.SongTranslationEntity
+import com.lirix.app.translations.TranslationBlock
+import com.lirix.app.translations.TranslationDocuments
+import com.lirix.app.translations.TranslationLanguages
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -22,10 +27,90 @@ enum class TargetContentType {
     LYRICS,
     CHORDS,
     /** An LRC block with time tags (SPEC-RULES-HUB-01 §5); stored as synced lyrics. */
-    SYNCED;
+    SYNCED,
+    /** A song translation (ROADMAP A1); stored in `song_translations`, leaves lyrics untouched. */
+    TRANSLATION;
 
     /** The rule mode a rule taught on this type gets. */
     val ruleMode: String get() = name
+}
+
+/**
+ * Turns selected page text into a validated [SongTranslation] document (ROADMAP A1).
+ * Tab-separated bilingual columns (common on two-column translation sites) are split into
+ * aligned original/translated blocks; anything else stays standalone unaligned translation text.
+ */
+object TeachTranslationParser {
+    private val SECTION_HEADER = Regex("""^\[[^\]]{1,60}]$""")
+    private const val MAX_BLOCKS = 3000
+    private const val MIN_TAB_RATIO = 0.6
+
+    fun buildDocument(
+        selectedText: String,
+        trackTitle: String,
+        trackArtist: String,
+        targetLanguage: String,
+        domain: String,
+        sourceUrl: String?,
+        manualSourceLabel: String = "Teach Mode"
+    ): SongTranslation {
+        val language = TranslationLanguages.validated(targetLanguage)
+        val cleanDomain = domain.lowercase(Locale.ROOT).trim().removePrefix("www.")
+            .takeUnless { it.isBlank() || TeachModeBindingHelper.isSearchEngineHost(it) }
+        val effectiveUrl = sanitizeSourceUrl(sourceUrl)
+            ?: "manual:teach:${cleanDomain ?: "manual"}:$language"
+        val sourceName = cleanDomain ?: manualSourceLabel
+        val rawLines = selectedText.replace("\r\n", "\n").replace('\r', '\n')
+            .lines().map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_BLOCKS)
+        require(rawLines.isNotEmpty()) { "Empty selection must not overwrite stored translation" }
+
+        val tabLines = rawLines.count { line ->
+            val tab = line.indexOf('\t')
+            tab > 0 && tab < line.lastIndex && line.substring(0, tab).isNotBlank() && line.substring(tab + 1).isNotBlank()
+        }
+        val isBilingualColumns = rawLines.size >= 2 && tabLines >= rawLines.size * MIN_TAB_RATIO
+        val blocks = if (isBilingualColumns) {
+            rawLines.mapNotNull { line ->
+                val tab = line.indexOf('\t')
+                if (tab in 1 until line.lastIndex) {
+                    val left = line.substring(0, tab).trim()
+                    val right = line.substring(tab + 1).trim()
+                    if (right.isNotEmpty()) TranslationBlock(left, right, section = SECTION_HEADER.matches(right))
+                    else null
+                } else {
+                    TranslationBlock("", line, section = SECTION_HEADER.matches(line))
+                }
+            }
+        } else {
+            rawLines.map { line ->
+                TranslationBlock(original = "", translated = line, section = SECTION_HEADER.matches(line))
+            }
+        }
+        require(blocks.isNotEmpty() && blocks.any { it.translated.isNotBlank() }) { "В документе нет перевода" }
+        val safeTitle = trackTitle.trim().ifBlank { "Track" }
+        return SongTranslation(
+            sourceUrl = effectiveUrl,
+            title = safeTitle,
+            artist = trackArtist.trim(),
+            translatedTitle = "",
+            translator = "",
+            blocks = blocks,
+            language = language,
+            sourceName = sourceName,
+            aligned = isBilingualColumns
+        )
+    }
+
+    private fun sanitizeSourceUrl(raw: String?): String? {
+        val candidate = raw?.trim().orEmpty()
+        if (candidate.isBlank() || candidate.length > 4000) return null
+        val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+        if (scheme != "https" && scheme != "http") return null
+        val host = uri.host?.lowercase(Locale.ROOT).orEmpty().removePrefix("www.")
+        if (host.isBlank() || TeachModeBindingHelper.isSearchEngineHost(host)) return null
+        return candidate
+    }
 }
 
 /**
@@ -65,6 +150,32 @@ object TeachModeBindingHelper {
                 .replace(Regex("""\[[^\]]*]"""), "").lines().joinToString("\n") { it.trim() }.trim()
         TargetContentType.CHORDS -> cached?.chordsAmDm.orEmpty()
         TargetContentType.SYNCED -> (cached?.syncedLyricsLrc ?: track?.syncedLyrics).orEmpty()
+        TargetContentType.TRANSLATION -> ""
+    }
+
+    /** Stored translation text for the given language, used by [isSignificantShrink]. */
+    fun existingTranslationText(saved: List<SongTranslationEntity>): String {
+        val latest = saved.firstOrNull() ?: return ""
+        val doc = runCatching { TranslationDocuments.decode(latest.documentJson) }.getOrNull() ?: return ""
+        return doc.blocks.mapNotNull { it.translated.takeIf { t -> t.isNotBlank() } }.joinToString("\n")
+    }
+
+    /** Builds the initial browser search query for Teach Mode, including language for translations. */
+    fun buildSearchQuery(
+        track: TrackEntity?,
+        contentType: TargetContentType,
+        targetLanguage: String,
+        lyricsSuffix: String,
+        translationSuffix: String
+    ): String {
+        val base = listOfNotNull(track?.artist?.trim()?.takeIf { it.isNotBlank() }, track?.title?.trim()?.takeIf { it.isNotBlank() })
+            .joinToString(" ")
+        return if (contentType == TargetContentType.TRANSLATION) {
+            val langName = TranslationLanguages.labels[TranslationLanguages.validated(targetLanguage)].orEmpty()
+            listOf(base, translationSuffix, langName).filter { it.isNotBlank() }.joinToString(" ")
+        } else {
+            listOf(base, lyricsSuffix).filter { it.isNotBlank() }.joinToString(" ")
+        }
     }
 
     /**
@@ -116,7 +227,7 @@ object TeachModeBindingHelper {
             val updatedPlain = when (contentType) {
                 TargetContentType.LYRICS -> text
                 TargetContentType.SYNCED -> CustomRuleLyricsProvider.syncedToPlain(synced)
-                TargetContentType.CHORDS -> latestLyrics?.plainLyrics ?: latestTrack.plainLyrics
+                TargetContentType.CHORDS, TargetContentType.TRANSLATION -> latestLyrics?.plainLyrics ?: latestTrack.plainLyrics
             }
             val updatedChords = if (contentType == TargetContentType.CHORDS) text else latestLyrics?.chordsAmDm
             // New manual words invalidate the old timing (pre-WIP behaviour): a synced LRC of the
@@ -124,7 +235,7 @@ object TeachModeBindingHelper {
             val syncedLrc = when (contentType) {
                 TargetContentType.LYRICS -> null
                 TargetContentType.SYNCED -> synced
-                TargetContentType.CHORDS -> latestLyrics?.syncedLyricsLrc ?: latestTrack.syncedLyrics
+                TargetContentType.CHORDS, TargetContentType.TRANSLATION -> latestLyrics?.syncedLyricsLrc ?: latestTrack.syncedLyrics
             }
             val userNotes = latestLyrics?.userNotes ?: latestTrack.userNotes
 
@@ -154,6 +265,47 @@ object TeachModeBindingHelper {
             )
             db.lyricsDao().saveLyrics(lyricsEntity)
             lyricsEntity
+        }
+    }
+
+    /**
+     * Manual Tier A translation write path (ROADMAP A1, AGENTS 7.2 & 7.3): stores the translation
+     * in `song_translations` for the captured [targetTrack] and [targetLanguage], preserving
+     * attribution and URL without touching original lyrics, chords or notes.
+     */
+    suspend fun bindManualTranslationToTrack(
+        db: AppDatabase,
+        targetTrack: TrackEntity,
+        selectedText: String,
+        targetLanguage: String,
+        domain: String,
+        sourceUrl: String? = null,
+        manualSourceLabel: String = "Teach Mode",
+        now: Long = System.currentTimeMillis()
+    ): SongTranslationEntity {
+        val document = TeachTranslationParser.buildDocument(
+            selectedText = selectedText,
+            trackTitle = targetTrack.title,
+            trackArtist = targetTrack.artist,
+            targetLanguage = targetLanguage,
+            domain = domain,
+            sourceUrl = sourceUrl,
+            manualSourceLabel = manualSourceLabel
+        )
+        val encoded = TranslationDocuments.encode(document)
+        val entity = SongTranslationEntity(
+            trackKey = targetTrack.trackKey,
+            language = document.language,
+            sourceUrl = document.sourceUrl,
+            documentJson = encoded,
+            selectedAt = now
+        )
+        return db.libraryTransaction {
+            if (db.musicDao().getTrackByKey(targetTrack.trackKey) == null) {
+                db.musicDao().insertOrUpdateTrack(targetTrack)
+            }
+            db.songTranslationDao().save(entity)
+            entity
         }
     }
 }
@@ -280,7 +432,9 @@ object TeachRuleFactory {
         activate: Boolean,
         now: Long = System.currentTimeMillis(),
         /** Non-null for a site whose pages are built by scripts: see [renderTimeoutFor]. */
-        renderTimeoutMs: Long? = null
+        renderTimeoutMs: Long? = null,
+        /** Target language for [TargetContentType.TRANSLATION] rules (`ru`, `en`, `es`, `pt`, `zh`). */
+        targetLanguage: String? = null
     ): CustomLyricsRuleEntity {
         val template = searchTemplate?.trim().orEmpty()
         val active = activate && template.isNotBlank()
@@ -306,6 +460,9 @@ object TeachRuleFactory {
             }
             put("content", JSONObject().apply {
                 put("mode", contentType.ruleMode)
+                if (contentType == TargetContentType.TRANSLATION) {
+                    put("targetLanguage", TranslationLanguages.validated(targetLanguage.orEmpty()))
+                }
                 put("contentSelector", contentSelector)
                 if (contentType == TargetContentType.CHORDS) put("chordsSelector", contentSelector)
                 put("stripSelectors", JSONArray(stripSelectors))

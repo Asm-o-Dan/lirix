@@ -36,7 +36,7 @@ enum class RuleViolation {
  * which runs the same checks again.
  */
 object RuleValidator {
-    val MODES = setOf("LYRICS", "SYNCED", "CHORDS", "MIXED")
+    val MODES = setOf("LYRICS", "SYNCED", "CHORDS", "MIXED", "TRANSLATION")
     const val MAX_NAME = 60
     const val MAX_SELECTOR = 500
     const val MAX_SELECTOR_PARTS = 12

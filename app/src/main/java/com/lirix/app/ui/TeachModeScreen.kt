@@ -91,6 +91,7 @@ import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.CustomLyricsRuleEntity
 import com.lirix.app.storage.TrackEntity
+import com.lirix.app.translations.TranslationLanguages
 import com.lirix.app.ui.components.ExportRuleDialog
 import com.lirix.app.ui.components.ImportRuleDialog
 import com.lirix.app.ui.theme.LirixMobileTypography
@@ -147,7 +148,7 @@ class TeachJsBridge(
     }
 }
 
-private data class PendingReplace(val text: String, val oldLines: Int, val newLines: Int)
+private data class PendingReplace(val text: String, val oldLines: Int, val newLines: Int, val targetLanguage: String = "ru")
 
 private const val MAX_VISITED_URLS = 40
 private const val MAX_LINK_SELECTOR_LENGTH = 200
@@ -166,7 +167,9 @@ fun TeachModeScreen(
     targetTrack: TrackEntity?,
     onClose: () -> Unit,
     onRuleSaved: (CustomLyricsRuleEntity) -> Unit = {},
-    onLyricsAttached: (String) -> Unit = {}
+    onLyricsAttached: (String) -> Unit = {},
+    initialTargetLanguage: String = "ru",
+    initialContentType: TargetContentType = TargetContentType.LYRICS
 ) {
     val tokens = LirixThemeTokens.colors
     val onAccent = tokens.appBackground
@@ -174,9 +177,10 @@ fun TeachModeScreen(
     val scope = rememberCoroutineScope()
     val db = remember { AppDatabase.getInstance(context) }
 
-    // Track identity is fixed when TeachMode opens (AGENTS 7.2): a track change in the player
-    // while this screen is open must not redirect the binding.
+    // Track identity and initial target language are fixed when TeachMode opens (AGENTS 7.2):
+    // a track or language change in the player while this screen is open cannot redirect the binding.
     val boundTrack = remember { targetTrack }
+    val initialLanguage = remember { TranslationLanguages.validated(initialTargetLanguage) }
 
     var isInspectorMode by rememberSaveable { mutableStateOf(false) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -203,9 +207,10 @@ fun TeachModeScreen(
     var isSavingRule by remember { mutableStateOf(false) }
     var failedRuleActivation by remember { mutableStateOf<Boolean?>(null) }
 
-    var contentType by rememberSaveable { mutableStateOf(TargetContentType.LYRICS) }
-    var showBindingPreview by remember(selectedText, contentType) { mutableStateOf(false) }
-    var bindingError by remember(selectedText, contentType) { mutableStateOf(false) }
+    var contentType by rememberSaveable { mutableStateOf(initialContentType) }
+    var targetLanguage by rememberSaveable { mutableStateOf(initialLanguage) }
+    var showBindingPreview by remember(selectedText, contentType, targetLanguage) { mutableStateOf(false) }
+    var bindingError by remember(selectedText, contentType, targetLanguage) { mutableStateOf(false) }
     var pendingAutoRuleRequest by remember { mutableStateOf<AutoRuleRequest?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var isRuleOutdated by remember { mutableStateOf(false) }
@@ -242,11 +247,12 @@ fun TeachModeScreen(
     fun linkSelectorFor(template: DetectedSearchTemplate?): String =
         template?.let { linkSelectorByPage[it.sourceUrl] }.orEmpty()
 
-    fun performBinding(track: TrackEntity, text: String, type: TargetContentType) {
+    fun performBinding(track: TrackEntity, text: String, type: TargetContentType, lang: String = targetLanguage) {
         isSavingBinding = true
         bindingError = false
         val domain = contentDomain()
         val sourceUrl = webViewRef?.url ?: currentUrl
+        val boundLang = TranslationLanguages.validated(lang)
         // Captured now: the screen closes after the binding, the site rule is built after that.
         val ruleSelector = selectedSelector
         val ruleStrip = TeachRuleFactory.parseStripSelectors(stripSelectorsJson)
@@ -257,22 +263,29 @@ fun TeachModeScreen(
                 // The page is only a hint for the rule: failing to read it never stops the binding (7.3).
                 val pageHtml = if (domain.isNotBlank() && ruleSelector.isNotBlank()) webViewRef?.let { safePageHtml(it) } else null
                 withContext(Dispatchers.IO) {
-                    TeachModeBindingHelper.bindManualContentToTrack(db, track, text, type, domain, sourceUrl)
+                    if (type == TargetContentType.TRANSLATION) {
+                        TeachModeBindingHelper.bindManualTranslationToTrack(db, track, text, boundLang, domain, sourceUrl)
+                    } else {
+                        TeachModeBindingHelper.bindManualContentToTrack(db, track, text, type, domain, sourceUrl)
+                    }
                 }
                 isSavingBinding = false
                 showBindingPreview = false
                 onLyricsAttached(text)
-                val message = context.getString(
-                    type.boundMessage(),
-                    track.title
-                )
+                val message = if (type == TargetContentType.TRANSLATION) {
+                    val langLabel = TranslationLanguages.labels[boundLang] ?: boundLang
+                    context.getString(R.string.teach_bound_translation, langLabel, track.title)
+                } else {
+                    context.getString(type.boundMessage(), track.title)
+                }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 // The binding is saved and does not depend on what follows (AGENTS 7.3).
-                // Stage 3 (ROADMAP A4) lets the user explicitly choose «Проверить сайт» or finish.
+                // Stage 3 (ROADMAP A4 / A1) lets the user explicitly choose «Проверить сайт» or finish.
                 if (domain.isNotBlank() && ruleSelector.isNotBlank()) {
                     setInspector(false)
                     pendingAutoRuleRequest = AutoRuleRequest(
-                        domain, ruleSelector, ruleStrip, type, track, text, ruleVisited, ruleLinks, pageHtml, sourceUrl
+                        domain, ruleSelector, ruleStrip, type, track, text, ruleVisited, ruleLinks, pageHtml, sourceUrl,
+                        targetLanguage = boundLang.takeIf { type == TargetContentType.TRANSLATION }
                     )
                 } else {
                     onClose()
@@ -299,9 +312,11 @@ fun TeachModeScreen(
             showSaveRuleDialog = true
             return
         }
+        val boundLang = TranslationLanguages.validated(targetLanguage)
         val request = AutoRuleRequest(
             domain, selectedSelector, TeachRuleFactory.parseStripSelectors(stripSelectorsJson), contentType, track,
-            selectedText, visitedUrls.toList(), linkSelectorByPage.toMap(), null, webViewRef?.url ?: currentUrl
+            selectedText, visitedUrls.toList(), linkSelectorByPage.toMap(), null, webViewRef?.url ?: currentUrl,
+            targetLanguage = boundLang.takeIf { contentType == TargetContentType.TRANSLATION }
         )
         scope.launch {
             val pageHtml = webViewRef?.let { safePageHtml(it) }
@@ -313,6 +328,7 @@ fun TeachModeScreen(
         val track = boundTrack
         val text = selectedText
         val type = contentType
+        val boundLang = TranslationLanguages.validated(targetLanguage)
         if (text.isBlank()) {
             Toast.makeText(context, R.string.teach_need_selection, Toast.LENGTH_SHORT).show()
             return
@@ -331,11 +347,15 @@ fun TeachModeScreen(
         scope.launch {
             val existing = try {
                 withContext(Dispatchers.IO) {
-                    TeachModeBindingHelper.existingContent(
-                        type,
-                        db.lyricsDao().getLyrics(track.trackKey),
-                        db.musicDao().getTrackByKey(track.trackKey) ?: track
-                    )
+                    if (type == TargetContentType.TRANSLATION) {
+                        TeachModeBindingHelper.existingTranslationText(db.songTranslationDao().get(track.trackKey, boundLang))
+                    } else {
+                        TeachModeBindingHelper.existingContent(
+                            type,
+                            db.lyricsDao().getLyrics(track.trackKey),
+                            db.musicDao().getTrackByKey(track.trackKey) ?: track
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -350,10 +370,11 @@ fun TeachModeScreen(
                 pendingReplace = PendingReplace(
                     text = text,
                     oldLines = TeachModeBindingHelper.nonBlankLines(existing),
-                    newLines = TeachModeBindingHelper.nonBlankLines(text)
+                    newLines = TeachModeBindingHelper.nonBlankLines(text),
+                    targetLanguage = boundLang
                 )
             } else {
-                performBinding(track, text, type)
+                performBinding(track, text, type, boundLang)
             }
         }
     }
@@ -834,7 +855,13 @@ fun TeachModeScreen(
 
                         val startUrl = initialUrl?.takeIf { it.isNotBlank() }
                             ?: ("https://www.google.com/search?q=" + URLEncoder.encode(
-                                "${boundTrack?.artist.orEmpty()} ${boundTrack?.title.orEmpty()} " + ctx.getString(R.string.teach_search_suffix),
+                                TeachModeBindingHelper.buildSearchQuery(
+                                    boundTrack,
+                                    contentType,
+                                    targetLanguage,
+                                    ctx.getString(R.string.teach_search_suffix),
+                                    ctx.getString(R.string.teach_translation_search_suffix)
+                                ),
                                 "UTF-8"
                             ))
                         currentUrl = startUrl
@@ -860,11 +887,13 @@ fun TeachModeScreen(
                 canNarrow = canNarrow,
                 contentType = contentType,
                 isSavingBinding = isSavingBinding,
-                bindingError = bindingError
+                bindingError = bindingError,
+                targetLanguage = pendingAutoRuleRequest?.targetLanguage ?: targetLanguage
             ),
             onStartSelection = { setInspector(true) },
             onStopSelection = { setInspector(false) },
             onContentTypeSelected = { contentType = it },
+            onTargetLanguageSelected = { targetLanguage = TranslationLanguages.validated(it) },
             onNarrow = { webViewRef?.evaluateJavascript("window.narrowTeachSelection();", null) },
             onExpand = { webViewRef?.evaluateJavascript("window.expandTeachSelectionToParent();", null) },
             onEnterStripMode = { if (!isInspectorMode) setInspector(true) },
@@ -901,7 +930,9 @@ fun TeachModeScreen(
             isSaving = isSavingBinding,
             bindingError = bindingError,
             onSave = { requestBinding() },
-            onDismiss = { if (!isSavingBinding) showBindingPreview = false }
+            onDismiss = { if (!isSavingBinding) showBindingPreview = false },
+            translationLanguage = targetLanguage.takeIf { contentType == TargetContentType.TRANSLATION },
+            sourceDomain = contentDomain().takeIf { it.isNotBlank() }
         )
     }
 
@@ -925,7 +956,7 @@ fun TeachModeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     pendingReplace = null
-                    boundTrack?.let { performBinding(it, pending.text, contentType) }
+                    boundTrack?.let { performBinding(it, pending.text, contentType, pending.targetLanguage) }
                 }) {
                     Text(stringResource(R.string.teach_replace_confirm), color = tokens.accentPrimary, fontWeight = FontWeight.Bold)
                 }
@@ -952,6 +983,7 @@ fun TeachModeScreen(
             targetTrack = boundTrack,
             isSaving = isSavingRule,
             saveFailedActivation = failedRuleActivation,
+            targetLanguage = targetLanguage.takeIf { contentType == TargetContentType.TRANSLATION },
             onDismiss = { if (!isSavingRule) showSaveRuleDialog = false },
             onSave = { entity ->
                 if (isSavingRule) return@SaveRuleDialog
@@ -1047,7 +1079,8 @@ fun SaveRuleDialog(
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (CustomLyricsRuleEntity) -> Unit,
-    saveFailedActivation: Boolean? = null
+    saveFailedActivation: Boolean? = null,
+    targetLanguage: String? = null
 ) {
     val tokens = LirixThemeTokens.colors
     val onAccent = tokens.appBackground
@@ -1080,7 +1113,8 @@ fun SaveRuleDialog(
         contentType = params.contentType,
         searchTemplate = params.template.takeIf { it.isNotBlank() && !templateError },
         resultSelector = params.linkSelector,
-        activate = activate
+        activate = activate,
+        targetLanguage = targetLanguage
     )
 
     AlertDialog(
@@ -1324,10 +1358,12 @@ private fun TargetContentType.typeName(): Int = when (this) {
     TargetContentType.LYRICS -> R.string.teach_type_lyrics
     TargetContentType.CHORDS -> R.string.teach_type_chords
     TargetContentType.SYNCED -> R.string.teach_type_synced
+    TargetContentType.TRANSLATION -> R.string.teach_type_translation
 }
 
 private fun TargetContentType.boundMessage(): Int = when (this) {
     TargetContentType.LYRICS -> R.string.teach_bound_lyrics
     TargetContentType.CHORDS -> R.string.teach_bound_chords
     TargetContentType.SYNCED -> R.string.teach_bound_synced
+    TargetContentType.TRANSLATION -> R.string.teach_bound_lyrics
 }

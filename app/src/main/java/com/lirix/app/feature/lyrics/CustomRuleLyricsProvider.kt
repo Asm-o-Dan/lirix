@@ -33,7 +33,8 @@ data class CustomRuleConfig(
     val stripSelectors: List<String> = emptyList(),
     val chordsSelector: String? = null,
     val lineBreakStrategy: String = "PRESERVE_BR",
-    val mode: String = "LYRICS", // "LYRICS", "CHORDS", "MIXED"
+    val mode: String = "LYRICS", // "LYRICS", "SYNCED", "CHORDS", "MIXED", "TRANSLATION"
+    val targetLanguage: String? = null,
     val status: String = "ACTIVE", // "ACTIVE", "DRAFT"
     val schemaVersion: Int = 2,
     /** "STATIC" (plain HTTP) or "WEBVIEW" (the site builds its pages with scripts). */
@@ -199,6 +200,10 @@ class CustomRuleLyricsProvider(
         forceNetwork: Boolean
     ): LyricsResult {
         val canonicalId = "rule:${ruleEntity.id}"
+        // Translation rules belong to the translation cascade, never the lyrics/chords cascade (ROADMAP A1).
+        if (config.mode.equals("TRANSLATION", ignoreCase = true)) {
+            return LyricsResult(false, "", ruleEntity.name, sourceId = canonicalId)
+        }
         if (canonicalId in rejectedSourceIds) {
             return LyricsResult(false, "", ruleEntity.name, sourceId = canonicalId)
         }
@@ -346,7 +351,7 @@ class CustomRuleLyricsProvider(
 
     companion object {
         const val SUPPORTED_SCHEMA_VERSION = 2
-        private val MODES = setOf("LYRICS", "SYNCED", "CHORDS", "MIXED")
+        private val MODES = setOf("LYRICS", "SYNCED", "CHORDS", "MIXED", "TRANSLATION")
         const val MIN_SYNCED_LINES = 5
         private val LRC_TAG = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]""")
         private val LRC_TAG_PREFIX = Regex("""^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]""")
@@ -510,6 +515,7 @@ class CustomRuleLyricsProvider(
             var chordsSelector: String? = null
             var lineBreakStrategy = "PRESERVE_BR"
             var mode = "LYRICS"
+            var targetLanguage: String? = null
             var status = "ACTIVE"
             var schemaVersion = 1
             var renderEngine = "STATIC"
@@ -545,6 +551,7 @@ class CustomRuleLyricsProvider(
 
                 val contentObj = json.optJSONObject("content") ?: json
                 contentObj.text("mode")?.let { mode = it }
+                contentObj.text("targetLanguage")?.let { targetLanguage = it.lowercase(Locale.ROOT) }
                 contentObj.text("selector")?.let { contentSelector = it }
                 contentObj.text("contentSelector")?.let { contentSelector = it }
                 contentObj.text("chordsSelector")?.let { chordsSelector = it }
@@ -603,6 +610,7 @@ class CustomRuleLyricsProvider(
                 chordsSelector = chordsSelector,
                 lineBreakStrategy = lineBreakStrategy,
                 mode = mode,
+                targetLanguage = targetLanguage,
                 status = status,
                 schemaVersion = schemaVersion,
                 renderEngine = renderEngine,

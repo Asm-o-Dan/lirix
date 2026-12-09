@@ -263,4 +263,67 @@ class TeachStageDockUiTest {
         rule.onNodeWithTag("teach-primary-action").assertTouchTarget().assertTextContains("Check site")
         rule.onNodeWithTag("teach-done-without-rule").assertTouchTarget().assertTextContains("Done")
     }
+
+    @Test fun translationTypeShowsLanguagePickerPreviewMetaAndOptionalNextTimeSiteCheck() {
+        var type by mutableStateOf(TargetContentType.LYRICS)
+        var lang by mutableStateOf("ru")
+        var saved by mutableStateOf(false)
+        var previewOpen by mutableStateOf(false)
+        var checkCalls = 0
+
+        rule.setContent {
+            LirixTheme(AppThemeType.OBSIDIAN_PULSE) {
+                TeachStageDock(
+                    state = dockState(
+                        hasValidSelection = !saved,
+                        hasSavedBinding = saved
+                    ).copy(contentType = type, targetLanguage = lang),
+                    onStartSelection = {},
+                    onStopSelection = {},
+                    onContentTypeSelected = { type = it },
+                    onTargetLanguageSelected = { lang = it },
+                    onNarrow = {},
+                    onExpand = {},
+                    onEnterStripMode = {},
+                    onResetSelection = {},
+                    onOpenPreview = { previewOpen = true },
+                    onSaveForTrack = { saved = true },
+                    onCheckSite = { checkCalls++ },
+                    onFinishWithoutSiteCheck = {}
+                )
+                if (previewOpen) {
+                    TeachSelectionPreviewSheet(
+                        selectedText = "White snow, grey ice\nOn the cracked earth",
+                        linesCount = 2,
+                        canSave = true,
+                        isSaving = false,
+                        bindingError = false,
+                        onSave = { previewOpen = false; saved = true },
+                        onDismiss = { previewOpen = false },
+                        translationLanguage = lang,
+                        sourceDomain = "lyricstranslate.com"
+                    )
+                }
+            }
+        }
+
+        // Language chips hidden until «Перевод» is selected.
+        rule.onAllNodesWithTag("teach-translation-languages").assertCountEquals(0)
+        rule.onNodeWithTag("teach-type-translation").assertTouchTarget().performClick()
+        rule.onNodeWithTag("teach-translation-languages").assertIsDisplayed()
+        rule.onNodeWithTag("teach-lang-en").assertTouchTarget().performClick()
+        assertEquals("en", lang)
+
+        // Preview shows language and source domain before saving.
+        rule.onNodeWithTag("teach-preview-button").performClick()
+        rule.onNodeWithText("English · lyricstranslate.com", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("teach-preview-save").assertTouchTarget().performClick()
+
+        // Stage 3 shows translation-specific next-time site check prompt.
+        rule.onNodeWithTag("teach-check-summary")
+            .assertTextContains("English", substring = true)
+            .assertTextContains("lyrics.example.org", substring = true)
+        rule.onNodeWithTag("teach-primary-action").assertTouchTarget().performClick()
+        assertEquals(1, checkCalls)
+    }
 }

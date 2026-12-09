@@ -66,7 +66,9 @@ data class AutoRuleRequest(
     val linkSelectorByPage: Map<String, String>,
     /** Rendered HTML of the song page, used only to find the site's own search form. */
     val pageHtml: String?,
-    val pageUrl: String
+    val pageUrl: String,
+    /** Target language when [contentType] is [TargetContentType.TRANSLATION]. */
+    val targetLanguage: String? = null
 )
 
 /**
@@ -286,7 +288,7 @@ object TeachAutoRule {
         val text = comparable(mode, outcome.text)
         if (taughtText.isNotBlank() && blockOverlap(comparable(mode, taughtText), text) > PROBE_MAX_OVERLAP) return ProbeVerdict.FAILED
         val known = probe.knownText
-        if (known != null && !mode.equals("CHORDS", ignoreCase = true)) {
+        if (known != null && !mode.equals("CHORDS", ignoreCase = true) && !mode.equals("TRANSLATION", ignoreCase = true)) {
             return if (sameSong(known, text)) ProbeVerdict.PASSED else ProbeVerdict.FAILED
         }
         return if (text.lines().count { it.isNotBlank() } >= PROBE_MIN_LINES) ProbeVerdict.PASSED else ProbeVerdict.FAILED
@@ -311,8 +313,10 @@ object TeachAutoRule {
             return AutoRuleResult.Skipped
         }
         val mode = request.contentType.ruleMode
+        val ruleLang = request.targetLanguage?.takeIf { request.contentType == TargetContentType.TRANSLATION }
         val previous = existing.firstOrNull {
-            CustomRuleLyricsProvider.parseConfig(it.ruleJson, it.domain, it.name).mode.equals(mode, ignoreCase = true)
+            val parsed = CustomRuleLyricsProvider.parseConfig(it.ruleJson, it.domain, it.name)
+            parsed.mode.equals(mode, ignoreCase = true) && (ruleLang == null || parsed.targetLanguage == ruleLang)
         }
 
         fun build(template: String?, linkSelector: String?, outcome: RuleOutcome?) = TeachRuleFactory.buildRule(
@@ -325,7 +329,8 @@ object TeachAutoRule {
             resultSelector = linkSelector,
             activate = outcome != null,
             now = now,
-            renderTimeoutMs = TeachRuleFactory.renderTimeoutFor(outcome)
+            renderTimeoutMs = TeachRuleFactory.renderTimeoutFor(outcome),
+            targetLanguage = ruleLang
         )
 
         val candidates = candidates(request)
@@ -389,9 +394,15 @@ object TeachAutoRule {
      * True when the rule [synthesize] started from is still the one stored: the check can take a
      * minute, and an edit, switch-off or new rule the user made meanwhile wins (AGENTS 7.1).
      */
-    fun unchangedSince(before: List<CustomLyricsRuleEntity>, after: List<CustomLyricsRuleEntity>, mode: String): Boolean {
+    fun unchangedSince(
+        before: List<CustomLyricsRuleEntity>,
+        after: List<CustomLyricsRuleEntity>,
+        mode: String,
+        targetLanguage: String? = null
+    ): Boolean {
         fun ofMode(rules: List<CustomLyricsRuleEntity>) = rules.firstOrNull {
-            CustomRuleLyricsProvider.parseConfig(it.ruleJson, it.domain, it.name).mode.equals(mode, ignoreCase = true)
+            val parsed = CustomRuleLyricsProvider.parseConfig(it.ruleJson, it.domain, it.name)
+            parsed.mode.equals(mode, ignoreCase = true) && (targetLanguage == null || parsed.targetLanguage == targetLanguage)
         }?.let { Triple(it.id, it.updatedAt, it.isEnabled) to it.ruleJson }
         return ofMode(before) == ofMode(after)
     }
@@ -419,7 +430,7 @@ object TeachAutoRule {
         val appContext = context.applicationContext
         // Said before anything is sent: other songs of the library are searched on this site.
         Toast.makeText(appContext, appContext.getString(R.string.teach_auto_rule_started, request.domain), Toast.LENGTH_LONG).show()
-        val key = "${request.domain}|${request.contentType}"
+        val key = "${request.domain}|${request.contentType}|${request.targetLanguage.orEmpty()}"
         running.remove(key)?.cancel()
         running[key] = scope.launch {
             try {
@@ -455,7 +466,8 @@ object TeachAutoRule {
             ?: return result
         val saved = withContext(Dispatchers.IO) {
             val now = db.lyricsDao().getRulesForDomain(request.domain)
-            if (unchangedSince(existing, now, request.contentType.ruleMode)) { db.lyricsDao().saveRule(toSave); true } else false
+            val ruleLang = request.targetLanguage?.takeIf { request.contentType == TargetContentType.TRANSLATION }
+            if (unchangedSince(existing, now, request.contentType.ruleMode, ruleLang)) { db.lyricsDao().saveRule(toSave); true } else false
         }
         return if (saved) result else AutoRuleResult.Skipped
     }
@@ -479,5 +491,58 @@ object TeachAutoRule {
             AutoRuleFailure.FAILED -> R.string.teach_auto_rule_failed
         }
         AutoRuleResult.Skipped -> null
+    }
+}
+
+/**
+ * Looks up a song translation across active user-taught `TRANSLATION` site rules matching
+ * [language] (ROADMAP A1). Returns null when no rule matches so built-in providers run as usual.
+ */
+object CustomRuleTranslationLookup {
+    suspend fun find(
+        db: AppDatabase,
+        title: String,
+        artist: String,
+        language: String,
+        resolveRule: suspend (CustomLyricsRuleEntity, TrackEntity) -> RuleOutcome = { rule, track ->
+            CustomRuleLyricsProvider(rule).resolve(track)
+        }
+    ): com.lirix.app.translations.TranslationSearchResult? {
+        val activeRules = withContext(Dispatchers.IO) { db.lyricsDao().getActiveRules() }
+        val matching = activeRules.filter { rule ->
+            val cfg = CustomRuleLyricsProvider.parseConfig(rule.ruleJson, rule.domain, rule.name)
+            cfg.mode.equals("TRANSLATION", ignoreCase = true) &&
+                (cfg.targetLanguage == null || cfg.targetLanguage.equals(language, ignoreCase = true))
+        }
+        if (matching.isEmpty()) return null
+        val syntheticTrack = TrackEntity(
+            trackKey = "translation-lookup",
+            title = title,
+            artist = artist,
+            sourcePackage = "rule"
+        )
+        for (rule in matching) {
+            val outcome = try {
+                resolveRule(rule, syntheticTrack)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+            if (outcome is RuleOutcome.Success && outcome.text.isNotBlank()) {
+                val doc = runCatching {
+                    TeachTranslationParser.buildDocument(
+                        selectedText = outcome.text,
+                        trackTitle = title,
+                        trackArtist = artist,
+                        targetLanguage = language,
+                        domain = rule.domain,
+                        sourceUrl = outcome.songUrl
+                    )
+                }.getOrNull() ?: continue
+                return com.lirix.app.translations.TranslationSearchResult.Found(doc)
+            }
+        }
+        return null
     }
 }

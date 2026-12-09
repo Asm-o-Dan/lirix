@@ -125,4 +125,12 @@
     <string name="teach_stage_check_summary">Saved for “%1$s”. Check %2$s so future songs are found automatically?</string>
     <string name="teach_stage_check_privacy">Up to 3 other songs from your library will be searched on this site (titles and artists only).</string>
     <string name="teach_stage_done">Done</string>
+
+    <!-- A1: translation in Teach Mode -->
+    <string name="teach_type_translation">Translation</string>
+    <string name="teach_translation_lang_label">Target language:</string>
+    <string name="teach_translation_search_suffix">translation</string>
+    <string name="teach_bound_translation">Translation (%1$s) saved for “%2$s”</string>
+    <string name="teach_preview_translation_meta">%1$s · %2$s · %3$s</string>
+    <string name="teach_stage_check_translation_summary">Translation (%1$s) saved for “%2$s”. Search %3$s for translations next time?</string>
 </resources>

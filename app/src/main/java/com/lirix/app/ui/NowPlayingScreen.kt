@@ -366,7 +366,17 @@ fun NowPlayingScreen(
             storage.edit().putString("target_language", it).apply()
         }
     }
-    val automaticTranslations = remember(db) { com.lirix.app.translations.AutomaticSongTranslations(db.songTranslationDao(), translationProvider::find, preferences = translationPreferences, searchLanguage = translationProvider::findLanguage) }
+    val automaticTranslations = remember(db) {
+        com.lirix.app.translations.AutomaticSongTranslations(
+            db.songTranslationDao(),
+            translationProvider::find,
+            preferences = translationPreferences,
+            searchLanguage = { title, artist, language, refresh ->
+                com.lirix.app.ui.CustomRuleTranslationLookup.find(db, title, artist, language)
+                    ?: translationProvider.findLanguage(title, artist, language, refresh)
+            }
+        )
+    }
     val translationLanguage by automaticTranslations.language.collectAsState()
     LaunchedEffect(translationLanguage, currentTrack?.trackKey, currentTrack?.title, currentTrack?.artist) {
         currentTrack?.let { automaticTranslations.resolve(it.trackKey, it.title, it.artist) }

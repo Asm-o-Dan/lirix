@@ -172,6 +172,7 @@ fun SiteRulesScreen(viewModel: SiteRulesViewModel, onBack: () -> Unit) {
 private fun modeLabel(mode: String): Int = when (mode) {
     "SYNCED" -> R.string.teach_type_synced
     "CHORDS" -> R.string.teach_type_chords
+    "TRANSLATION" -> R.string.teach_type_translation
     "MIXED" -> R.string.hub_mode_mixed
     else -> R.string.teach_type_lyrics
 }

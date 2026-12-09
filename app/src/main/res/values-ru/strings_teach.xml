@@ -129,4 +129,12 @@
     <string name="teach_stage_check_summary">Сохранено для «%1$s». Проверить %2$s, чтобы находить песни с него автоматически?</string>
     <string name="teach_stage_check_privacy">Для проверки на сайте найдутся до 3 песен из медиатеки — уйдут только их названия и исполнители.</string>
     <string name="teach_stage_done">Готово</string>
+
+    <!-- A1: перевод в Teach Mode -->
+    <string name="teach_type_translation">Перевод</string>
+    <string name="teach_translation_lang_label">Язык перевода:</string>
+    <string name="teach_translation_search_suffix">перевод</string>
+    <string name="teach_bound_translation">Перевод (%1$s) сохранён для «%2$s»</string>
+    <string name="teach_preview_translation_meta">%1$s · %2$s · %3$s</string>
+    <string name="teach_stage_check_translation_summary">Перевод (%1$s) сохранён для «%2$s». Искать переводы на %3$s в следующий раз?</string>
 </resources>

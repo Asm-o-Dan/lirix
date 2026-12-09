@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TouchApp
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lirix.app.R
+import com.lirix.app.translations.TranslationLanguages
 import com.lirix.app.ui.components.EditorialHairline
 import com.lirix.app.ui.components.EditorialKicker
 import com.lirix.app.ui.components.EditorialPrimaryButton
@@ -90,7 +92,8 @@ internal data class TeachDockState(
     val canNarrow: Boolean,
     val contentType: TargetContentType,
     val isSavingBinding: Boolean,
-    val bindingError: Boolean
+    val bindingError: Boolean,
+    val targetLanguage: String = "ru"
 ) {
     val stage: TeachStage get() = resolveTeachStage(hasSavedBinding, hasValidSelection)
 }
@@ -117,7 +120,8 @@ internal fun TeachStageDock(
     onSaveForTrack: () -> Unit,
     onCheckSite: () -> Unit,
     onFinishWithoutSiteCheck: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTargetLanguageSelected: (String) -> Unit = {}
 ) {
     val tokens = LirixThemeTokens.colors
     val accent = editorialAccent(tokens)
@@ -236,6 +240,50 @@ internal fun TeachStageDock(
                             onClick = { onContentTypeSelected(TargetContentType.SYNCED) },
                             modifier = Modifier.testTag("teach-type-synced")
                         )
+                        TeachContentTypeChip(
+                            selected = state.contentType == TargetContentType.TRANSLATION,
+                            label = stringResource(R.string.teach_type_translation),
+                            icon = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            onClick = { onContentTypeSelected(TargetContentType.TRANSLATION) },
+                            modifier = Modifier.testTag("teach-type-translation")
+                        )
+                    }
+
+                    if (state.contentType == TargetContentType.TRANSLATION) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.teach_translation_lang_label),
+                                style = EditorialType.caption,
+                                color = tokens.textSecondary
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().testTag("teach-translation-languages"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val activeLang = TranslationLanguages.validated(state.targetLanguage)
+                                TranslationLanguages.labels.forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = code == activeLang,
+                                        onClick = { onTargetLanguageSelected(code) },
+                                        label = { Text(label, style = LirixMobileTypography.labelMedium) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = tokens.surfaceElevated,
+                                            labelColor = tokens.textSecondary,
+                                            selectedContainerColor = accent.copy(alpha = 0.18f),
+                                            selectedLabelColor = accent
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = code == activeLang,
+                                            borderColor = tokens.borderSubtle,
+                                            selectedBorderColor = accent
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("teach-lang-$code")
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // Collapsible «Изменить выделение» block: «Сузить / Расширить / Убрать лишнее / Сброс»
@@ -355,8 +403,14 @@ internal fun TeachStageDock(
 
                 TeachStage.CHECK_SITE -> {
                     EditorialKicker(stringResource(R.string.teach_stage_check_kicker), modifier = Modifier.testTag("teach-stage-kicker"))
+                    val checkSummary = if (state.contentType == TargetContentType.TRANSLATION) {
+                        val langLabel = TranslationLanguages.labels[TranslationLanguages.validated(state.targetLanguage)] ?: state.targetLanguage
+                        stringResource(R.string.teach_stage_check_translation_summary, langLabel, state.trackTitle, state.domain)
+                    } else {
+                        stringResource(R.string.teach_stage_check_summary, state.trackTitle, state.domain)
+                    }
                     Text(
-                        text = stringResource(R.string.teach_stage_check_summary, state.trackTitle, state.domain),
+                        text = checkSummary,
                         style = EditorialType.body,
                         color = tokens.textPrimary,
                         modifier = Modifier.testTag("teach-check-summary")
@@ -407,15 +461,23 @@ internal fun TeachSelectionPreviewSheet(
     isSaving: Boolean,
     bindingError: Boolean,
     onSave: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    translationLanguage: String? = null,
+    sourceDomain: String? = null
 ) {
     val tokens = LirixThemeTokens.colors
+    val linesLabel = pluralStringResource(R.plurals.teach_lines_count, linesCount, linesCount)
+    val lead = if (translationLanguage != null) {
+        val langLabel = TranslationLanguages.labels[TranslationLanguages.validated(translationLanguage)] ?: translationLanguage
+        val source = sourceDomain?.takeIf { it.isNotBlank() } ?: "Teach Mode"
+        stringResource(R.string.teach_preview_translation_meta, langLabel, source, linesLabel)
+    } else linesLabel
     EditorialSheet(
         onDismiss = onDismiss,
         dismissible = !isSaving,
         kicker = stringResource(R.string.teach_stage_save_kicker),
         title = stringResource(R.string.teach_preview_selection),
-        lead = pluralStringResource(R.plurals.teach_lines_count, linesCount, linesCount),
+        lead = lead,
         modifier = Modifier.testTag("teach-preview-sheet"),
         actions = {
             EditorialTextButton(
