@@ -49,7 +49,8 @@ fun DesktopWorkspace(
     drafts: DesktopDraftStore = remember { DesktopDraftStore() },
     automaticTranslations: com.lirix.app.translations.AutomaticSongTranslations? = null,
     metadataSettings: com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings? = null,
-    metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null
+    metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null,
+    rulesHubControllerFactory: ((CoroutineScope) -> com.lirix.app.desktop.hub.DesktopRulesHubController)? = null
 ) {
     val languagePreferences = remember { com.lirix.app.desktop.i18n.DesktopLanguageSettings.preferences }
     var languageDialog by remember { mutableStateOf(false) }
@@ -95,6 +96,7 @@ fun DesktopWorkspace(
     val translationProvider = remember { com.lirix.app.translations.SongTranslationProviders() }
     var message by remember { mutableStateOf<String?>(null) }
     var sourceTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var rulesHubOpen by remember { mutableStateOf(false) }
     var connectRequest by remember { mutableIntStateOf(0) }
     val searchFocus = remember { FocusRequester() }
     val currentKey = playback?.let(repository::keyFor)
@@ -175,7 +177,8 @@ fun DesktopWorkspace(
                     })
                 2 -> DesktopWrappedPanel(tracks, sessions, achievements) { message = it }
                 3 -> DesktopSettingsPanel(rules, tracks, hudSettings, onHudSettings, repository, selectedTheme, onTheme, onEditHud,
-                    metadataSettings = metadataSettings, metadataCoordinator = metadataCoordinator)
+                    metadataSettings = metadataSettings, metadataCoordinator = metadataCoordinator,
+                    onOpenRulesHub = { rulesHubOpen = true })
             }
             }
             DesktopPersistentPlayer(playback, ingress, audioLevels)
@@ -218,6 +221,13 @@ fun DesktopWorkspace(
         TextButton(onClick = { translationTrack = null }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Закрыть")) }
     } }
     if (helpVisible) DesktopHotkeyHelp(hotkeyFailures) { onHelp(false) }
+    if (rulesHubOpen) {
+        val hubController = remember(repository) {
+            rulesHubControllerFactory?.invoke(scope)
+                ?: com.lirix.app.desktop.hub.DesktopRulesHubController.createDefault(repository.database, scope)
+        }
+        DesktopRulesHubDialog(controller = hubController, onDismiss = { rulesHubOpen = false })
+    }
     sourceTrack?.let { track ->
         DesktopSourceDialog(track, repository, onDismiss = { sourceTrack = null },
             onRefresh = { if (currentKey == track.trackKey) lyricsService.onTrackChanged(track.title, track.artist, track.album, true) },
@@ -374,7 +384,8 @@ internal fun ChoiceDropdown(label: String, selected: String, options: List<Strin
 private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<TrackEntity>, hud: HudSettings,
     onHud: (HudSettings) -> Unit, repository: DesktopLibraryRepository, theme: AppThemeType, onTheme: (AppThemeType) -> Unit, onEditHud: () -> Unit,
     metadataSettings: com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings? = null,
-    metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null) {
+    metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null,
+    onOpenRulesHub: () -> Unit = {}) {
     val c = LirixThemeTokens.colors
     var pattern by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(BlacklistRuleType.ARTIST) }
@@ -452,6 +463,12 @@ private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
+        Text(com.lirix.app.ui.i18n.LirixStrings.message("Хаб правил"), color = c.textPrimary, fontSize = 22.sp)
+        Text(com.lirix.app.ui.i18n.LirixStrings.message("Правила сайтов от других пользователей"), color = c.textSecondary)
+        OutlinedButton(onClick = onOpenRulesHub) {
+            Text(com.lirix.app.ui.i18n.LirixStrings.message("Открыть хаб правил"))
+        }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Оверлей"), color = c.textPrimary, fontSize = 22.sp)
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Перемещайте за заголовок, меняйте размер за правый нижний угол. Ctrl+Alt+L переключает настройку и сквозной клик."), color = c.textSecondary)
         Button(onClick = onEditHud) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Переместить и изменить размер")) }
