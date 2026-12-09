@@ -111,4 +111,18 @@
     <string name="teach_auto_rule_started">Looking for a rule for %1$s. To check it, up to 3 other songs of your library are searched there: only their titles and artists go to that site…</string>
     <string name="teach_auto_rule_on_unchecked">%1$s remembered for this song. No other song of your library was found there, so it could not be checked on another one</string>
     <string name="teach_auto_rule_kept_off">The rule for %1$s is updated but stays off: you switched it off in Lyrics sources</string>
+
+    <!-- A4: staged Teach Mode dock -->
+    <string name="teach_stage_select_kicker">Step 1 of 3</string>
+    <string name="teach_stage_save_kicker">Step 2 of 3</string>
+    <string name="teach_stage_check_kicker">Step 3 of 3 · Saved</string>
+    <string name="teach_stage_select_hint">Open a song page, then select the lyrics block</string>
+    <string name="teach_stage_select_cta">Select fragment</string>
+    <string name="teach_stage_picking_hint">Tap the lyrics block on the page</string>
+    <string name="teach_strip_extra">Remove clutter</string>
+    <string name="teach_strip_hint">Tap an unwanted block inside the highlighted lyrics to cut it out</string>
+    <string name="teach_stage_check_cta">Check site</string>
+    <string name="teach_stage_check_summary">Saved for “%1$s”. Check %2$s so future songs are found automatically?</string>
+    <string name="teach_stage_check_privacy">Up to 3 other songs from your library will be searched on this site (titles and artists only).</string>
+    <string name="teach_stage_done">Done</string>
 </resources>

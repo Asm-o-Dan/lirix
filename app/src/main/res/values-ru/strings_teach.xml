@@ -115,4 +115,18 @@
     <string name="teach_auto_rule_started">Подбираю правило для %1$s. Для проверки там поищу до 3 других песен из медиатеки: на этот сайт уйдут только их названия и исполнители…</string>
     <string name="teach_auto_rule_on_unchecked">Сайт %1$s запомнен по этой песне. Других песен из медиатеки там не нашлось, поэтому проверить правило на ещё одной не удалось</string>
     <string name="teach_auto_rule_kept_off">Правило для %1$s обновлено, но осталось выключенным: вы выключили его в «Источниках текста»</string>
+
+    <!-- A4: поэтапная панель обучения -->
+    <string name="teach_stage_select_kicker">Шаг 1 из 3</string>
+    <string name="teach_stage_save_kicker">Шаг 2 из 3</string>
+    <string name="teach_stage_check_kicker">Шаг 3 из 3 · Сохранено</string>
+    <string name="teach_stage_select_hint">Откройте страницу песни и выделите блок текста</string>
+    <string name="teach_stage_select_cta">Выберите фрагмент</string>
+    <string name="teach_stage_picking_hint">Коснитесь фрагмента текста на странице</string>
+    <string name="teach_strip_extra">Убрать лишнее</string>
+    <string name="teach_strip_hint">Коснитесь лишнего блока внутри выделенного текста, чтобы вырезать его</string>
+    <string name="teach_stage_check_cta">Проверить сайт</string>
+    <string name="teach_stage_check_summary">Сохранено для «%1$s». Проверить %2$s, чтобы находить песни с него автоматически?</string>
+    <string name="teach_stage_check_privacy">Для проверки на сайте найдутся до 3 песен из медиатеки — уйдут только их названия и исполнители.</string>
+    <string name="teach_stage_done">Готово</string>
 </resources>

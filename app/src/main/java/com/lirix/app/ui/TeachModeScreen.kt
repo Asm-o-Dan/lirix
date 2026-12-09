@@ -33,20 +33,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +52,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -87,7 +81,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -213,7 +206,7 @@ fun TeachModeScreen(
     var contentType by rememberSaveable { mutableStateOf(TargetContentType.LYRICS) }
     var showBindingPreview by remember(selectedText, contentType) { mutableStateOf(false) }
     var bindingError by remember(selectedText, contentType) { mutableStateOf(false) }
-    var showSelectionTools by remember { mutableStateOf(false) }
+    var pendingAutoRuleRequest by remember { mutableStateOf<AutoRuleRequest?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var isRuleOutdated by remember { mutableStateOf(false) }
 
@@ -267,21 +260,23 @@ fun TeachModeScreen(
                     TeachModeBindingHelper.bindManualContentToTrack(db, track, text, type, domain, sourceUrl)
                 }
                 isSavingBinding = false
+                showBindingPreview = false
                 onLyricsAttached(text)
-                // The binding is saved and does not depend on what follows (AGENTS 7.3).
-                if (domain.isNotBlank() && ruleSelector.isNotBlank()) {
-                    TeachAutoRule.launch(
-                        context, db,
-                        AutoRuleRequest(domain, ruleSelector, ruleStrip, type, track, text, ruleVisited, ruleLinks, pageHtml, sourceUrl),
-                        onRuleSaved
-                    )
-                }
                 val message = context.getString(
                     type.boundMessage(),
                     track.title
                 )
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                onClose()
+                // The binding is saved and does not depend on what follows (AGENTS 7.3).
+                // Stage 3 (ROADMAP A4) lets the user explicitly choose «Проверить сайт» or finish.
+                if (domain.isNotBlank() && ruleSelector.isNotBlank()) {
+                    setInspector(false)
+                    pendingAutoRuleRequest = AutoRuleRequest(
+                        domain, ruleSelector, ruleStrip, type, track, text, ruleVisited, ruleLinks, pageHtml, sourceUrl
+                    )
+                } else {
+                    onClose()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -848,225 +843,65 @@ fun TeachModeScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
-
-            if (!isInspectorMode && !isSelectorValid) {
-                Surface(
-                    onClick = { setInspector(true) },
-                    shape = RoundedCornerShape(24.dp),
-                    color = tokens.accentPrimary,
-                    shadowElevation = 8.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 20.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.TouchApp, contentDescription = null, tint = onAccent, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.teach_pick_on_page),
-                            style = LirixMobileTypography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = onAccent
-                        )
-                    }
-                }
-            }
-
-            if (isInspectorMode && !isSelectorValid) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = tokens.surfaceElevated,
-                    border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.6f)),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 20.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.TouchApp, contentDescription = null, tint = tokens.accentPrimary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.teach_tap_lyrics),
-                            style = LirixMobileTypography.bodySmall,
-                            color = tokens.textPrimary
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        TextButton(onClick = { setInspector(false) }) {
-                            Text(
-                                text = stringResource(R.string.teach_mode_surf),
-                                style = LirixMobileTypography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = tokens.accentPrimary
-                            )
-                        }
-                    }
-                }
-            }
         }
 
-        // 3. Action dock
-        if (isSelectorValid) {
-            Surface(
-                color = tokens.surfaceCard,
-                border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = tokens.surfaceElevated,
-                                border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.5f))
-                            ) {
-                                Text(
-                                    text = pluralStringResource(R.plurals.teach_lines_count, selectedLinesCount, selectedLinesCount),
-                                    color = tokens.accentPrimary,
-                                    style = LirixMobileTypography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    maxLines = 1
-                                )
-                            }
-                            if (strippedBlocksCount > 0) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = tokens.clipIndicator.copy(alpha = 0.15f),
-                                    border = BorderStroke(1.dp, tokens.clipIndicator.copy(alpha = 0.6f))
-                                ) {
-                                    Text(
-                                        text = pluralStringResource(R.plurals.teach_stripped_count, strippedBlocksCount, strippedBlocksCount),
-                                        color = tokens.clipIndicator,
-                                        style = LirixMobileTypography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                        Box {
-                            TextButton(onClick = { showSelectionTools = true }, enabled = !isSavingBinding) {
-                                Text(stringResource(R.string.teach_change_selection))
-                            }
-                            DropdownMenu(expanded = showSelectionTools, onDismissRequest = { showSelectionTools = false }) {
-                                if (canNarrow) DropdownMenuItem(text = { Text(stringResource(R.string.teach_narrow)) }, onClick = {
-                                    showSelectionTools = false
-                                    webViewRef?.evaluateJavascript("window.narrowTeachSelection();", null)
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.teach_expand)) }, onClick = {
-                                    showSelectionTools = false
-                                    webViewRef?.evaluateJavascript("window.expandTeachSelectionToParent();", null)
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.teach_reset)) }, onClick = {
-                                    showSelectionTools = false
-                                    webViewRef?.evaluateJavascript("window.clearTeachSelection();", null)
-                                    clearSelectionState()
-                                })
-                                if (contentDomain().isNotBlank()) DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.teach_save_as_rule)) },
-                                    onClick = {
-                                        showSelectionTools = false
-                                        if (selectedSelector.isBlank()) Toast.makeText(context, R.string.teach_need_container, Toast.LENGTH_SHORT).show()
-                                        else startAutomaticRule()
-                                    })
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(stringResource(R.string.teach_type_label), style = LirixMobileTypography.labelSmall, color = tokens.textSecondary)
-                        TypeChip(
-                            selected = contentType == TargetContentType.LYRICS,
-                            label = stringResource(R.string.teach_type_lyrics),
-                            icon = { Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            onClick = { contentType = TargetContentType.LYRICS }
-                        )
-                        TypeChip(
-                            selected = contentType == TargetContentType.CHORDS,
-                            label = stringResource(R.string.teach_type_chords),
-                            icon = { Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            onClick = { contentType = TargetContentType.CHORDS }
-                        )
-                        TypeChip(
-                            selected = contentType == TargetContentType.SYNCED,
-                            label = stringResource(R.string.teach_type_synced_short),
-                            icon = { Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            onClick = { contentType = TargetContentType.SYNCED }
-                        )
-                    }
-
-                    // Primary Tier A action
-                    Button(
-                        onClick = { showBindingPreview = true },
-                        enabled = !isSavingBinding && selectedText.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary, contentColor = onAccent),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                    ) {
-                        if (isSavingBinding) {
-                            CircularProgressIndicator(color = onAccent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                        } else {
-                            Text(
-                                text = stringResource(R.string.teach_preview_selection),
-                                color = onAccent,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-
+        // 3. Staged bottom command dock (ROADMAP A4): Select -> Save for track -> Check site
+        val activeDomain = pendingAutoRuleRequest?.domain ?: contentDomain()
+        TeachStageDock(
+            state = TeachDockState(
+                isInspectorMode = isInspectorMode,
+                hasValidSelection = isSelectorValid,
+                hasSavedBinding = pendingAutoRuleRequest != null,
+                hasTargetTrack = boundTrack != null,
+                trackTitle = boundTrack?.title.orEmpty(),
+                domain = activeDomain,
+                selectedLinesCount = selectedLinesCount,
+                strippedBlocksCount = strippedBlocksCount,
+                canNarrow = canNarrow,
+                contentType = contentType,
+                isSavingBinding = isSavingBinding,
+                bindingError = bindingError
+            ),
+            onStartSelection = { setInspector(true) },
+            onStopSelection = { setInspector(false) },
+            onContentTypeSelected = { contentType = it },
+            onNarrow = { webViewRef?.evaluateJavascript("window.narrowTeachSelection();", null) },
+            onExpand = { webViewRef?.evaluateJavascript("window.expandTeachSelectionToParent();", null) },
+            onEnterStripMode = { if (!isInspectorMode) setInspector(true) },
+            onResetSelection = {
+                webViewRef?.evaluateJavascript("window.clearTeachSelection();", null)
+                clearSelectionState()
+            },
+            onOpenPreview = { showBindingPreview = true },
+            onSaveForTrack = { requestBinding() },
+            onCheckSite = {
+                val savedRequest = pendingAutoRuleRequest
+                if (savedRequest != null) {
+                    pendingAutoRuleRequest = null
+                    TeachAutoRule.launch(context, db, savedRequest, onRuleSaved, textSaved = true)
+                    onClose()
+                } else if (selectedSelector.isBlank()) {
+                    Toast.makeText(context, R.string.teach_need_container, Toast.LENGTH_SHORT).show()
+                } else {
+                    startAutomaticRule()
                 }
+            },
+            onFinishWithoutSiteCheck = {
+                pendingAutoRuleRequest = null
+                onClose()
             }
-        }
+        )
     }
 
     if (showBindingPreview && pendingReplace == null) {
-        AlertDialog(
-            onDismissRequest = { if (!isSavingBinding) showBindingPreview = false },
-            title = { Text(stringResource(R.string.teach_preview_selection)) },
-            text = {
-                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(selectedText, color = tokens.textPrimary)
-                    if (bindingError) Text(stringResource(R.string.teach_bind_failed), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { requestBinding() }, enabled = !isSavingBinding && selectedText.isNotBlank() && boundTrack != null) {
-                    if (isSavingBinding) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Text(stringResource(if (bindingError) R.string.lookup_retry else R.string.teach_save_selection))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBindingPreview = false }, enabled = !isSavingBinding) {
-                    Text(stringResource(R.string.teach_change_selection))
-                }
-            },
-            containerColor = tokens.surfaceElevated
+        TeachSelectionPreviewSheet(
+            selectedText = selectedText,
+            linesCount = selectedLinesCount,
+            canSave = boundTrack != null,
+            isSaving = isSavingBinding,
+            bindingError = bindingError,
+            onSave = { requestBinding() },
+            onDismiss = { if (!isSavingBinding) showBindingPreview = false }
         )
     }
 
@@ -1193,31 +1028,6 @@ private fun injectInspector(context: Context, view: WebView?, inspectorEnabled: 
     } catch (e: Exception) {
         Timber.e(e, "Failed to inject teach_inspector.js")
     }
-}
-
-@Composable
-private fun TypeChip(selected: Boolean, label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
-    val tokens = LirixThemeTokens.colors
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, style = LirixMobileTypography.labelMedium) },
-        leadingIcon = icon,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = tokens.surfaceElevated,
-            labelColor = tokens.textSecondary,
-            iconColor = tokens.textSecondary,
-            selectedContainerColor = tokens.accentPrimary.copy(alpha = 0.2f),
-            selectedLabelColor = tokens.accentPrimary,
-            selectedLeadingIconColor = tokens.accentPrimary
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = tokens.borderSubtle,
-            selectedBorderColor = tokens.accentPrimary
-        )
-    )
 }
 
 /**
