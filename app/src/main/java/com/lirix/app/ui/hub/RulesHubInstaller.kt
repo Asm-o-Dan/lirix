@@ -111,10 +111,13 @@ object RulesHubInstaller {
         return stamp.fingerprint != fingerprint(rule.ruleJson, rule.domain, rule.name)
     }
 
+    fun installedVersion(rule: CustomLyricsRuleEntity): Int =
+        maxOf(stamp(rule)?.version ?: 0, rule.version)
+
     fun state(entry: HubEntry, installed: CustomLyricsRuleEntity?): HubInstallState {
         if (installed == null) return HubInstallState.NOT_INSTALLED
         val stamp = stamp(installed)
-        val newer = stamp == null || entry.version > stamp.version
+        val newer = stamp == null || entry.version > installedVersion(installed)
         return when {
             !newer -> HubInstallState.INSTALLED
             isChangedByUser(installed) -> HubInstallState.CHANGED_BY_USER
@@ -163,6 +166,12 @@ object RulesHubInstaller {
         val dao = db.lyricsDao()
         val installed = dao.getRuleById(ruleId(entry.hubId))
         if (installed != null && isChangedByUser(installed)) return HubInstallResult.ChangedByUser
+        if (installed != null) {
+            val currentVersion = installedVersion(installed)
+            if (entry.version < currentVersion) {
+                return HubInstallResult.Refused(HubError.VersionDowngrade(entry.version, currentVersion))
+            }
+        }
         val hub = when (val r = load(entry)) {
             is HubResult.Failed -> return HubInstallResult.Refused(r.error)
             is HubResult.Ok -> r.value

@@ -78,7 +78,15 @@ fun RulesHubScreen(viewModel: RulesHubViewModel, onBack: () -> Unit) {
                 is HubEvent.Activated -> context.getString(R.string.hub_result_activated, event.name)
                 is HubEvent.Failed -> context.getString(R.string.hub_result_failed, event.name)
                 is HubEvent.ChangedByUser -> context.getString(R.string.hub_result_changed, event.name)
-                is HubEvent.Refused -> context.getString(R.string.hub_result_refused, event.name)
+                is HubEvent.Refused -> when (val err = event.error) {
+                    is HubError.VersionDowngrade -> context.getString(
+                        R.string.hub_result_downgrade,
+                        event.name,
+                        err.offeredVersion,
+                        err.installedVersion
+                    )
+                    else -> context.getString(R.string.hub_result_refused, event.name)
+                }
                 is HubEvent.UpdatedStaysOff -> context.getString(R.string.hub_result_updated_off, event.name)
                 is HubEvent.NothingFound -> if (event.draftSaved) {
                     askAnyway = event.entry
@@ -173,6 +181,7 @@ private fun errorText(error: HubError): String = when (error) {
     HubError.NotConfigured -> stringResource(R.string.hub_not_configured)
     HubError.Network -> stringResource(R.string.hub_offline)
     is HubError.Http -> stringResource(R.string.hub_error_http, error.code)
+    is HubError.StaleIndex -> stringResource(R.string.hub_error_stale_index)
     else -> stringResource(R.string.hub_error)
 }
 
@@ -214,8 +223,10 @@ private fun EntryRow(entry: HubEntry, stored: CustomLyricsRuleEntity?, busy: Boo
             state == HubInstallState.UPDATE_AVAILABLE -> OutlinedButton(onClick = onInstall, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.hub_update))
             }
-            // A draft can be checked again; an installed or user-changed rule needs nothing here.
-            state == HubInstallState.INSTALLED && stored != null && com.lirix.app.ui.rules.SiteRules.rowOf(stored).state == com.lirix.app.ui.rules.SiteRuleState.DRAFT -> OutlinedButton(onClick = onInstall, modifier = Modifier.heightIn(min = 48.dp)) {
+            // A draft can be checked again only when the catalogue version is not older than what is stored.
+            state == HubInstallState.INSTALLED && stored != null &&
+                entry.version >= RulesHubInstaller.installedVersion(stored) &&
+                com.lirix.app.ui.rules.SiteRules.rowOf(stored).state == com.lirix.app.ui.rules.SiteRuleState.DRAFT -> OutlinedButton(onClick = onInstall, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.hub_check_again))
             }
         }

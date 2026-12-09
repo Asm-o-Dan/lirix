@@ -1,5 +1,6 @@
 package com.lirix.app.ui.hub
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -126,11 +127,16 @@ class RulesHubViewModel(
     companion object {
         private const val PROBE_LIBRARY_SIZE = 300
 
-        fun provideFactory(db: AppDatabase, appVersionCode: Int): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+        fun provideFactory(context: Context, db: AppDatabase, appVersionCode: Int): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = RulesHubViewModel(
                 db,
-                RulesHubClient(com.lirix.app.feature.lyrics.HubHttpTransport(), RulesHubClient.pinnedKeys(), appVersionCode),
+                RulesHubClient(
+                    com.lirix.app.feature.lyrics.HubHttpTransport(),
+                    RulesHubClient.pinnedKeys(),
+                    appVersionCode,
+                    watermarkStore = RulesHubWatermarkStore(context)
+                ),
                 run = { rule, track -> CustomRuleLyricsProvider(rule).resolve(track, allowDraft = true) }
             ) as T
         }

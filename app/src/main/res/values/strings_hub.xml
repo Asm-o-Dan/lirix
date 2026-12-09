@@ -37,4 +37,6 @@
     <string name="hub_publish_rejected">This rule does not meet the hub requirements</string>
     <string name="hub_result_updated_off">“%1$s” is updated and stays off, as you set it</string>
     <string name="hub_switched_off">Switched off by you</string>
+    <string name="hub_error_stale_index">The catalogue is older than the one previously accepted and was refused.</string>
+    <string name="hub_result_downgrade">“%1$s” was refused: version v%2$d is older than installed v%3$d</string>
 </resources>

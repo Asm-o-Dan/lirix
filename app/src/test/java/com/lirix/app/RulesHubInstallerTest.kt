@@ -10,9 +10,12 @@ import com.lirix.app.feature.lyrics.RuleFetcher
 import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.rules.HubEntry
 import com.lirix.app.rules.HubError
+import com.lirix.app.rules.HubResponse
 import com.lirix.app.rules.HubResult
 import com.lirix.app.rules.HubRule
+import com.lirix.app.rules.HubTransport
 import com.lirix.app.rules.RuleDraft
+import com.lirix.app.rules.RulesHubClient
 import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.CustomLyricsRuleEntity
 import com.lirix.app.storage.TrackEntity
@@ -21,6 +24,11 @@ import com.lirix.app.ui.hub.HubCheck
 import com.lirix.app.ui.hub.HubInstallResult
 import com.lirix.app.ui.hub.HubInstallState
 import com.lirix.app.ui.hub.RulesHubInstaller
+import com.lirix.app.ui.hub.RulesHubWatermarkStore
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -192,5 +200,80 @@ class RulesHubInstallerTest {
         // Readable prefix plus the first 8 hex digits of SHA-256 of the exact id (computed outside the app).
         assertEquals("hub_xn_e1afmkfd_xn_p1ai_lyrics_03e73879", RulesHubInstaller.ruleId("xn--e1afmkfd.xn--p1ai/LYRICS"))
         assertNotEquals(RulesHubInstaller.ruleId("a-b.com/LYRICS"), RulesHubInstaller.ruleId("a.b.com/LYRICS"))
+    }
+
+    @Test
+    fun a_downgrade_to_an_older_rule_version_is_refused_without_fetching_or_overwriting() = runBlocking {
+        RulesHubInstaller.install(db, entry(3), probes, loads(hubRule(3, "div.lyrics-v3")), allFound, now = 10)
+        val v3 = stored()!!
+        assertEquals(3, RulesHubInstaller.installedVersion(v3))
+        assertEquals(HubInstallState.INSTALLED, RulesHubInstaller.state(entry(2), v3))
+
+        var loadCalls = 0
+        val downgrade = RulesHubInstaller.install(
+            db, entry(2), probes,
+            load = { loadCalls++; HubResult.Ok(hubRule(2, "div.lyrics-v2")) },
+            run = allFound, now = 20
+        )
+        assertEquals(HubInstallResult.Refused(HubError.VersionDowngrade(offeredVersion = 2, installedVersion = 3)), downgrade)
+        assertEquals("Downgrade must be refused before any network fetch", 0, loadCalls)
+        assertEquals("Installed v3 rule must remain untouched", v3, stored())
+
+        // Downgrade protection also applies when the stored rule is still a DRAFT.
+        db.lyricsDao().deleteRule(v3.id)
+        RulesHubInstaller.install(db, entry(2), probes, loads(hubRule(2, "div.lyrics-v2")), answers(), now = 30)
+        val draftV2 = stored()!!
+        assertFalse(draftV2.isEnabled)
+        val draftDowngrade = RulesHubInstaller.install(
+            db, entry(1), probes,
+            load = { loadCalls++; HubResult.Ok(hubRule(1, "div.lyrics-v1")) },
+            run = allFound, now = 40
+        )
+        assertEquals(HubInstallResult.Refused(HubError.VersionDowngrade(offeredVersion = 1, installedVersion = 2)), draftDowngrade)
+        assertEquals(0, loadCalls)
+        assertEquals(draftV2, stored())
+    }
+
+    @Test
+    fun watermark_store_persists_generatedAt_monotonically_and_rejects_rollback() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences(RulesHubWatermarkStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+
+        val store = RulesHubWatermarkStore(ctx)
+        assertEquals(0L, store.lastAcceptedGeneratedAt())
+
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        fun clientFor(generatedAt: Long): RulesHubClient {
+            val body = """{"schemaVersion":1,"generatedAt":$generatedAt,"rules":[]}""".toByteArray()
+            val sig = Base64.getEncoder().encode(
+                Signature.getInstance("SHA256withECDSA").run { initSign(pair.private); update(body); sign() }
+            )
+            val transport = HubTransport { url, _ ->
+                when {
+                    url.endsWith("index.json") -> HubResponse.Body(body, url)
+                    url.endsWith("index.json.sig") -> HubResponse.Body(sig, url)
+                    else -> HubResponse.HttpError(404)
+                }
+            }
+            return RulesHubClient(transport, listOf(pair.public), appVersionCode = 23, watermarkStore = RulesHubWatermarkStore(ctx))
+        }
+
+        val first = clientFor(1_763_400_000_000L).loadIndex()
+        assertTrue("Expected Ok, got $first", first is HubResult.Ok)
+        // Persisted across fresh store instances.
+        assertEquals(1_763_400_000_000L, RulesHubWatermarkStore(ctx).lastAcceptedGeneratedAt())
+
+        // Direct attempts to lower or zero the watermark are ignored.
+        store.recordAcceptedGeneratedAt(1_763_300_000_000L)
+        store.recordAcceptedGeneratedAt(0L)
+        store.recordAcceptedGeneratedAt(-5L)
+        assertEquals(1_763_400_000_000L, RulesHubWatermarkStore(ctx).lastAcceptedGeneratedAt())
+
+        // Replayed older signed index is rejected by the client using the persisted watermark.
+        val rolledBack = clientFor(1_763_300_000_000L).loadIndex()
+        assertEquals(
+            HubResult.Failed(HubError.StaleIndex(1_763_300_000_000L, 1_763_400_000_000L)),
+            rolledBack
+        )
     }
 }

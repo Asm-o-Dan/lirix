@@ -84,7 +84,7 @@ fun SettingsContent(onBack: () -> Unit) {
             androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)).toInt()
         }
         val viewModel = remember(owner, db) {
-            ViewModelProvider(owner, com.lirix.app.ui.hub.RulesHubViewModel.provideFactory(db, versionCode))[com.lirix.app.ui.hub.RulesHubViewModel::class.java]
+            ViewModelProvider(owner, com.lirix.app.ui.hub.RulesHubViewModel.provideFactory(context.applicationContext, db, versionCode))[com.lirix.app.ui.hub.RulesHubViewModel::class.java]
         }
         Box(Modifier.fillMaxSize().background(LirixThemeTokens.colors.appBackground).testTag("settings-hub-screen")) {
             com.lirix.app.ui.hub.RulesHubScreen(viewModel, onBack = { hubOpen = false })

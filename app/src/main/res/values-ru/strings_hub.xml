@@ -37,4 +37,6 @@
     <string name="hub_publish_rejected">Правило не подходит под требования хаба</string>
     <string name="hub_result_updated_off">«%1$s» обновлено и осталось выключенным, как вы его оставили</string>
     <string name="hub_switched_off">Выключено вами</string>
+    <string name="hub_error_stale_index">Каталог старее ранее принятого и отклонён для защиты от отката.</string>
+    <string name="hub_result_downgrade">«%1$s» отклонено: версия v%2$d ниже установленной v%3$d</string>
 </resources>

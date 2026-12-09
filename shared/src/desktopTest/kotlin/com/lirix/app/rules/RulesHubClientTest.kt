@@ -178,4 +178,59 @@ class RulesHubClientTest {
         assertNotNull(RulesHubClient.publicKey(spki))
         assertEquals(null, RulesHubClient.publicKey("bm90IGEga2V5"))
     }
+
+    @Test
+    fun a_replayed_older_signed_index_is_refused_and_watermark_advances_monotonically() = runBlocking {
+        var storedWatermark = 0L
+        val store = object : HubWatermarkStore {
+            override fun lastAcceptedGeneratedAt(): Long = storedWatermark
+            override fun recordAcceptedGeneratedAt(generatedAt: Long) {
+                if (generatedAt > storedWatermark) storedWatermark = generatedAt
+            }
+        }
+        fun signedIndex(generatedAt: Long, keyPair: KeyPair = pair): HubTransport {
+            val body = """{"schemaVersion":1,"generatedAt":$generatedAt,"rules":[]}""".toByteArray()
+            return transport(indexBytes = body, signature = sign(body, keyPair))
+        }
+        fun hubClient(t: HubTransport) = RulesHubClient(t, listOf(pair.public), appVersionCode = 23, watermarkStore = store)
+
+        // First accepted index records its generatedAt watermark.
+        val first = assertIs<HubResult.Ok<HubIndex>>(hubClient(signedIndex(2_000L)).loadIndex()).value
+        assertEquals(2_000L, first.generatedAt)
+        assertEquals(2_000L, storedWatermark)
+
+        // Reloading the same generatedAt is allowed (catalogue unchanged).
+        assertIs<HubResult.Ok<HubIndex>>(hubClient(signedIndex(2_000L)).loadIndex())
+        assertEquals(2_000L, storedWatermark)
+
+        // Replaying an older legitimately-signed index is refused; watermark stays at 2_000.
+        val stale = assertIs<HubResult.Failed>(hubClient(signedIndex(1_500L)).loadIndex()).error
+        assertEquals(HubError.StaleIndex(generatedAt = 1_500L, lastAcceptedGeneratedAt = 2_000L), stale)
+        assertEquals(2_000L, storedWatermark)
+
+        // A forged future index fails signature verification and must not poison the watermark.
+        val forged = assertIs<HubResult.Failed>(hubClient(signedIndex(9_999L, keys())).loadIndex()).error
+        assertEquals(HubError.BadSignature, forged)
+        assertEquals(2_000L, storedWatermark)
+
+        // A newer signed index advances the watermark; the previous timestamp is now refused.
+        val newer = assertIs<HubResult.Ok<HubIndex>>(hubClient(signedIndex(3_000L)).loadIndex()).value
+        assertEquals(3_000L, newer.generatedAt)
+        assertEquals(3_000L, storedWatermark)
+        val replayed = assertIs<HubResult.Failed>(hubClient(signedIndex(2_000L)).loadIndex()).error
+        assertEquals(HubError.StaleIndex(generatedAt = 2_000L, lastAcceptedGeneratedAt = 3_000L), replayed)
+    }
+
+    @Test
+    fun an_index_with_missing_zero_or_negative_generatedAt_is_refused() {
+        for (raw in listOf(
+            """{"schemaVersion":1,"rules":[]}""",
+            """{"schemaVersion":1,"generatedAt":0,"rules":[]}""",
+            """{"schemaVersion":1,"generatedAt":-10,"rules":[]}""",
+            """{"schemaVersion":1,"generatedAt":"1763400000000","rules":[]}"""
+        )) {
+            val err = assertIs<HubResult.Failed>(RulesHubClient.parseIndex(raw, 23), raw).error
+            assertEquals(HubError.BadFormat("generatedAt"), err, raw)
+        }
+    }
 }

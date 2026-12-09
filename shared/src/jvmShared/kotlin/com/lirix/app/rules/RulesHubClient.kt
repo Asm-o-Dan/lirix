@@ -52,6 +52,19 @@ sealed interface HubError {
     data class BadFormat(val reason: String) : HubError
     data object ChecksumMismatch : HubError
     data class RuleRejected(val violations: List<RuleViolation>) : HubError
+    /** A signed index was older than the last accepted index (rollback protection, LRX-05). */
+    data class StaleIndex(val generatedAt: Long, val lastAcceptedGeneratedAt: Long) : HubError
+    /** An offered rule version is lower than the version already installed (downgrade protection, LRX-05). */
+    data class VersionDowngrade(val offeredVersion: Int, val installedVersion: Int) : HubError
+}
+
+/**
+ * Persists the highest accepted Rules Hub index `generatedAt` timestamp so a replayed older
+ * signed index is rejected (SPEC-RULES-HUB-01 / LRX-05 rollback protection).
+ */
+interface HubWatermarkStore {
+    fun lastAcceptedGeneratedAt(): Long
+    fun recordAcceptedGeneratedAt(generatedAt: Long)
 }
 
 sealed interface HubResult<out T> {
@@ -85,7 +98,8 @@ class RulesHubClient(
     private val transport: HubTransport,
     private val trustedKeys: List<PublicKey>,
     private val appVersionCode: Int,
-    private val baseUrl: String = BASE_URL
+    private val baseUrl: String = BASE_URL,
+    private val watermarkStore: HubWatermarkStore? = null
 ) {
     suspend fun loadIndex(): HubResult<HubIndex> {
         if (trustedKeys.isEmpty()) return HubResult.Failed(HubError.NotConfigured)
@@ -99,7 +113,20 @@ class RulesHubClient(
             is HubResult.Ok -> r.value
         }
         if (!verify(index, signature, trustedKeys)) return HubResult.Failed(HubError.BadSignature)
-        return parseIndex(String(index, Charsets.UTF_8), appVersionCode)
+        val parsed = when (val r = parseIndex(String(index, Charsets.UTF_8), appVersionCode)) {
+            is HubResult.Failed -> return r
+            is HubResult.Ok -> r.value
+        }
+        if (watermarkStore != null) {
+            val lastAccepted = watermarkStore.lastAcceptedGeneratedAt()
+            if (lastAccepted > 0L && parsed.generatedAt < lastAccepted) {
+                return HubResult.Failed(HubError.StaleIndex(parsed.generatedAt, lastAccepted))
+            }
+            if (parsed.generatedAt > lastAccepted) {
+                watermarkStore.recordAcceptedGeneratedAt(parsed.generatedAt)
+            }
+        }
+        return HubResult.Ok(parsed)
     }
 
     suspend fun loadRule(entry: HubEntry): HubResult<HubRule> {
@@ -198,7 +225,8 @@ class RulesHubClient(
             if ((root["schemaVersion"] as? JsonPrimitive)?.longOrNull != 1L) return HubResult.Failed(HubError.BadFormat("schemaVersion"))
             val rules = root["rules"] as? JsonArray ?: return HubResult.Failed(HubError.BadFormat("rules"))
             if (rules.size > MAX_RULES) return HubResult.Failed(HubError.BadFormat("too many rules"))
-            val generatedAt = (root["generatedAt"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: 0L
+            val generatedAt = (root["generatedAt"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+                ?.takeIf { it > 0L } ?: return HubResult.Failed(HubError.BadFormat("generatedAt"))
             val seen = HashSet<String>()
             val entries = rules.mapNotNull { item -> (item as? JsonObject)?.let(::entryOrNull) }
                 .filter { it.mode in RuleValidator.MODES && it.minAppVersionCode <= appVersionCode && !it.broken }
