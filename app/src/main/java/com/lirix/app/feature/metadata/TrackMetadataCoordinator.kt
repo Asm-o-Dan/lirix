@@ -86,19 +86,24 @@ class TrackMetadataCoordinator(
         if (track.title.isBlank() || track.artist.isBlank() || !AutomaticLookupEligibility.isEligible(track.title, track.artist)) return null
         if (com.lirix.app.analytics.WrappedStatsEngine.isUnknownArtist(track.artist)) return null
         val stored = dao.get(track.trackKey)
-        if (stored != null && (stored.status == TrackMetadataStatus.FOUND.name || clock() - stored.fetchedAt < retryAfterMs)) return null
+        if (stored != null) {
+            if (stored.hasConfirmedAutomaticResult()) return null
+            if (stored.hasAutomaticLookupResult() && clock() - stored.fetchedAt < retryAfterMs) return null
+        }
         if (!takeBudget()) return null
         val outcome = resolve(TrackQuery(track.title.trim(), track.artist.trim(), durationMs.coerceAtLeast(0)), lastFmKey().takeIf { it.isNotBlank() })
         // Consent may have been withdrawn while the request was in flight: do not keep its result.
         if (!enabled()) return null
-        val entity = when (outcome) {
+        val automatic = when (outcome) {
             is MetadataOutcome.Found -> outcome.metadata.toEntity(track.trackKey, clock())
             MetadataOutcome.NotFound -> TrackMetadataEntity(track.trackKey, TrackMetadataStatus.NOT_FOUND.name, fetchedAt = clock())
             MetadataOutcome.Ambiguous -> TrackMetadataEntity(track.trackKey, TrackMetadataStatus.AMBIGUOUS.name, fetchedAt = clock())
             MetadataOutcome.Unavailable -> return null
         }
-        dao.save(entity)
-        return entity
+        // Re-read before saving so a manual genre set while the lookup was in flight is never lost (AGENTS 7.1).
+        val merged = TrackMetadataEntity.mergeWithAutomatic(dao.get(track.trackKey), automatic)
+        dao.save(merged)
+        return merged
     }
 
     @Synchronized

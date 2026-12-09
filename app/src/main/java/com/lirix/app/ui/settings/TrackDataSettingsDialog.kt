@@ -68,7 +68,14 @@ fun TrackDataSettingsDialog(settings: TrackMetadataSettings, onDismiss: () -> Un
                     supportingText = { Text(stringResource(if (keyValid) R.string.track_data_lastfm_hint else R.string.track_data_lastfm_invalid)) })
                 TextButton(onClick = {
                     scope.launch {
-                        withContext(Dispatchers.IO) { AppDatabase.getInstance(context.applicationContext).trackMetadataDao().clear() }
+                        withContext(Dispatchers.IO) {
+                            val dao = AppDatabase.getInstance(context.applicationContext).trackMetadataDao()
+                            // Clear downloaded catalogue cache while preserving user-entered manual genres (AGENTS 7.1).
+                            dao.getAll().forEach { row ->
+                                val kept = com.lirix.app.storage.TrackMetadataEntity.stripAutomaticCatalogData(row)
+                                if (kept == null) dao.deleteByKey(row.trackKey) else dao.save(kept)
+                            }
+                        }
                         cleared = true
                     }
                 }) { Text(stringResource(if (cleared) R.string.track_data_cleared else R.string.track_data_clear)) }

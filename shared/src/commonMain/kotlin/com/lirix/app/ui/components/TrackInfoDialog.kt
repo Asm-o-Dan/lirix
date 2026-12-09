@@ -108,6 +108,7 @@ fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: S
                     metadata: kotlinx.coroutines.flow.Flow<com.lirix.app.storage.TrackMetadataEntity?>? = null,
                     metadataEnabled: Boolean = false,
                     artwork: (@Composable () -> Unit)? = null,
+                    onSaveManualGenre: ((String) -> Unit)? = null,
                     onDismiss: () -> Unit) {
     val c = LirixThemeTokens.colors
     val uri = LocalUriHandler.current
@@ -160,7 +161,9 @@ fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: S
             }
         }
         error?.let { Note(it) }
-        if (metadata != null) TrackMetadataSection(trackMetadata, metadataEnabled, Modifier.padding(top = 4.dp))
+        if (metadata != null || onSaveManualGenre != null) {
+            TrackMetadataSection(trackMetadata, metadataEnabled, Modifier.padding(top = 4.dp), onSaveManualGenre = onSaveManualGenre)
+        }
         Spacer(Modifier.height(16.dp))
     }
 }

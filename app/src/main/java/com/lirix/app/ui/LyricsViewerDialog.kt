@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -327,7 +328,19 @@ fun LyricsViewerDialog(
             catch (_: Exception) { null }
         }
         com.lirix.app.ui.components.TrackInfoDialog(track, db.lyricsDao(), db.songTranslationDao(),
+            metadata = remember(track.trackKey) { db.trackMetadataDao().observe(track.trackKey) },
+            metadataEnabled = com.lirix.app.feature.metadata.TrackMetadataSettings.of(context).enabled.collectAsState().value,
             artwork = com.lirix.app.ui.components.rememberTrackInfoArtwork(storedArtUri),
+            onSaveManualGenre = { raw ->
+                val boundKey = track.trackKey
+                scope.launch(Dispatchers.IO) {
+                    val dao = db.trackMetadataDao()
+                    val updated = com.lirix.app.storage.TrackMetadataEntity.applyManualGenre(
+                        dao.get(boundKey), boundKey, raw, System.currentTimeMillis()
+                    )
+                    if (updated == null) dao.deleteByKey(boundKey) else dao.save(updated)
+                }
+            },
             onDismiss = { infoOpen = false })
     }
 }

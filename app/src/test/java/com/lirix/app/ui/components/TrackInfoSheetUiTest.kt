@@ -29,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.lirix.app.storage.LyricsAttribution
 import com.lirix.app.storage.LyricsCacheEntity
@@ -232,5 +234,35 @@ class TrackInfoSheetUiTest {
         rule.onNodeWithText(hubId, substring = true).assertDoesNotExist()
         rule.onNodeWithTag("track-info-link").assert(hasContentDescription("Open source: hub.example.org"))
         rule.onNodeWithText("Close").assertExists()
+    }
+
+    @Test fun manualGenreCanBeEditedInlineInTrackInfoSheet() {
+        var currentMeta by mutableStateOf<TrackMetadataEntity?>(metadata)
+        var lastSavedRaw: String? = null
+        rule.setContent {
+            LirixTheme(AppThemeType.OBSIDIAN_PULSE) {
+                TrackInfoDialog(
+                    track = track,
+                    lyricsDao = lyrics(cache),
+                    translationsDao = translations(emptyList()),
+                    metadata = flowOf(currentMeta),
+                    metadataEnabled = true,
+                    onSaveManualGenre = { raw ->
+                        lastSavedRaw = raw
+                        currentMeta = TrackMetadataEntity.applyManualGenre(currentMeta, track.trackKey, raw, now = 42L)
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+        rule.onNodeWithTag("track-info-edit-genre").performScrollTo().assertHeightIsAtLeast(48.dp)
+            .assert(hasText("Изменить жанр")).performClick()
+        rule.onNodeWithTag("track-info-genre-input").performScrollTo().performTextClearance()
+        rule.onNodeWithTag("track-info-genre-input").performTextInput("Post-Punk, Indie")
+        rule.onNodeWithTag("track-info-genre-save").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals("Post-Punk, Indie", lastSavedRaw)
+        rule.onNode(hasContentDescription("Жанр: Post-Punk, Indie")).assertExists()
+        rule.onNodeWithText("Жанр указан вами", substring = true).performScrollTo().assertExists()
     }
 }

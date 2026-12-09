@@ -1287,6 +1287,16 @@ fun NowPlayingScreen(
                 metadata = remember(track.trackKey) { db.trackMetadataDao().observe(track.trackKey) },
                 metadataEnabled = com.lirix.app.feature.metadata.TrackMetadataSettings.of(context).enabled.collectAsState().value,
                 artwork = com.lirix.app.ui.components.rememberTrackInfoArtwork(track.albumArtUri),
+                onSaveManualGenre = { raw ->
+                    val boundKey = track.trackKey
+                    scope.launch(Dispatchers.IO) {
+                        val dao = db.trackMetadataDao()
+                        val updated = com.lirix.app.storage.TrackMetadataEntity.applyManualGenre(
+                            dao.get(boundKey), boundKey, raw, System.currentTimeMillis()
+                        )
+                        if (updated == null) dao.deleteByKey(boundKey) else dao.save(updated)
+                    }
+                },
                 onDismiss = { infoTrack = null })
         }
 

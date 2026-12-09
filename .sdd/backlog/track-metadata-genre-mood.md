@@ -21,4 +21,11 @@ added: 2026-11-13
 
 ## Итог — 2026-11-14
 
-Реализовано: specs/media-core/track_metadata_and_avatar_v1.md (Room v16, загрузка по согласию, раздел в «О треке», профиль с аватаром в «Итогах»). Не сделано и остаётся здесь: ручная правка жанра, перенос метаданных в архив, Desktop, замер доли найденных жанров на реальной медиатеке, проверка на устройстве.
+Реализовано: specs/media-core/track_metadata_and_avatar_v1.md (Room v16, загрузка по согласию, раздел в «О треке», профиль с аватаром в «Итогах»).
+
+## Итог среза 1 (`LRX-04`) — 2026-12-09
+
+Реализовано локально (без миграций Room v16):
+- **Ручная правка жанра с приоритетом над автоматикой (AGENTS 7.1):** `TrackMetadataEntity` (`genre=user` в `sources`, `parseManualGenres`, `applyManualGenre`, `mergeWithAutomatic`, `stripAutomaticCatalogData`), inline-редактор жанра в `TrackMetadataSection` / `TrackInfoDialog` (`NowPlayingScreen`, `LyricsViewerDialog`) с RU/EN строками в `UiMessageCatalog`, защита от перезаписи в `TrackMetadataCoordinator.lookup` (вкл. гонку во время HTTP-запроса и исходы `NOT_FOUND`/`AMBIGUOUS`) и сохранение ручных жанров при очистке кеша каталогов в `TrackDataSettingsDialog`.
+- **Перенос `track_metadata` в экспорт/импорт архива (`LibraryArchive.kt`):** поле `LibrarySnapshot.trackMetadata` с `@EncodeDefault(EncodeDefault.Mode.NEVER)` (100 % обратная совместимость SHA-256 старых архивов v1/v2), валидация, слияние `mergeTrackMetadata` (приоритет ручного жанра над автоматическим + сохранение непустых полей каталогов + `FOUND` выше `NOT_FOUND`/`AMBIGUOUS`), запись/чтение в `snapshot` и `merge`.
+- **Остаётся в бэклоге:** Desktop-загрузка/настройки метаданных, замер доли найденных жанров на реальной медиатеке и проверка на физическом устройстве (`NOT RUN`).

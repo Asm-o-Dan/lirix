@@ -587,6 +587,11 @@ object UiMessageCatalog {
         "Живое исполнение" to "Liveness",
         "Речь" to "Speechiness",
         "Данные каталогов: {0}. Оценки звучания рассчитаны автоматически и могут ошибаться." to "Catalogue data: {0}. Sound estimates are computed automatically and can be wrong.",
+        "Жанр указан вами" to "Genre set by you",
+        "Жанр указан вами · Данные каталогов: {0}. Оценки звучания рассчитаны автоматически и могут ошибаться." to "Genre set by you · Catalogue data: {0}. Sound estimates are computed automatically and can be wrong.",
+        "Изменить жанр" to "Edit genre",
+        "Указать жанр" to "Set genre",
+        "Например: Rock, Indie" to "e.g. Rock, Indie",
         "Данные о треке" to "Track data",
         // Track info ledger: row labels and values of the editorial sheet.
         "Источник" to "Source",

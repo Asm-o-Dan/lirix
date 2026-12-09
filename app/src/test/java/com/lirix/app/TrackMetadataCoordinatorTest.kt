@@ -236,4 +236,86 @@ class TrackMetadataCoordinatorTest {
             }
         } finally { context.deleteDatabase(name) }
     }
+
+    @Test fun manualGenreIsPreservedWhenAutomaticLookupRunsAndMergesCatalogFields() = runBlocking<Unit> {
+        val manual = TrackMetadataEntity.applyManualGenre(null, "k", "Post-Punk", now = 500L)!!
+        db.trackMetadataDao().save(manual)
+
+        answer = { found }
+        val c = coordinator()
+        val merged = c.lookup(track(), 261_000, networkAllowed = true)!!
+        assertEquals(listOf("Post-Punk"), merged.genreList())
+        assertTrue(merged.hasManualGenre())
+        assertEquals(2018, merged.releaseYear)
+        assertEquals(165.887, merged.bpm!!, 1e-9)
+        assertEquals("user", merged.sourceMap()["genre"])
+        assertEquals("reccobeats", merged.sourceMap()["features"])
+
+        // Once catalogue fields are loaded, subsequent lookups do not re-query.
+        now += 30L * 24 * 60 * 60 * 1000
+        assertNull(c.lookup(track(), 261_000, networkAllowed = true))
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun manualGenreSurvivesNotFoundLookupAndCatalogCacheClear() = runBlocking<Unit> {
+        val manual = TrackMetadataEntity.applyManualGenre(null, "k", "Ambient", now = 500L)!!
+        db.trackMetadataDao().save(manual)
+        db.trackMetadataDao().save(TrackMetadataEntity("auto", TrackMetadataStatus.FOUND.name, genres = "Pop", sources = "genre=itunes", fetchedAt = 500L))
+
+        answer = { MetadataOutcome.NotFound }
+        val c = coordinator()
+        val afterNotFound = c.lookup(track(), 0, networkAllowed = true)!!
+        assertEquals(TrackMetadataStatus.FOUND.name, afterNotFound.status)
+        assertEquals(listOf("Ambient"), afterNotFound.genreList())
+        assertTrue(afterNotFound.hasManualGenre())
+
+        // Respects 7-day retry cooldown after negative catalogue answer.
+        now += 3L * 24 * 60 * 60 * 1000
+        assertNull(c.lookup(track(), 0, networkAllowed = true))
+        assertEquals(1, asked.size)
+
+        // Stripping downloaded catalogue cache preserves manual genre and removes auto-only rows.
+        db.trackMetadataDao().getAll().forEach { row ->
+            val kept = TrackMetadataEntity.stripAutomaticCatalogData(row)
+            if (kept == null) db.trackMetadataDao().deleteByKey(row.trackKey) else db.trackMetadataDao().save(kept)
+        }
+        assertNull(db.trackMetadataDao().get("auto"))
+        assertEquals(listOf("Ambient"), db.trackMetadataDao().get("k")!!.genreList())
+    }
+
+    @Test fun archiveSnapshotAndMergeTransfersTrackMetadataBetweenDatabases() = runBlocking<Unit> {
+        val otherDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val t = track()
+            db.musicDao().insertOrUpdateTrack(t)
+            val manual = TrackMetadataEntity.applyManualGenre(null, t.trackKey, "Shoegaze", now = 100L)!!
+            db.trackMetadataDao().save(manual)
+
+            // Destination database already has an automatic genre + audio features for the same track.
+            otherDb.musicDao().insertOrUpdateTrack(t)
+            otherDb.trackMetadataDao().save(
+                TrackMetadataEntity(
+                    trackKey = t.trackKey,
+                    status = TrackMetadataStatus.FOUND.name,
+                    genres = "Rock",
+                    releaseYear = 2018,
+                    bpm = 140.0,
+                    sources = "genre=itunes;features=reccobeats",
+                    fetchedAt = 999L
+                )
+            )
+
+            val encoded = LibraryArchives.encode(LibraryArchives.snapshot(db), "android")
+            val decoded = LibraryArchives.decode(encoded)
+            LibraryArchives.merge(otherDb, decoded.data)
+
+            val merged = otherDb.trackMetadataDao().get(t.trackKey)!!
+            assertTrue(merged.hasManualGenre())
+            assertEquals(listOf("Shoegaze"), merged.genreList())
+            assertEquals(2018, merged.releaseYear)
+            assertEquals(140.0, merged.bpm!!, 1e-9)
+        } finally {
+            otherDb.close()
+        }
+    }
 }

@@ -3,18 +3,23 @@ package com.lirix.app.storage
 import com.lirix.app.storage.blacklist.BlacklistRuleEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class LibrarySnapshot(
     val tracks: List<TrackEntity> = emptyList(), val sessions: List<ListeningSessionEntity> = emptyList(),
     val lyrics: List<LyricsCacheEntity> = emptyList(), val achievements: List<AchievementEntity> = emptyList(),
     val blacklist: List<BlacklistRuleEntity> = emptyList(), val sourceRules: List<CustomLyricsRuleEntity> = emptyList(),
-    val rejections: List<LyricsRejectionEntity> = emptyList()
+    val rejections: List<LyricsRejectionEntity> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val trackMetadata: List<TrackMetadataEntity> = emptyList()
 )
 @Serializable
 data class LibraryArchive(val version: Int = 2, val origin: String, val exportedAt: Long,
@@ -39,11 +44,13 @@ object LibraryArchives {
         require(archive.checksum.equals(checksum(archive.data), true)) { "Контрольная сумма архива не совпадает" }
         return archive
     }
+    private val validMetadataStatuses = TrackMetadataStatus.entries.map { it.name }.toSet()
     private fun validate(data: LibrarySnapshot) {
-        require(data.tracks.size <= 100_000 && data.sessions.size <= 500_000 && data.lyrics.size <= 100_000) { "Слишком много записей в архиве" }
+        require(data.tracks.size <= 100_000 && data.sessions.size <= 500_000 && data.lyrics.size <= 100_000 && data.trackMetadata.size <= 100_000) { "Слишком много записей в архиве" }
         require(data.tracks.all { it.trackKey.isNotBlank() && it.trackKey.length <= 256 && it.title.isNotBlank() && it.playCount >= 0 && it.totalDurationMs >= 0 }) { "Некорректные треки в архиве" }
         require(data.sessions.all { it.trackKey.isNotBlank() && it.durationMs >= 0 && it.endTimeMs >= it.startTimeMs }) { "Некорректные сессии в архиве" }
         require(data.sourceRules.all { it.ruleJson.length <= 500_000 }) { "Слишком большое правило источника" }
+        require(data.trackMetadata.all { it.trackKey.isNotBlank() && it.trackKey.length <= 256 && it.status in validMetadataStatuses && it.sources.length <= 512 && (it.genres?.length ?: 0) <= 512 }) { "Некорректные метаданные треков в архиве" }
     }
     private const val NOTES_SEPARATOR = "\n\n── С другого устройства ──\n"
     fun mergeNotes(local: String, incoming: String): String = (local.split(NOTES_SEPARATOR) + incoming.split(NOTES_SEPARATOR))
@@ -62,6 +69,99 @@ object LibraryArchives {
         }
     }
     private fun identity(session: ListeningSessionEntity) = Triple(session.trackKey, session.sourcePackage, session.startTimeMs)
+
+    /**
+     * Merges track metadata across devices/archives (LRX-04, AGENTS 7.1):
+     * - A manual user genre (`genre=user`) always takes precedence over automatic catalogue genres.
+     * - If both sides have a manual genre, the newer edit wins (tie keeps local).
+     * - Among automatic rows, `FOUND` beats `NOT_FOUND` / `AMBIGUOUS`; otherwise newer wins,
+     *   filling missing fields from the secondary row.
+     */
+    internal fun mergeTrackMetadata(local: TrackMetadataEntity?, incoming: TrackMetadataEntity): TrackMetadataEntity {
+        if (local == null) return incoming
+        val localManual = local.hasManualGenre()
+        val incomingManual = incoming.hasManualGenre()
+        return when {
+            localManual && !incomingManual -> {
+                val base = if (incoming.status == TrackMetadataStatus.FOUND.name) {
+                    combineFields(primary = local, secondary = incoming, preferPrimaryGenres = true)
+                } else local
+                ensureManualGenre(base, local.genres, maxOf(local.fetchedAt, incoming.fetchedAt))
+            }
+            !localManual && incomingManual -> {
+                val base = if (local.status == TrackMetadataStatus.FOUND.name) {
+                    combineFields(primary = incoming, secondary = local, preferPrimaryGenres = true)
+                } else incoming
+                ensureManualGenre(base, incoming.genres, maxOf(local.fetchedAt, incoming.fetchedAt))
+            }
+            localManual && incomingManual -> {
+                val incomingNewer = incoming.fetchedAt > local.fetchedAt
+                val primary = if (incomingNewer) incoming else local
+                val secondary = if (incomingNewer) local else incoming
+                ensureManualGenre(
+                    combineFields(primary = primary, secondary = secondary, preferPrimaryGenres = true),
+                    primary.genres,
+                    maxOf(local.fetchedAt, incoming.fetchedAt)
+                )
+            }
+            else -> {
+                val localFound = local.status == TrackMetadataStatus.FOUND.name
+                val incomingFound = incoming.status == TrackMetadataStatus.FOUND.name
+                when {
+                    localFound && !incomingFound -> local
+                    !localFound && incomingFound -> incoming
+                    localFound && incomingFound -> {
+                        val incomingNewer = incoming.fetchedAt > local.fetchedAt
+                        val primary = if (incomingNewer) incoming else local
+                        val secondary = if (incomingNewer) local else incoming
+                        combineFields(primary = primary, secondary = secondary, preferPrimaryGenres = true)
+                    }
+                    else -> if (incoming.fetchedAt > local.fetchedAt) incoming else local
+                }
+            }
+        }
+    }
+
+    private fun combineFields(
+        primary: TrackMetadataEntity,
+        secondary: TrackMetadataEntity,
+        preferPrimaryGenres: Boolean
+    ): TrackMetadataEntity {
+        val mergedSources = TrackMetadataEntity.parseSources(secondary.sources).toMutableMap()
+        mergedSources.putAll(TrackMetadataEntity.parseSources(primary.sources))
+        return primary.copy(
+            status = TrackMetadataStatus.FOUND.name,
+            genres = if (preferPrimaryGenres) primary.genres ?: secondary.genres else secondary.genres ?: primary.genres,
+            releaseYear = primary.releaseYear ?: secondary.releaseYear,
+            durationMs = primary.durationMs ?: secondary.durationMs,
+            isrc = primary.isrc ?: secondary.isrc,
+            bpm = primary.bpm ?: secondary.bpm,
+            musicalKey = primary.musicalKey ?: secondary.musicalKey,
+            musicalMode = primary.musicalMode ?: secondary.musicalMode,
+            energy = primary.energy ?: secondary.energy,
+            valence = primary.valence ?: secondary.valence,
+            danceability = primary.danceability ?: secondary.danceability,
+            acousticness = primary.acousticness ?: secondary.acousticness,
+            instrumentalness = primary.instrumentalness ?: secondary.instrumentalness,
+            liveness = primary.liveness ?: secondary.liveness,
+            speechiness = primary.speechiness ?: secondary.speechiness,
+            loudnessDb = primary.loudnessDb ?: secondary.loudnessDb,
+            tags = primary.tags ?: secondary.tags,
+            sources = TrackMetadataEntity.formatSources(mergedSources),
+            fetchedAt = maxOf(primary.fetchedAt, secondary.fetchedAt)
+        )
+    }
+
+    private fun ensureManualGenre(entity: TrackMetadataEntity, manualGenres: String?, fetchedAt: Long): TrackMetadataEntity {
+        val sources = TrackMetadataEntity.parseSources(entity.sources).toMutableMap()
+        sources[TrackMetadataEntity.GENRE_SOURCE_KEY] = TrackMetadataEntity.MANUAL_GENRE_SOURCE
+        return entity.copy(
+            status = TrackMetadataStatus.FOUND.name,
+            genres = manualGenres,
+            sources = TrackMetadataEntity.formatSources(sources),
+            fetchedAt = fetchedAt
+        )
+    }
 
     fun plan(local: LibrarySnapshot, incoming: LibrarySnapshot, preferIncomingLyrics: Boolean = false): LibraryMergePlan {
         validate(local); validate(incoming)
@@ -140,8 +240,13 @@ object LibraryArchives {
         }
         fun <T> keepLocal(a: List<T>, b: List<T>, key: (T) -> String) = (b + a).associateBy(key).values.toList()
         val rejections = (local.rejections + incoming.rejections).groupBy { it.trackKey to it.sourceId }.values.map { group -> group.maxBy { it.rejectedAt } }
+        val metadata = local.trackMetadata.associateBy { it.trackKey }.toMutableMap()
+        for (incomingMeta in incoming.trackMetadata) {
+            metadata[incomingMeta.trackKey] = mergeTrackMetadata(metadata[incomingMeta.trackKey], incomingMeta)
+        }
         return LibraryMergePlan(LibrarySnapshot(tracks.values.toList(), sessionList, lyrics.values.toList(), achievements.values.toList(),
-            keepLocal(local.blacklist, incoming.blacklist) { it.id }, keepLocal(local.sourceRules, incoming.sourceRules) { it.id }, rejections), newTracks, newSessions, conflicts, updated)
+            keepLocal(local.blacklist, incoming.blacklist) { it.id }, keepLocal(local.sourceRules, incoming.sourceRules) { it.id }, rejections,
+            metadata.values.toList()), newTracks, newSessions, conflicts, updated)
     }
 
     suspend fun snapshot(database: AppDatabase): LibrarySnapshot = withContext(Dispatchers.IO) {
@@ -149,7 +254,7 @@ object LibraryArchives {
     }
     private suspend fun readSnapshot(db: AppDatabase) = LibrarySnapshot(db.musicDao().getAllTracks(), db.musicDao().getAllSessions(),
         db.lyricsDao().getAllLyrics(), db.achievementDao().getAllAchievements(), db.blacklistDao().getAllRules(),
-        db.lyricsDao().getAllRules(), db.lyricsDao().getAllRejections())
+        db.lyricsDao().getAllRules(), db.lyricsDao().getAllRejections(), db.trackMetadataDao().getAll())
 
     suspend fun merge(database: AppDatabase, incoming: LibrarySnapshot, preferIncomingLyrics: Boolean = false): LibraryMergePlan = withContext(Dispatchers.IO) {
         database.libraryTransaction {
@@ -162,6 +267,7 @@ object LibraryArchives {
             plan.data.blacklist.forEach { database.blacklistDao().insertRule(it) }
             plan.data.sourceRules.forEach { lyrics.saveRule(it) }
             plan.data.rejections.forEach { lyrics.insertRejection(it) }
+            plan.data.trackMetadata.forEach { database.trackMetadataDao().save(it) }
             plan
         }
     }
