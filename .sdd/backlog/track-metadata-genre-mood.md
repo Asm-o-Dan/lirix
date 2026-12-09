@@ -28,4 +28,10 @@ added: 2026-11-13
 Реализовано локально (без миграций Room v16):
 - **Ручная правка жанра с приоритетом над автоматикой (AGENTS 7.1):** `TrackMetadataEntity` (`genre=user` в `sources`, `parseManualGenres`, `applyManualGenre`, `mergeWithAutomatic`, `stripAutomaticCatalogData`), inline-редактор жанра в `TrackMetadataSection` / `TrackInfoDialog` (`NowPlayingScreen`, `LyricsViewerDialog`) с RU/EN строками в `UiMessageCatalog`, защита от перезаписи в `TrackMetadataCoordinator.lookup` (вкл. гонку во время HTTP-запроса и исходы `NOT_FOUND`/`AMBIGUOUS`) и сохранение ручных жанров при очистке кеша каталогов в `TrackDataSettingsDialog`.
 - **Перенос `track_metadata` в экспорт/импорт архива (`LibraryArchive.kt`):** поле `LibrarySnapshot.trackMetadata` с `@EncodeDefault(EncodeDefault.Mode.NEVER)` (100 % обратная совместимость SHA-256 старых архивов v1/v2), валидация, слияние `mergeTrackMetadata` (приоритет ручного жанра над автоматическим + сохранение непустых полей каталогов + `FOUND` выше `NOT_FOUND`/`AMBIGUOUS`), запись/чтение в `snapshot` и `merge`.
-- **Остаётся в бэклоге:** Desktop-загрузка/настройки метаданных, замер доли найденных жанров на реальной медиатеке и проверка на физическом устройстве (`NOT RUN`).
+
+## Итог среза 2 (`LRX-04`, Desktop) — 2026-12-09
+
+Реализовано локально в `:desktop`:
+- `DesktopTrackMetadataSettings` (выключено по умолчанию, валидация 32-hex ключа Last.fm) и `DesktopTrackMetadataCoordinator` (задержка 20 с, лимит 30/час, 7 дней повтора, отзыв согласия в полёте, строгий приоритет ручного жанра AGENTS 7.1, фиксация `trackKey` AGENTS 7.2, очистка кеша каталогов с сохранением ручных жанров).
+- Интеграция в `Main.kt` (запрос только для активно играющего трека, без фоновой массовой выгрузки) и `DesktopWorkspace.kt` (раздел «Данные о треках» в настройках + передача `metadata` и `onSaveManualGenre` в общий `TrackInfoDialog`).
+- **Остаётся в бэклоге:** замер доли найденных жанров на реальной медиатеке и проверка на физическом устройстве / живой Desktop-сессии (`NOT RUN`).

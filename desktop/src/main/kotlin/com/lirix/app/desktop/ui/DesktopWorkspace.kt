@@ -47,7 +47,9 @@ fun DesktopWorkspace(
     onEditHud: () -> Unit, onMini: () -> Unit, audioLevels: AudioLevels?,
     helpVisible: Boolean, onHelp: (Boolean) -> Unit, hotkeyFailures: List<String>,
     drafts: DesktopDraftStore = remember { DesktopDraftStore() },
-    automaticTranslations: com.lirix.app.translations.AutomaticSongTranslations? = null
+    automaticTranslations: com.lirix.app.translations.AutomaticSongTranslations? = null,
+    metadataSettings: com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings? = null,
+    metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null
 ) {
     val languagePreferences = remember { com.lirix.app.desktop.i18n.DesktopLanguageSettings.preferences }
     var languageDialog by remember { mutableStateOf(false) }
@@ -172,7 +174,8 @@ fun DesktopWorkspace(
                         else notesDrafts[key] = value
                     })
                 2 -> DesktopWrappedPanel(tracks, sessions, achievements) { message = it }
-                3 -> DesktopSettingsPanel(rules, tracks, hudSettings, onHudSettings, repository, selectedTheme, onTheme, onEditHud)
+                3 -> DesktopSettingsPanel(rules, tracks, hudSettings, onHudSettings, repository, selectedTheme, onTheme, onEditHud,
+                    metadataSettings = metadataSettings, metadataCoordinator = metadataCoordinator)
             }
             }
             DesktopPersistentPlayer(playback, ingress, audioLevels)
@@ -181,8 +184,24 @@ fun DesktopWorkspace(
     if (themeDialog) ThemeSelectionDialog(selectedTheme, onTheme) { themeDialog = false }
     infoTrack?.let { track ->
         val language = automaticTranslations?.language?.collectAsState()?.value ?: "ru"
+        val metadataEnabled = metadataSettings?.enabled?.collectAsState()?.value ?: false
         com.lirix.app.ui.components.TrackInfoDialog(track, repository.database.lyricsDao(), repository.database.songTranslationDao(),
-            language = language, onDismiss = { infoTrack = null })
+            language = language,
+            metadata = remember(track.trackKey) { repository.database.trackMetadataDao().observe(track.trackKey) },
+            metadataEnabled = metadataEnabled,
+            onSaveManualGenre = { raw ->
+                val boundKey = track.trackKey
+                repository.perform {
+                    if (metadataCoordinator != null) {
+                        metadataCoordinator.saveManualGenre(boundKey, raw)
+                    } else {
+                        val dao = repository.database.trackMetadataDao()
+                        val updated = TrackMetadataEntity.applyManualGenre(dao.get(boundKey), boundKey, raw, System.currentTimeMillis())
+                        if (updated == null) dao.deleteByKey(boundKey) else dao.save(updated)
+                    }
+                }
+            },
+            onDismiss = { infoTrack = null })
     }
     editor?.let { track -> DesktopLyricsEditor(track, repository, drafts.lyricsFor(track), onDismiss = { drafts.lyrics.remove(track.trackKey); editor = null }) { plain, lrc, chords ->
         lyricsService.saveUserLyrics(track.trackKey, track.title, track.artist, plain, lrc, chords)
@@ -353,7 +372,9 @@ internal fun ChoiceDropdown(label: String, selected: String, options: List<Strin
 
 @Composable
 private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<TrackEntity>, hud: HudSettings,
-    onHud: (HudSettings) -> Unit, repository: DesktopLibraryRepository, theme: AppThemeType, onTheme: (AppThemeType) -> Unit, onEditHud: () -> Unit) {
+    onHud: (HudSettings) -> Unit, repository: DesktopLibraryRepository, theme: AppThemeType, onTheme: (AppThemeType) -> Unit, onEditHud: () -> Unit,
+    metadataSettings: com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings? = null,
+    metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null) {
     val c = LirixThemeTokens.colors
     var pattern by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(BlacklistRuleType.ARTIST) }
@@ -362,6 +383,75 @@ private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Настройки"), color = c.textPrimary, fontSize = 28.sp)
         ChoiceDropdown(com.lirix.app.ui.i18n.LirixStrings.message("Тема"), theme.title, AppThemeType.entries.map { it.title }) { label -> onTheme(AppThemeType.entries.first { it.title == label }) }
+        if (metadataSettings != null) {
+            val metadataEnabled by metadataSettings.enabled.collectAsState()
+            val storedKey by metadataSettings.lastFmKey.collectAsState()
+            var keyDraft by remember(storedKey) { mutableStateOf(storedKey) }
+            var keySaved by remember { mutableStateOf(false) }
+            var cacheCleared by remember { mutableStateOf(false) }
+            val keyValid = keyDraft.isBlank() || com.lirix.app.metadata.TrackMetadataResolver.lastFmKeyPattern.matches(keyDraft.trim())
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            Text(com.lirix.app.ui.i18n.LirixStrings.message("Данные о треках"), color = c.textPrimary, fontSize = 22.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Switch(checked = metadataEnabled, onCheckedChange = { metadataSettings.setEnabled(it) })
+                Text(com.lirix.app.ui.i18n.LirixStrings.message("Загружать данные о треках из каталогов"), color = c.textPrimary)
+            }
+            Text(
+                com.lirix.app.ui.i18n.LirixStrings.message("Включается только по вашему желанию. Для трека, который играет дольше 20 с, запрашиваются жанр, год, темп и шкалы звучания (не чаще 30 запросов в час; наружу уходят только название и исполнитель, вся медиатека не выгружается)."),
+                color = c.textSecondary
+            )
+            OutlinedTextField(
+                value = keyDraft,
+                onValueChange = { keyDraft = it.take(40); keySaved = false },
+                singleLine = true,
+                isError = !keyValid,
+                label = { Text(com.lirix.app.ui.i18n.LirixStrings.message("Ключ API Last.fm (необязательно)")) },
+                supportingText = {
+                    Text(
+                        com.lirix.app.ui.i18n.LirixStrings.message(
+                            if (keyValid) "Нужен только для тегов настроения (32 шестнадцатеричных знака)."
+                            else "Ключ должен состоять из 32 шестнадцатеричных знаков."
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    enabled = keyValid && keyDraft.trim() != storedKey,
+                    onClick = {
+                        metadataSettings.setLastFmKey(keyDraft)
+                        keySaved = true
+                    }
+                ) {
+                    Text(com.lirix.app.ui.i18n.LirixStrings.message(if (keySaved) "Ключ сохранён" else "Сохранить ключ"))
+                }
+                TextButton(
+                    onClick = {
+                        repository.perform {
+                            if (metadataCoordinator != null) {
+                                metadataCoordinator.clearDownloadedCache()
+                            } else {
+                                val dao = repository.database.trackMetadataDao()
+                                dao.getAll().forEach { row ->
+                                    val kept = TrackMetadataEntity.stripAutomaticCatalogData(row)
+                                    if (kept == null) dao.deleteByKey(row.trackKey) else dao.save(kept)
+                                }
+                            }
+                            cacheCleared = true
+                        }
+                    }
+                ) {
+                    Text(
+                        com.lirix.app.ui.i18n.LirixStrings.message(
+                            if (cacheCleared) "Загруженные данные очищены (ручные жанры сохранены)"
+                            else "Очистить загруженные данные"
+                        )
+                    )
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        }
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Оверлей"), color = c.textPrimary, fontSize = 22.sp)
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Перемещайте за заголовок, меняйте размер за правый нижний угол. Ctrl+Alt+L переключает настройку и сквозной клик."), color = c.textSecondary)
         Button(onClick = onEditHud) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Переместить и изменить размер")) }

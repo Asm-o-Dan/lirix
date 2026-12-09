@@ -54,6 +54,8 @@ fun main() = application {
     val lyricsService = remember { DesktopLyricsService(coroutineScope, repository) }
     val translationProvider = remember { com.lirix.app.translations.SongTranslationProviders() }
     val automaticTranslations = remember { com.lirix.app.translations.AutomaticSongTranslations(database.songTranslationDao(), translationProvider::find, preferences = com.lirix.app.platform.JvmTranslationLanguagePreferences(), searchLanguage = translationProvider::findLanguage) }
+    val metadataSettings = remember { com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings() }
+    val metadataCoordinator = remember { com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator.create(database.trackMetadataDao(), metadataSettings) }
 
     var isMainWindowVisible by remember { mutableStateOf(true) }
     var isHudVisible by remember { mutableStateOf(false) }
@@ -88,6 +90,21 @@ fun main() = application {
     LaunchedEffect(translationLanguage, translationKey, playback?.title, playback?.artist) {
         val track = playback
         if (track != null && translationKey != null) automaticTranslations.resolve(translationKey, track.title, track.artist)
+    }
+    val metadataEnabled by metadataSettings.enabled.collectAsState()
+    LaunchedEffect(metadataEnabled, translationKey, playback?.isPlaying, playback?.title, playback?.artist, playback?.album) {
+        val snap = playback
+        val activeTrack = if (snap != null && translationKey != null) {
+            val parsed = com.lirix.app.feature.music.MusicTrackParser.parseTrackMetadata(snap.title, snap.artist, snap.title, snap.artist)
+            com.lirix.app.storage.TrackEntity(
+                trackKey = translationKey,
+                title = parsed.title,
+                artist = parsed.artist,
+                album = snap.album,
+                sourcePackage = snap.packageName
+            )
+        } else null
+        metadataCoordinator.onPlaybackChanged(coroutineScope, activeTrack, snap?.isPlaying == true, snap?.durationMs ?: 0L)
     }
     val hotkeysManager = remember {
         fun action(block: () -> Unit): () -> Unit = { coroutineScope.launch { block() }; Unit }
@@ -141,6 +158,7 @@ fun main() = application {
         hotkeysManager.start()
 
         onDispose {
+            metadataCoordinator.cancelPending()
             runBlocking(Dispatchers.IO) { repository.flush() }
             connectServer.stop()
             hotkeysManager.stop()
@@ -208,7 +226,8 @@ fun main() = application {
                         DesktopWorkspace(repository, lyricsService, playback, ingressProvider, lyricsState,
                             selectedTheme, themeStore::setTheme, isHudVisible, { isHudVisible = !isHudVisible },
                             hudSettings, hudStore::update, { hudStore.update(hudSettings.copy(locked = false)); isHudVisible = true },
-                            { isCompactMode = true }, audioLevels, helpVisible, { helpVisible = it }, hotkeyFailures, drafts, automaticTranslations)
+                            { isCompactMode = true }, audioLevels, helpVisible, { helpVisible = it }, hotkeyFailures, drafts, automaticTranslations,
+                            metadataSettings, metadataCoordinator)
                     }
                 }
             }
