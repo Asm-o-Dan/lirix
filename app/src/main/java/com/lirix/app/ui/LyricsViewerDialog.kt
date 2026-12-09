@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -318,6 +319,15 @@ fun LyricsViewerDialog(
             trackKey = MusicFeatureEngine.computeTrackKey(trackTitle, artist, album), title = trackTitle,
             artist = artist, album = album, sourcePackage = event.sourcePackage
         ) }
-        com.lirix.app.ui.components.TrackInfoDialog(track, db.lyricsDao(), db.songTranslationDao(), onDismiss = { infoOpen = false })
+        // The event carries no cover; the stored library row may (a local file, no network).
+        val storedArtUri by produceState<String?>(null, track.trackKey) {
+            value = try {
+                withContext(Dispatchers.IO) { db.musicDao().getTrackByKey(track.trackKey)?.albumArtUri }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { null }
+        }
+        com.lirix.app.ui.components.TrackInfoDialog(track, db.lyricsDao(), db.songTranslationDao(),
+            artwork = com.lirix.app.ui.components.rememberTrackInfoArtwork(storedArtUri),
+            onDismiss = { infoOpen = false })
     }
 }

@@ -3,6 +3,8 @@
     <string name="library_remove">Удалить из медиатеки</string>
     <string name="library_track_actions">Действия для %1$s</string>
     <string name="library_removed_title">Удалённые из медиатеки</string>
+    <string name="library_removed_kicker">Медиатека</string>
+    <string name="library_removed_lead">История, тексты и заметки сохранены. Верните трек, чтобы он снова появился в списке.</string>
     <string name="library_removed_empty">Нет удалённых треков</string>
     <string name="library_removed_missing">Трек недоступен</string>
     <string name="library_restore">Восстановить</string>

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,7 +85,10 @@ fun AlbumArtThumbnail(
     shape: Shape = RoundedCornerShape(10.dp),
     borderColor: Color = AppColors.BorderSubtle,
     contentDescription: String? = null,
-    fallbackIcon: ImageVector = Icons.Default.MusicNote
+    fallbackIcon: ImageVector = Icons.Default.MusicNote,
+    /** Fill of the no-cover placeholder; null keeps the dark AMOLED gradient. */
+    fallbackBackground: Brush? = null,
+    fallbackTint: Color = AppColors.TextSecondary
 ) {
     val bitmap = rememberAlbumArtBitmap(artUri)
 
@@ -104,7 +108,7 @@ fun AlbumArtThumbnail(
                 .size(size)
                 .clip(shape)
                 .background(
-                    Brush.radialGradient(
+                    fallbackBackground ?: Brush.radialGradient(
                         listOf(AppColors.SurfaceLevel3, AppColors.SurfaceLevel1, AppColors.AmoledBlack)
                     )
                 )
@@ -114,7 +118,7 @@ fun AlbumArtThumbnail(
             Icon(
                 imageVector = fallbackIcon,
                 contentDescription = contentDescription,
-                tint = AppColors.TextSecondary,
+                tint = fallbackTint,
                 modifier = Modifier.size(size * 0.45f)
             )
         }
@@ -129,7 +133,9 @@ fun AlbumArtImage(
     shape: Shape = RoundedCornerShape(10.dp),
     borderColor: Color = AppColors.BorderSubtle,
     contentDescription: String? = null,
-    fallbackIcon: ImageVector = Icons.Default.MusicNote
+    fallbackIcon: ImageVector = Icons.Default.MusicNote,
+    fallbackBackground: Brush? = null,
+    fallbackTint: Color = AppColors.TextSecondary
 ) {
     AlbumArtThumbnail(
         artUri = artUri,
@@ -138,6 +144,25 @@ fun AlbumArtImage(
         shape = shape,
         borderColor = borderColor,
         contentDescription = contentDescription,
-        fallbackIcon = fallbackIcon
+        fallbackIcon = fallbackIcon,
+        fallbackBackground = fallbackBackground,
+        fallbackTint = fallbackTint
     )
+}
+
+/**
+ * The large cover slot of «Инфо о треке» ([TrackInfoDialog]) for a cover stored on the device, or
+ * null when the track has none (blank [artUri]) or its file cannot be decoded — the sheet then
+ * shows no picture at all rather than an empty placeholder. Reads only the local file.
+ */
+@Composable
+fun rememberTrackInfoArtwork(artUri: String?): (@Composable () -> Unit)? {
+    if (artUri.isNullOrBlank()) return null
+    rememberAlbumArtBitmap(artUri) ?: return null
+    return remember(artUri) {
+        @Composable {
+            // The sheet frames the picture (corner, hairline); the title already names it for TalkBack.
+            AlbumArtImage(artUri, size = TrackInfoArtworkSize, shape = RectangleShape, borderColor = Color.Transparent)
+        }
+    }
 }

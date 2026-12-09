@@ -1,7 +1,17 @@
 package com.lirix.app.ui.components
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -153,6 +163,58 @@ class TrackInfoSheetUiTest {
         rule.onNodeWithText("Сведения об источниках пока не сохранены").assertExists()
         rule.onNodeWithTag("track-info-link").assertDoesNotExist()
         rule.onNodeWithTag("track-info-close").assertHeightIsAtLeast(48.dp)
+    }
+
+    // ---- Album cover slot ------------------------------------------------------------------------
+
+    private val coverTag = "fixture-cover"
+    private val cover: @androidx.compose.runtime.Composable () -> Unit = {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0xFF3A5F8F)).testTag(coverTag))
+    }
+
+    @Test fun albumCoverIsShownLargeAboveTheHeadingWhenGivenAndOmittedWithout() {
+        var withCover by mutableStateOf(true)
+        rule.setContent {
+            LirixTheme(AppThemeType.OBSIDIAN_PULSE) {
+                TrackInfoDialog(track, lyrics(cache), translations(emptyList()), artwork = if (withCover) cover else null, onDismiss = {})
+            }
+        }
+        val frame = rule.onNodeWithTag("track-info-artwork").assertIsDisplayed()
+            .assertHeightIsAtLeast(150.dp).assertWidthIsAtLeast(150.dp)
+        // The caller's picture fills the frame, and the frame sits above the kicker and the title.
+        val frameBounds = frame.getUnclippedBoundsInRoot()
+        val pictureBounds = rule.onNodeWithTag(coverTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(frameBounds.width.value, pictureBounds.width.value, 1f)
+        assertEquals(frameBounds.height.value, pictureBounds.height.value, 1f)
+        assertTrue(frameBounds.bottom <= heading("ИНФО О ТРЕКЕ").getUnclippedBoundsInRoot().top)
+        assertTrue(frameBounds.bottom <= heading("Nero Forte").getUnclippedBoundsInRoot().top)
+        rule.onNodeWithTag("track-info-close").assertIsDisplayed()
+
+        rule.runOnIdle { withCover = false }
+        rule.onNodeWithTag("track-info-artwork").assertDoesNotExist()
+        rule.onNodeWithTag(coverTag, useUnmergedTree = true).assertDoesNotExist()
+        heading("Nero Forte").assertExists()
+    }
+
+    /** Short landscape window at 200 % font: the cover scrolls with the body, «Закрыть» stays fully in the sheet. */
+    @Config(qualifiers = "ru-w780dp-h360dp-land-xhdpi", fontScale = 2.0f)
+    @Test fun albumCoverNeverPushesCloseOutOfAShortSheetAtDoubleFont() {
+        var closed = 0
+        rule.setContent {
+            LirixTheme(AppThemeType.PAPER_INK) {
+                TrackInfoDialog(track, lyrics(cache), translations(listOf(translationRow())), metadata = flowOf(metadata),
+                    metadataEnabled = true, artwork = cover, onDismiss = { closed++ })
+            }
+        }
+        val sheet = rule.onNodeWithTag("track-info").getUnclippedBoundsInRoot()
+        val close = rule.onNodeWithTag("track-info-close").assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        assertTrue("Sheet taller than the 360 dp window: $sheet", sheet.height.value <= 360f)
+        assertTrue("Close leaves the sheet: close=$close sheet=$sheet", close.top >= sheet.top && close.bottom <= sheet.bottom + 0.5.dp)
+        // The cover is reachable by scrolling, together with the heading and the sources.
+        rule.onNodeWithTag("track-info-artwork").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(150.dp)
+        heading("ДАННЫЕ О ТРЕКЕ").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("track-info-close").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals(1, closed) }
     }
 
     @Config(qualifiers = "en-w360dp-h780dp-xhdpi")

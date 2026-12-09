@@ -141,7 +141,10 @@
     <string name="library_blacklist_button">Blacklist</string>
     <string name="library_empty">Library is empty</string>
     <string name="library_no_results">Nothing found</string>
-    <string name="library_artist_track_count">%1$d tracks</string>
+    <plurals name="library_artist_tracks">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
     <string name="library_track_hidden">Track \"%1$s\" hidden from library</string>
 
     <!-- History Screen -->
@@ -452,8 +455,11 @@
     <string name="library_search_field_artist">Artist</string>
     <string name="library_search_field_text">Lyrics</string>
     <string name="library_search_field_chords">Chords</string>
-    <string name="library_search_fields_all">All fields</string>
-    <string name="library_search_fields_count">Fields (%1$d)</string>
+    <string name="library_search_scope_all">All</string>
+    <string name="library_search_scope_more">%1$s +%2$d</string>
+    <string name="library_search_scope_a11y">Search in: %1$s</string>
+    <string name="library_search_fields_select_all">Select all</string>
+    <string name="library_match_album">Album</string>
     <string name="teach_change_selection">Edit selection</string>
     <string name="teach_preview_selection">Preview selection</string>
     <string name="teach_save_selection">Save for this song</string>

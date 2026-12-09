@@ -63,7 +63,8 @@ import com.lirix.app.ui.theme.LirixThemeTokens
 /*
  * The editorial type system of Lirix sheets (Wrapped, LRC Hub, track info), shared by Android and
  * Desktop: an accent kicker, a serif title, hairline rules, dotted ledgers and one filled action.
- * No backdrop, glow or artwork: hierarchy is carried by type and rules alone.
+ * No backdrop or glow: hierarchy is carried by type and rules alone. The only picture a sheet may
+ * carry is the subject's own artwork (an album cover above the kicker, see [EditorialSheet]).
  */
 
 /** Editorial type scale: heavy tabular numerals, uppercase micro labels, serif titles, sans body. */
@@ -168,6 +169,10 @@ fun EditorialDotLeader(modifier: Modifier = Modifier, color: Color = LirixThemeT
  *
  * A full-width [Dialog] (at most 520 dp) rather than `AlertDialog`: the body can hold a text
  * field, which an `AlertDialog` never lets settle under Robolectric UI tests.
+ *
+ * [artwork] (the subject's own picture, e.g. an album cover) sits above the kicker. A sheet with
+ * artwork always scrolls its heading with the body, so on a short window or at a large font the
+ * picture never pushes the actions out of the sheet.
  */
 @Composable
 fun EditorialSheet(
@@ -179,6 +184,7 @@ fun EditorialSheet(
     dismissible: Boolean = true,
     titleModifier: Modifier = Modifier,
     leadModifier: Modifier = Modifier,
+    artwork: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
@@ -192,8 +198,14 @@ fun EditorialSheet(
             // A short window (landscape phone, large font) scrolls the heading with the body so the
             // actions are never pushed out of the sheet; otherwise the heading stays put. Decided once
             // per sheet: the keyboard shrinking the window must not re-parent a field being typed in.
-            val headerScrolls = remember { maxHeight < COMPACT_SHEET_HEIGHT }
+            // Artwork that arrives later (a cover decoded off the main thread) switches the mode once.
+            val hasArtwork = artwork != null
+            val headerScrolls = remember(hasArtwork) { hasArtwork || maxHeight < COMPACT_SHEET_HEIGHT }
             val header: @Composable ColumnScope.() -> Unit = {
+                artwork?.let {
+                    it()
+                    Spacer(Modifier.height(20.dp))
+                }
                 EditorialKicker(kicker)
                 Spacer(Modifier.height(10.dp))
                 Text(title, style = EditorialType.serif(24.sp), color = colors.textPrimary, modifier = titleModifier.semantics { heading() })

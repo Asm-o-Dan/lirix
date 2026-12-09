@@ -126,6 +126,8 @@ fun AppScaffold(
 ) {
     var currentTab by rememberSaveable { mutableStateOf(AppTab.NOW_PLAYING) }
     var viewingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    /** Player tab to open [viewingTrack] on (chords for a library chord match); consumed once. */
+    var viewingMode by remember { mutableStateOf<NowPlayingMode?>(null) }
     var activeTeachTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var activeTeachUrl by remember { mutableStateOf<String?>(null) }
     var isTeachModeOpen by remember { mutableStateOf(false) }
@@ -286,16 +288,25 @@ fun AppScaffold(
                         onNavigationGestureBlocked = { playerSwipeBlocked = it },
                         onBack = {
                             currentTab = AppTab.LIBRARY
-                        }
+                        },
+                        initialMode = viewingMode,
+                        onInitialModeConsumed = { viewingMode = null }
                     )
                     AppTab.LIBRARY -> LibraryScreen(
                         onFilterBoundsChanged = { filterBounds = it },
                         onTrackSelected = { track ->
                             viewingTrack = track
+                            viewingMode = null
                             currentTab = AppTab.NOW_PLAYING
                         },
                         onOpenBlacklistSettings = {
                             isBlacklistSettingsOpen = true
+                        },
+                        // Only shows the found song's chords; the external player keeps playing what it plays.
+                        onChordsMatchSelected = { track ->
+                            viewingTrack = track
+                            viewingMode = NowPlayingMode.CHORDS
+                            currentTab = AppTab.NOW_PLAYING
                         }
                     )
                     AppTab.WRAPPED -> WrappedScreen()

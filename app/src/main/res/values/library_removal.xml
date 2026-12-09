@@ -3,6 +3,8 @@
     <string name="library_remove">Remove from library</string>
     <string name="library_track_actions">Actions for %1$s</string>
     <string name="library_removed_title">Removed from library</string>
+    <string name="library_removed_kicker">Library</string>
+    <string name="library_removed_lead">History, lyrics and notes stay saved. Restore a track to show it in the list again.</string>
     <string name="library_removed_empty">No removed tracks</string>
     <string name="library_removed_missing">Track unavailable</string>
     <string name="library_restore">Restore</string>

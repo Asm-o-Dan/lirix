@@ -1,11 +1,18 @@
 package com.lirix.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -81,11 +88,18 @@ fun trackInfoDisplayUrl(value: String?): String? {
     return if (path.isEmpty()) host else "$host/$path"
 }
 
+/** Side of the album cover at the top of «Инфо о треке»; callers size their picture to it. */
+val TrackInfoArtworkSize = 176.dp
+
 /**
  * «Инфо о треке» as an editorial sheet, identical on Android and Desktop: the track title as the
  * serif heading, artist and album as the lead, then a ledger per source (where the lyrics,
  * chords and translations came from, who made them and a link out) and the stored catalogue
  * data. Reads only the local database; no network request is made.
+ *
+ * [artwork] is the album cover drawn by the platform (Android passes `AlbumArtImage` for a
+ * locally stored cover; null — no cover, nothing is drawn). It is framed here at
+ * [TrackInfoArtworkSize] above the heading and scrolls with the body, so «Закрыть» stays in view.
  */
 @Composable
 fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: SongTranslationDao,
@@ -93,6 +107,7 @@ fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: S
                     /** Stored catalogue metadata of this track; null hides the section (platforms without the feature). */
                     metadata: kotlinx.coroutines.flow.Flow<com.lirix.app.storage.TrackMetadataEntity?>? = null,
                     metadataEnabled: Boolean = false,
+                    artwork: (@Composable () -> Unit)? = null,
                     onDismiss: () -> Unit) {
     val c = LirixThemeTokens.colors
     val uri = LocalUriHandler.current
@@ -122,6 +137,7 @@ fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: S
         lead = lead,
         titleModifier = Modifier.testTag("track-info-title"),
         modifier = Modifier.testTag("track-info"),
+        artwork = artwork?.let { cover -> @Composable { TrackInfoArtwork(cover) } },
         actions = { EditorialPrimaryButton(LirixStrings.message("Закрыть"), onClick = onDismiss, modifier = Modifier.testTag("track-info-close")) }
     ) {
         when {
@@ -147,6 +163,21 @@ fun TrackInfoDialog(track: TrackEntity, lyricsDao: LyricsDao, translationsDao: S
         if (metadata != null) TrackMetadataSection(trackMetadata, metadataEnabled, Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/**
+ * The cover as a print on the sheet: a square of [TrackInfoArtworkSize], the theme's card corner
+ * (kept crisp, 8–14 dp) and a 1 dp `borderSubtle` frame drawn over the picture's edge.
+ */
+@Composable
+private fun TrackInfoArtwork(cover: @Composable () -> Unit) {
+    val c = LirixThemeTokens.colors
+    val shape = RoundedCornerShape(c.cardCornerRadius.coerceIn(8.dp, 14.dp))
+    Box(
+        Modifier.size(TrackInfoArtworkSize).testTag("track-info-artwork")
+            .clip(shape).background(c.surfaceElevated).border(1.dp, c.borderSubtle, shape),
+        contentAlignment = Alignment.Center
+    ) { cover() }
 }
 
 @Composable

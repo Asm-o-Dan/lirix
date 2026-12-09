@@ -141,7 +141,12 @@
     <string name="library_blacklist_button">Чёрный список</string>
     <string name="library_empty">Медиатека пуста</string>
     <string name="library_no_results">Ничего не найдено</string>
-    <string name="library_artist_track_count">%1$d треков</string>
+    <plurals name="library_artist_tracks">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
     <string name="library_track_hidden">Трек «%1$s» скрыт из медиатеки</string>
 
     <!-- History Screen -->
@@ -452,8 +457,11 @@
     <string name="library_search_field_artist">Исполнитель</string>
     <string name="library_search_field_text">Текст</string>
     <string name="library_search_field_chords">Аккорды</string>
-    <string name="library_search_fields_all">Все поля</string>
-    <string name="library_search_fields_count">Поля (%1$d)</string>
+    <string name="library_search_scope_all">Всё</string>
+    <string name="library_search_scope_more">%1$s +%2$d</string>
+    <string name="library_search_scope_a11y">Где искать: %1$s</string>
+    <string name="library_search_fields_select_all">Выбрать всё</string>
+    <string name="library_match_album">Альбом</string>
     <string name="teach_change_selection">Изменить выделение</string>
     <string name="teach_preview_selection">Предпросмотр</string>
     <string name="teach_save_selection">Сохранить для песни</string>

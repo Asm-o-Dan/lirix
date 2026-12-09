@@ -284,7 +284,13 @@ fun NowPlayingScreen(
     onOpenBlacklistSettings: () -> Unit = {},
     onBack: () -> Unit = {},
     onNavigationGestureBlocked: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Tab to show once on arrival (a library track found by its chords opens on «Аккорды»);
+     * [onInitialModeConsumed] is called after it is applied. Playback is never touched.
+     */
+    initialMode: NowPlayingMode? = null,
+    onInitialModeConsumed: () -> Unit = {}
 ) {
     val lirixColors = LirixThemeTokens.colors
     val context = LocalContext.current
@@ -384,6 +390,14 @@ fun NowPlayingScreen(
         if (pagerState.currentPage != selectedMode.ordinal) {
             pagerState.animateScrollToPage(selectedMode.ordinal)
         }
+    }
+
+    // Jump (not animate) so no tab in between becomes current on the way.
+    LaunchedEffect(initialMode) {
+        val mode = initialMode ?: return@LaunchedEffect
+        pagerState.scrollToPage(mode.ordinal)
+        selectedMode = mode
+        onInitialModeConsumed()
     }
 
     var lyricsCache by remember(currentTrack?.trackKey) { mutableStateOf<LyricsCacheEntity?>(null) }
@@ -1262,6 +1276,7 @@ fun NowPlayingScreen(
                 language = translationLanguage,
                 metadata = remember(track.trackKey) { db.trackMetadataDao().observe(track.trackKey) },
                 metadataEnabled = com.lirix.app.feature.metadata.TrackMetadataSettings.of(context).enabled.collectAsState().value,
+                artwork = com.lirix.app.ui.components.rememberTrackInfoArtwork(track.albumArtUri),
                 onDismiss = { infoTrack = null })
         }
 
