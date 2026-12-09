@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lirix.app.R
+import com.lirix.app.feature.lyrics.ContentBlockDetection
 import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
 import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.storage.AppDatabase
@@ -211,6 +212,8 @@ fun TeachModeScreen(
     var targetLanguage by rememberSaveable { mutableStateOf(initialLanguage) }
     var showBindingPreview by remember(selectedText, contentType, targetLanguage) { mutableStateOf(false) }
     var bindingError by remember(selectedText, contentType, targetLanguage) { mutableStateOf(false) }
+    var isAutoDetecting by remember { mutableStateOf(false) }
+    var autoDetectSession by remember { mutableStateOf<TeachAutoDetectSession?>(null) }
     var pendingAutoRuleRequest by remember { mutableStateOf<AutoRuleRequest?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var isRuleOutdated by remember { mutableStateOf(false) }
@@ -247,6 +250,52 @@ fun TeachModeScreen(
     fun linkSelectorFor(template: DetectedSearchTemplate?): String =
         template?.let { linkSelectorByPage[it.sourceUrl] }.orEmpty()
 
+    fun applyAutoDetection(detected: ContentBlockDetection.Detected, type: TargetContentType) {
+        val stripJson = encodeStripSelectorsJson(detected.stripSelectors)
+        contentType = type
+        selectedSelector = detected.contentSelector
+        stripSelectorsJson = stripJson
+        selectedText = detected.extractedText
+        selectedLinesCount = detected.lineCount
+        selectedBlocksCount = 1
+        strippedBlocksCount = detected.stripSelectors.size
+        canNarrow = false
+        setInspector(false)
+        webViewRef?.evaluateJavascript(
+            "if (window.highlightTeachSelector) window.highlightTeachSelector(${JSONObject.quote(detected.contentSelector)}, ${JSONObject.quote(stripJson)});",
+            null
+        )
+    }
+
+    fun runAutoDetect() {
+        if (isAutoDetecting || isSavingBinding) return
+        val domain = contentDomain()
+        val view = webViewRef
+        if (domain.isBlank() || view == null) {
+            Toast.makeText(context, R.string.teach_auto_detect_need_song_page, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val type = contentType
+        val track = boundTrack
+        isAutoDetecting = true
+        scope.launch {
+            try {
+                val html = safePageHtml(view).orEmpty()
+                val detection = withContext(Dispatchers.Default) {
+                    detectContentBlockForTeach(html, type, track?.title, track?.artist)
+                }
+                isAutoDetecting = false
+                autoDetectSession = TeachAutoDetectSession(html, domain, type, detection)
+            } catch (e: CancellationException) {
+                isAutoDetecting = false
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "TeachMode: auto-detect failed")
+                isAutoDetecting = false
+            }
+        }
+    }
+
     fun performBinding(track: TrackEntity, text: String, type: TargetContentType, lang: String = targetLanguage) {
         isSavingBinding = true
         bindingError = false
@@ -271,6 +320,7 @@ fun TeachModeScreen(
                 }
                 isSavingBinding = false
                 showBindingPreview = false
+                autoDetectSession = null
                 onLyricsAttached(text)
                 val message = if (type == TargetContentType.TRANSLATION) {
                     val langLabel = TranslationLanguages.labels[boundLang] ?: boundLang
@@ -705,6 +755,7 @@ fun TeachModeScreen(
                         val raw = addressInput.trim()
                         if (raw.isNotBlank()) {
                             clearSelectionState()
+                            autoDetectSession = null
                             isRuleOutdated = false
                             val targetUrl = when {
                                 raw.startsWith("http://") || raw.startsWith("https://") -> raw
@@ -779,6 +830,7 @@ fun TeachModeScreen(
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 clearSelectionState()
+                                autoDetectSession = null
                                 isRuleOutdated = false
                             }
 
@@ -888,12 +940,15 @@ fun TeachModeScreen(
                 contentType = contentType,
                 isSavingBinding = isSavingBinding,
                 bindingError = bindingError,
-                targetLanguage = pendingAutoRuleRequest?.targetLanguage ?: targetLanguage
+                targetLanguage = pendingAutoRuleRequest?.targetLanguage ?: targetLanguage,
+                isAutoDetecting = isAutoDetecting,
+                canAutoDetect = activeDomain.isNotBlank()
             ),
             onStartSelection = { setInspector(true) },
             onStopSelection = { setInspector(false) },
             onContentTypeSelected = { contentType = it },
             onTargetLanguageSelected = { targetLanguage = TranslationLanguages.validated(it) },
+            onAutoDetect = { runAutoDetect() },
             onNarrow = { webViewRef?.evaluateJavascript("window.narrowTeachSelection();", null) },
             onExpand = { webViewRef?.evaluateJavascript("window.expandTeachSelectionToParent();", null) },
             onEnterStripMode = { if (!isInspectorMode) setInspector(true) },
@@ -934,6 +989,46 @@ fun TeachModeScreen(
             translationLanguage = targetLanguage.takeIf { contentType == TargetContentType.TRANSLATION },
             sourceDomain = contentDomain().takeIf { it.isNotBlank() }
         )
+    }
+
+    autoDetectSession?.let { session ->
+        if (pendingReplace == null) {
+            TeachAutoDetectPreviewSheet(
+                session = session,
+                canSave = boundTrack != null,
+                isSaving = isSavingBinding,
+                bindingError = bindingError,
+                targetLanguage = targetLanguage,
+                onContentTypeSelected = { newType ->
+                    contentType = newType
+                    val track = boundTrack
+                    scope.launch {
+                        val updated = withContext(Dispatchers.Default) {
+                            detectContentBlockForTeach(session.pageHtml, newType, track?.title, track?.artist)
+                        }
+                        autoDetectSession = session.copy(contentType = newType, detection = updated)
+                    }
+                },
+                onTargetLanguageSelected = { targetLanguage = TranslationLanguages.validated(it) },
+                onApplyAndSave = { detected ->
+                    applyAutoDetection(detected, session.contentType)
+                    if (boundTrack != null) {
+                        requestBinding()
+                    } else {
+                        autoDetectSession = null
+                    }
+                },
+                onEditSelection = { detected ->
+                    applyAutoDetection(detected, session.contentType)
+                    autoDetectSession = null
+                },
+                onSelectManually = {
+                    autoDetectSession = null
+                    setInspector(true)
+                },
+                onDismiss = { if (!isSavingBinding) autoDetectSession = null }
+            )
+        }
     }
 
     pendingReplace?.let { pending ->

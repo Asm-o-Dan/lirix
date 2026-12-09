@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -93,7 +94,9 @@ internal data class TeachDockState(
     val contentType: TargetContentType,
     val isSavingBinding: Boolean,
     val bindingError: Boolean,
-    val targetLanguage: String = "ru"
+    val targetLanguage: String = "ru",
+    val isAutoDetecting: Boolean = false,
+    val canAutoDetect: Boolean = domain.isNotBlank()
 ) {
     val stage: TeachStage get() = resolveTeachStage(hasSavedBinding, hasValidSelection)
 }
@@ -121,7 +124,8 @@ internal fun TeachStageDock(
     onCheckSite: () -> Unit,
     onFinishWithoutSiteCheck: () -> Unit,
     modifier: Modifier = Modifier,
-    onTargetLanguageSelected: (String) -> Unit = {}
+    onTargetLanguageSelected: (String) -> Unit = {},
+    onAutoDetect: () -> Unit = {}
 ) {
     val tokens = LirixThemeTokens.colors
     val accent = editorialAccent(tokens)
@@ -150,6 +154,7 @@ internal fun TeachStageDock(
                         )
                         Button(
                             onClick = onStartSelection,
+                            enabled = !state.isAutoDetecting,
                             colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary, contentColor = onAccent),
                             shape = RoundedCornerShape(tokens.pillCornerRadius.coerceAtMost(24.dp)),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("teach-primary-action")
@@ -163,6 +168,51 @@ internal fun TeachStageDock(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        OutlinedButton(
+                            onClick = onAutoDetect,
+                            enabled = state.canAutoDetect && !state.isAutoDetecting,
+                            shape = RoundedCornerShape(tokens.pillCornerRadius.coerceAtMost(24.dp)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (state.canAutoDetect && !state.isAutoDetecting) accent else tokens.borderSubtle
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = tokens.surfaceElevated,
+                                contentColor = tokens.textPrimary
+                            ),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("teach-auto-detect-button")
+                        ) {
+                            if (state.isAutoDetecting) {
+                                CircularProgressIndicator(
+                                    color = accent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp).testTag("teach-auto-detect-progress")
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.teach_auto_detect_running),
+                                    style = EditorialType.label,
+                                    color = tokens.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = if (state.canAutoDetect) accent else tokens.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.teach_auto_detect_cta),
+                                    style = EditorialType.label,
+                                    color = if (state.canAutoDetect) tokens.textPrimary else tokens.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     } else {
                         Row(
@@ -533,7 +583,7 @@ private fun ToolButton(
 }
 
 @Composable
-private fun TeachContentTypeChip(
+internal fun TeachContentTypeChip(
     selected: Boolean,
     label: String,
     icon: @Composable () -> Unit,

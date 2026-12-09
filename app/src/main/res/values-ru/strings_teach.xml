@@ -137,4 +137,29 @@
     <string name="teach_bound_translation">Перевод (%1$s) сохранён для «%2$s»</string>
     <string name="teach_preview_translation_meta">%1$s · %2$s · %3$s</string>
     <string name="teach_stage_check_translation_summary">Перевод (%1$s) сохранён для «%2$s». Искать переводы на %3$s в следующий раз?</string>
+
+    <!-- H2: автоподбор блока в Teach Mode -->
+    <string name="teach_auto_detect_cta">Подобрать автоматически</string>
+    <string name="teach_auto_detect_running">Подбираем блок…</string>
+    <string name="teach_auto_detect_kicker">Автоподбор</string>
+    <string name="teach_auto_detect_found_title">Найденный блок</string>
+    <string name="teach_auto_detect_rejected_title">Не удалось подобрать</string>
+    <string name="teach_auto_detect_selector_label">Селектор</string>
+    <string name="teach_auto_detect_confidence_label">Уверенность</string>
+    <string name="teach_auto_detect_stripped_label">Убрано лишнего</string>
+    <string name="teach_auto_detect_preview_label">Предпросмотр</string>
+    <string name="teach_auto_detect_meta">%1$s · %2$s · %3$d%%</string>
+    <string name="teach_auto_detect_use_block">Использовать блок</string>
+    <string name="teach_auto_detect_edit_manual">Править выделение</string>
+    <string name="teach_auto_detect_pick_manual">Выбрать вручную</string>
+    <string name="teach_auto_detect_need_song_page">Сначала откройте страницу песни на сайте</string>
+    <string name="teach_auto_detect_reject_empty">Страница ещё загружается или строится скриптами. Дождитесь загрузки или выделите блок вручную.</string>
+    <string name="teach_auto_detect_reject_title_mismatch">Похоже, открыта другая песня — заголовок не совпадает с текущим треком. Откройте нужную песню или выделите блок вручную.</string>
+    <string name="teach_auto_detect_reject_song_list">Похоже, это список песен или результаты поиска. Сначала откройте страницу конкретной песни.</string>
+    <string name="teach_auto_detect_reject_comments">На странице найдены в основном комментарии, а не текст песни. Выделите нужный фрагмент вручную.</string>
+    <string name="teach_auto_detect_reject_bilingual">На странице две колонки (оригинал и перевод). Переключите тип на «Перевод» или выделите нужную колонку вручную.</string>
+    <string name="teach_auto_detect_reject_no_chords">Аккорды на странице не найдены. Переключите тип на «Текст» или выделите блок вручную.</string>
+    <string name="teach_auto_detect_reject_no_synced">Синхронные таймкоды LRC на странице не найдены. Переключите тип или выделите блок вручную.</string>
+    <string name="teach_auto_detect_reject_unstable">Не удалось подобрать устойчивый селектор для этой вёрстки. Выделите блок вручную.</string>
+    <string name="teach_auto_detect_reject_low_confidence">Не удалось уверенно определить блок текста. Выделите фрагмент вручную.</string>
 </resources>

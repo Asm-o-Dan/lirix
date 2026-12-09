@@ -133,4 +133,29 @@
     <string name="teach_bound_translation">Translation (%1$s) saved for “%2$s”</string>
     <string name="teach_preview_translation_meta">%1$s · %2$s · %3$s</string>
     <string name="teach_stage_check_translation_summary">Translation (%1$s) saved for “%2$s”. Search %3$s for translations next time?</string>
+
+    <!-- H2: auto-detect content block in Teach Mode -->
+    <string name="teach_auto_detect_cta">Auto-detect block</string>
+    <string name="teach_auto_detect_running">Detecting block…</string>
+    <string name="teach_auto_detect_kicker">Auto-detect</string>
+    <string name="teach_auto_detect_found_title">Detected block</string>
+    <string name="teach_auto_detect_rejected_title">Could not auto-detect</string>
+    <string name="teach_auto_detect_selector_label">Selector</string>
+    <string name="teach_auto_detect_confidence_label">Confidence</string>
+    <string name="teach_auto_detect_stripped_label">Clutter removed</string>
+    <string name="teach_auto_detect_preview_label">Preview</string>
+    <string name="teach_auto_detect_meta">%1$s · %2$s · %3$d%%</string>
+    <string name="teach_auto_detect_use_block">Use block</string>
+    <string name="teach_auto_detect_edit_manual">Edit selection</string>
+    <string name="teach_auto_detect_pick_manual">Select manually</string>
+    <string name="teach_auto_detect_need_song_page">Open a song page on a site first</string>
+    <string name="teach_auto_detect_reject_empty">The page is still loading or built by scripts. Wait for it to finish or select the block manually.</string>
+    <string name="teach_auto_detect_reject_title_mismatch">This page looks like a different song — its title does not match the current track. Open the right song or select the block manually.</string>
+    <string name="teach_auto_detect_reject_song_list">This looks like a list of songs or search results. Open a specific song page first.</string>
+    <string name="teach_auto_detect_reject_comments">Mostly comments were found on this page instead of lyrics. Select the fragment manually.</string>
+    <string name="teach_auto_detect_reject_bilingual">This page has two columns (original and translation). Switch type to “Translation” or select one column manually.</string>
+    <string name="teach_auto_detect_reject_no_chords">No chords were found on this page. Switch type to “Lyrics” or select the block manually.</string>
+    <string name="teach_auto_detect_reject_no_synced">No synced LRC timestamps were found on this page. Switch type or select the block manually.</string>
+    <string name="teach_auto_detect_reject_unstable">Could not build a reliable selector for this layout. Select the block manually.</string>
+    <string name="teach_auto_detect_reject_low_confidence">Could not identify the lyrics block with confidence. Select the fragment manually.</string>
 </resources>

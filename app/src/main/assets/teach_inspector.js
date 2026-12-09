@@ -51,6 +51,83 @@
         }
     };
 
+    // Visually highlight an auto-detected selector and its stripped children (ROADMAP H2)
+    // without overwriting the Jsoup-validated selector via notifySelectionChange.
+    window.highlightTeachSelector = function(selector, stripSelectorsJson) {
+        try {
+            for (var i = 0; i < window.__selectedParents.length; i++) {
+                var p = window.__selectedParents[i];
+                p.el.style.outline = p.origOutline;
+                p.el.style.border = p.origBorder || "";
+                p.el.style.boxShadow = p.origShadow;
+                p.el.style.backgroundColor = p.origBg || "";
+            }
+            window.__selectedParents = [];
+            for (var j = 0; j < window.__strippedChildren.length; j++) {
+                var c = window.__strippedChildren[j];
+                c.el.style.outline = c.origOutline;
+                c.el.style.border = c.origBorder || "";
+                c.el.style.opacity = c.origOpacity;
+                c.el.style.textDecoration = c.origTextDec;
+                c.el.style.backgroundImage = c.origBgImg || "";
+                c.el.style.backgroundColor = c.origBg || "";
+            }
+            window.__strippedChildren = [];
+
+            if (!selector) return;
+            var matched = document.querySelectorAll(selector);
+            for (var m = 0; m < matched.length; m++) {
+                var el = matched[m];
+                if (!el || el === document.body || el === document.documentElement) continue;
+                window.__selectedParents.push({
+                    el: el,
+                    origOutline: el.style.outline || "",
+                    origBorder: el.style.border || "",
+                    origShadow: el.style.boxShadow || "",
+                    origBg: el.style.backgroundColor || "",
+                    history: []
+                });
+                el.style.outline = "2px solid #8B5CF6";
+                el.style.border = "2px solid #8B5CF6";
+                el.style.backgroundColor = "rgba(139, 92, 246, 0.1)";
+                el.style.boxShadow = "0 0 12px rgba(139, 92, 246, 0.35)";
+            }
+
+            var strips = [];
+            try { strips = JSON.parse(stripSelectorsJson || "[]"); } catch (e) { strips = []; }
+            if (Array.isArray(strips)) {
+                for (var s = 0; s < strips.length; s++) {
+                    var sSel = strips[s];
+                    if (!sSel) continue;
+                    for (var pi = 0; pi < window.__selectedParents.length; pi++) {
+                        var found = window.__selectedParents[pi].el.querySelectorAll(sSel);
+                        for (var f = 0; f < found.length; f++) {
+                            var child = found[f];
+                            window.__strippedChildren.push({
+                                el: child,
+                                origOutline: child.style.outline || "",
+                                origBorder: child.style.border || "",
+                                origOpacity: child.style.opacity || "",
+                                origTextDec: child.style.textDecoration || "",
+                                origBgImg: child.style.backgroundImage || "",
+                                origBg: child.style.backgroundColor || ""
+                            });
+                            child.style.outline = "2px dashed #EF4444";
+                            child.style.border = "2px dashed #EF4444";
+                            child.style.backgroundColor = "rgba(239, 68, 68, 0.1)";
+                            child.style.backgroundImage = "repeating-linear-gradient(45deg, rgba(239, 68, 68, 0.15), rgba(239, 68, 68, 0.15) 6px, transparent 6px, transparent 12px)";
+                            child.style.opacity = "0.7";
+                            child.style.textDecoration = "line-through";
+                        }
+                    }
+                }
+            }
+            if (window.__selectedParents.length > 0 && window.__selectedParents[0].el.scrollIntoView) {
+                window.__selectedParents[0].el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        } catch (e) {}
+    };
+
     function synthesizeSelector(el) {
         if (!el || el === document.body || el === document.documentElement) return "body";
 
