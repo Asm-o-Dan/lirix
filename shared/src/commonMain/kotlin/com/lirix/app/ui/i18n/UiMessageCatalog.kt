@@ -728,7 +728,14 @@ object UiMessageCatalog {
         "Песни не нашлись" to "No song found",
         "Ни одна из ваших песен не нашлась на {0}, поэтому правило не удалось проверить. Включить всё равно?" to "None of your songs was found on {0}, so the rule could not be checked. Switch it on anyway?",
         "Включить" to "Switch on",
-        "Не включать" to "Keep off"
+        "Не включать" to "Keep off",
+        "Диагностика" to "Diagnostics",
+        "Локальный журнал предупреждений и ошибок без телеметрии. Тексты песен, названия треков, пароли и пути скрыты автоматически." to "Local warning and error log with no automatic telemetry. Lyrics, track titles, secrets and local paths are redacted automatically.",
+        "Записано событий: {0}" to "Recorded events: {0}",
+        "Сохранить отчёт" to "Save report",
+        "Очистить журнал" to "Clear log",
+        "Отчёт сохранён: {0}" to "Report saved: {0}",
+        "Журнал очищен" to "Log cleared"
     )
     private val httpStatus = Regex("\\(HTTP (\\d{3})\\)$")
 

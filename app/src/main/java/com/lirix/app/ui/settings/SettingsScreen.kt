@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Language
@@ -60,6 +61,7 @@ fun SettingsContent(onBack: () -> Unit) {
     var hubOpen by rememberSaveable { mutableStateOf(false) }
     var sourcesOpen by rememberSaveable { mutableStateOf(false) }
     var showLrcHub by rememberSaveable { mutableStateOf(false) }
+    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     val lrcHub = remember(context.applicationContext) { com.lirix.app.feature.lrchub.LrcHubSettings.of(context) }
     val trackData = remember(context.applicationContext) { com.lirix.app.feature.metadata.TrackMetadataSettings.of(context) }
     val trackDataEnabled by trackData.enabled.collectAsState()
@@ -108,9 +110,11 @@ fun SettingsContent(onBack: () -> Unit) {
         trackDataState = stringResource(if (trackDataEnabled) R.string.track_data_on else R.string.track_data_off),
         onTrackData = { showTrackData = true },
         lrcHubState = lrcHubSettingsState(lrcHub),
-        onLrcHub = { showLrcHub = true })
+        onLrcHub = { showLrcHub = true },
+        onDiagnostics = { showDiagnostics = true })
     if (showTrackData) TrackDataSettingsDialog(trackData) { showTrackData = false }
     if (showLrcHub) LrcHubSettingsDialog(lrcHub, onDismiss = { showLrcHub = false })
+    if (showDiagnostics) DiagnosticsDialog(onDismiss = { showDiagnostics = false })
     if (showTheme) ThemeSelectionDialog(theme, { repository.setTheme(it) }, { showTheme = false })
     if (showLanguage) LanguageSelectionDialog(onDismiss = { showLanguage = false })
 }
@@ -121,7 +125,8 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
     scrollState: ScrollState = rememberScrollState(),
     trackDataState: String? = null, onTrackData: (() -> Unit)? = null, onRulesHub: (() -> Unit)? = null,
     onSources: (() -> Unit)? = null,
-    lrcHubState: String? = null, onLrcHub: (() -> Unit)? = null) {
+    lrcHubState: String? = null, onLrcHub: (() -> Unit)? = null,
+    onDiagnostics: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Scaffold(containerColor = colors.background, contentColor = colors.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -159,6 +164,9 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
                 }
                 onLrcHub?.let {
                     SettingsRow("lrc-hub", stringResource(R.string.lrc_hub_title), lrcHubState, Icons.Default.Subtitles, it)
+                }
+                onDiagnostics?.let {
+                    SettingsRow("diagnostics", stringResource(R.string.diagnostics_title), stringResource(R.string.diagnostics_settings_subtitle), Icons.Default.BugReport, it)
                 }
             }
         }

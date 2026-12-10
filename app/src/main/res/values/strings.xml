@@ -600,4 +600,22 @@
     <string name="editor_unsaved_lyrics_message">Your lyrics changes are not saved yet. Discard them?</string>
     <string name="editor_keep_editing">Keep editing</string>
     <string name="editor_discard_changes">Discard</string>
+    <!-- B7: local diagnostics without telemetry -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_settings_subtitle">Local error log, no telemetry</string>
+    <string name="diagnostics_kicker">DIAGNOSTICS</string>
+    <string name="diagnostics_sheet_title">Local error log</string>
+    <string name="diagnostics_lead">Nothing is sent automatically. Warnings and errors stay on this device until you choose to share a report.</string>
+    <string name="diagnostics_summary_heading">What goes in the report</string>
+    <string name="diagnostics_ledger_entries">Recorded events</string>
+    <string name="diagnostics_ledger_privacy">Private data</string>
+    <string name="diagnostics_ledger_privacy_value">Lyrics and tracks redacted</string>
+    <string name="diagnostics_ledger_telemetry">Automatic sending</string>
+    <string name="diagnostics_ledger_telemetry_value">Off (manual only)</string>
+    <string name="diagnostics_privacy_note">Song lyrics, LRC lines, track titles, artists, URL queries, tokens, and local user paths are stripped before recording.</string>
+    <string name="diagnostics_share_cta">Share report</string>
+    <string name="diagnostics_share_chooser">Share diagnostic report</string>
+    <string name="diagnostics_clear_cta">Clear log</string>
+    <string name="diagnostics_cleared_status">Diagnostic log cleared.</string>
+    <string name="diagnostics_share_failed">Could not prepare the diagnostic report.</string>
 </resources>

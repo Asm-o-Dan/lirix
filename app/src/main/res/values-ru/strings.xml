@@ -602,4 +602,22 @@
     <string name="editor_unsaved_lyrics_message">Изменения текста песни ещё не сохранены. Сбросить их?</string>
     <string name="editor_keep_editing">Продолжить</string>
     <string name="editor_discard_changes">Сбросить</string>
+    <!-- B7: локальная диагностика без телеметрии -->
+    <string name="diagnostics_title">Диагностика</string>
+    <string name="diagnostics_settings_subtitle">Локальный журнал ошибок без телеметрии</string>
+    <string name="diagnostics_kicker">ДИАГНОСТИКА</string>
+    <string name="diagnostics_sheet_title">Локальный журнал ошибок</string>
+    <string name="diagnostics_lead">Ничего не отправляется автоматически. Предупреждения и ошибки хранятся только на этом устройстве, пока вы сами не поделитесь отчётом.</string>
+    <string name="diagnostics_summary_heading">Что попадает в отчёт</string>
+    <string name="diagnostics_ledger_entries">Записано событий</string>
+    <string name="diagnostics_ledger_privacy">Личные данные</string>
+    <string name="diagnostics_ledger_privacy_value">Тексты и треки скрыты</string>
+    <string name="diagnostics_ledger_telemetry">Автоотправка</string>
+    <string name="diagnostics_ledger_telemetry_value">Выключена (только вручную)</string>
+    <string name="diagnostics_privacy_note">Тексты песен, строки LRC, названия треков, артисты, параметры URL, токены и пути пользователя удаляются до записи в журнал.</string>
+    <string name="diagnostics_share_cta">Поделиться отчётом</string>
+    <string name="diagnostics_share_chooser">Поделиться диагностическим отчётом</string>
+    <string name="diagnostics_clear_cta">Очистить журнал</string>
+    <string name="diagnostics_cleared_status">Журнал диагностики очищен.</string>
+    <string name="diagnostics_share_failed">Не удалось подготовить файл отчёта.</string>
 </resources>

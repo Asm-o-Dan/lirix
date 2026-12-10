@@ -1,5 +1,7 @@
 package com.lirix.app.platform
 
+import com.lirix.app.diagnostics.DiagnosticLevel
+import com.lirix.app.diagnostics.DiagnosticLog
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -20,9 +22,11 @@ actual fun logInfo(tag: String, message: String) {
 
 actual fun logWarn(tag: String, message: String) {
     System.err.println(formatLog("WARN", tag, message))
+    DiagnosticLog.record(DiagnosticLevel.WARN, tag, message)
 }
 
 actual fun logError(tag: String, message: String, throwable: Throwable?) {
     System.err.println(formatLog("ERROR", tag, message))
     throwable?.printStackTrace(System.err)
+    DiagnosticLog.record(DiagnosticLevel.ERROR, tag, message, throwable)
 }

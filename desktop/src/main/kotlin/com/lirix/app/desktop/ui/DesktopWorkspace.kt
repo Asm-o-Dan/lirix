@@ -469,6 +469,54 @@ private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<
             Text(com.lirix.app.ui.i18n.LirixStrings.message("Открыть хаб правил"))
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        val diagnosticsCount by com.lirix.app.diagnostics.DiagnosticLog.countFlow.collectAsState()
+        var diagnosticsStatus by remember { mutableStateOf<String?>(null) }
+        val diagnosticsScope = rememberCoroutineScope()
+        Text(com.lirix.app.ui.i18n.LirixStrings.message("Диагностика"), color = c.textPrimary, fontSize = 22.sp)
+        Text(
+            com.lirix.app.ui.i18n.LirixStrings.message("Локальный журнал предупреждений и ошибок без телеметрии. Тексты песен, названия треков, пароли и пути скрыты автоматически."),
+            color = c.textSecondary
+        )
+        Text(com.lirix.app.ui.i18n.LirixStrings.message("Записано событий: {0}", diagnosticsCount), color = c.textSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = {
+                    diagnosticsScope.launch {
+                        val file = withContext(Dispatchers.IO) {
+                            DesktopFiles.choose(
+                                com.lirix.app.ui.i18n.LirixStrings.message("Сохранить отчёт"),
+                                "txt",
+                                true,
+                                "lirix-diagnostics-report.txt"
+                            )
+                        } ?: return@launch
+                        val report = com.lirix.app.diagnostics.DiagnosticLog.formatReport(
+                            com.lirix.app.diagnostics.DiagnosticEnvironment(
+                                platform = "Desktop",
+                                appVersion = "1.4.0",
+                                osVersion = "${System.getProperty("os.name").orEmpty()} ${System.getProperty("os.version").orEmpty()}".trim(),
+                                locale = java.util.Locale.getDefault().toLanguageTag()
+                            )
+                        )
+                        withContext(Dispatchers.IO) { file.writeText(report, Charsets.UTF_8) }
+                        diagnosticsStatus = com.lirix.app.ui.i18n.LirixStrings.message("Отчёт сохранён: {0}", file.name)
+                    }
+                }
+            ) {
+                Text(com.lirix.app.ui.i18n.LirixStrings.message("Сохранить отчёт"))
+            }
+            TextButton(
+                enabled = diagnosticsCount > 0,
+                onClick = {
+                    com.lirix.app.diagnostics.DiagnosticLog.clear()
+                    diagnosticsStatus = com.lirix.app.ui.i18n.LirixStrings.message("Журнал очищен")
+                }
+            ) {
+                Text(com.lirix.app.ui.i18n.LirixStrings.message("Очистить журнал"))
+            }
+        }
+        diagnosticsStatus?.let { Text(it, color = c.textSecondary) }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Оверлей"), color = c.textPrimary, fontSize = 22.sp)
         Text(com.lirix.app.ui.i18n.LirixStrings.message("Перемещайте за заголовок, меняйте размер за правый нижний угол. Ctrl+Alt+L переключает настройку и сквозной клик."), color = c.textSecondary)
         Button(onClick = onEditHud) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Переместить и изменить размер")) }
