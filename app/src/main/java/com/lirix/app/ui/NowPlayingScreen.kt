@@ -7,25 +7,18 @@ import android.provider.Settings
 import androidx.compose.runtime.collectAsState
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
@@ -39,25 +32,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -78,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -86,18 +68,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.lirix.app.ui.components.playbackSeekSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
@@ -112,7 +84,6 @@ import com.lirix.app.ui.components.PlaybackClockContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lirix.app.feature.MusicFeatureEngine
 import com.lirix.app.ingestion.SyncOffsetStore
-import com.lirix.app.feature.lyrics.AmDmChordParser
 import com.lirix.app.feature.lyrics.LrcSyncEngine
 import com.lirix.app.feature.music.ParsedTrackInfo
 import com.lirix.app.ingestion.MediaSessionCollector
@@ -123,13 +94,11 @@ import com.lirix.app.connect.AndroidConnectManager
 import com.lirix.app.service.FloatingLyricsService
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.storage.automaticLookupAcceptedTrackField
-import com.lirix.app.ui.components.AlbumArtImage
 import com.lirix.app.ui.components.EmptyPlayerStateView
 import com.lirix.app.ui.components.*
 import com.lirix.app.ui.components.OverlayPermissionDialog
 import com.lirix.app.ui.components.PermissionRequestBanner
 import com.lirix.app.ui.components.PlayerEmptyStateType
-import com.lirix.app.ui.theme.FontFeature
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
@@ -871,345 +840,80 @@ fun NowPlayingScreen(
                 }
             }
         } else {
-            // =========================================================================
-            // TASK-UI-MOB-02: Автономный NowPlayingScreen (Портрет 360x800)
-            // =========================================================================
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 1. TopBar (48dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_to_library),
-                            tint = lirixColors.textPrimary
-                        )
-                    }
-
-                    val headerText = if (isCompactPortrait || isFocusMode) {
-                        "${currentTrack.title} — ${displayArtist(currentTrack.artist, unknownArtistLabel)}"
-                    } else {
-                        stringResource(R.string.player_in_source, sourceLabel)
-                    }
-
-                    Text(
-                        text = headerText,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        ),
-                        color = lirixColors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        overflow()
-                    }
-                }
-
-                // 2. Блок метаданных (64dp): скрывается при автосжатии (<700dp), в режиме «Фокус» или при редактировании заметок
-                AnimatedVisibility(visible = !isCompactPortrait && !isFocusMode && !isHideControlsForNotes) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AlbumArtImage(
-                            artUri = currentTrack.albumArtUri,
-                            size = 48.dp,
-                            shape = RoundedCornerShape(6.dp),
-                            contentDescription = currentTrack.title
-                        )
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        val shownArtist = displayArtist(currentTrack.artist, unknownArtistLabel)
-                        val trackInfoName = stringResource(R.string.player_track_info_a11y, currentTrack.title, shownArtist)
-                        Column(modifier = Modifier.weight(1f)
-                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_track_info)) { infoTrack = currentTrack }
-                            .semantics { contentDescription = trackInfoName }) {
-                            Text(
-                                text = currentTrack.title,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = lirixColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val trackCache = lyricsCache?.takeIf { it.trackKey == currentTrack.trackKey }
-                            val statusCache = trackCache?.takeUnless { it.provider == "note:user" }
-                            val statusPlain = statusCache?.plainLyrics?.takeIf { it.isNotBlank() }
-                                ?: automaticLookupAcceptedTrackField(currentTrack.plainLyrics, currentTrack, trackCache)
-                            val statusLrc = statusCache?.syncedLyricsLrc?.takeIf { it.isNotBlank() }
-                                ?: automaticLookupAcceptedTrackField(currentTrack.syncedLyrics, currentTrack, trackCache)
-                            val hasTimedLines = remember(statusLrc) { statusLrc != null && parseLrcLinesStrict(statusLrc).isNotEmpty() }
-                            val hasChords = remember(statusCache?.chordsAmDm, statusPlain) {
-                                !statusCache?.chordsAmDm.isNullOrBlank() || !AmDmChordParser.detectAndFormatInlineChords(statusPlain.orEmpty()).isNullOrBlank()
-                            }
-                            val statusRes = playerHeaderStatus(
-                                selectedMode, hasTimedLines, !statusPlain.isNullOrBlank(), hasChords,
-                                inlineLyricsActions.unsyncedBadge
-                            )
-                            // One secondary line (ROADMAP A3): artist, album and content status together.
-                            Text(
-                                text = formatPlayerMetadataLine(shownArtist, currentTrack.album, statusRes?.let { stringResource(it) }),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = lirixColors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                favoriteSaving = true
-                                scope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) { db.musicDao().toggleFavorite(currentTrack) }
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        snackbarHostState.showSnackbar(context.getString(R.string.favorite_save_failed_error))
-                                    } finally {
-                                        favoriteSaving = false
-                                    }
-                                }
-                            },
-                            enabled = !favoriteSaving,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (currentTrack.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = stringResource(R.string.action_favorite),
-                                tint = if (currentTrack.isFavorite) lirixColors.accentSecondary else lirixColors.textSecondary
-                            )
+            NowPlayingPortraitDeck(
+                currentTrack = currentTrack,
+                lyricsCache = lyricsCache,
+                sourceLabel = sourceLabel,
+                unknownArtistLabel = unknownArtistLabel,
+                selectedMode = selectedMode,
+                onSelectMode = { selectedMode = it },
+                isCompactPortrait = isCompactPortrait,
+                isFocusMode = isFocusMode,
+                onToggleFocusMode = { isFocusMode = !isFocusMode },
+                isHideControlsForNotes = isHideControlsForNotes,
+                isLoadingLyrics = isLoadingLyrics,
+                lookupPhase = lookupPhase,
+                onRetryLookup = lookupRecovery::retry,
+                playbackClock = playbackClock,
+                isPlaying = isPlaying,
+                isRemotePlaying = isRemotePlaying,
+                hasSyncedLyrics = hasSyncedLyrics,
+                syncOffsetMs = syncOffsetMs,
+                totalTrackDuration = totalTrackDuration,
+                canSeek = canSeek,
+                textScaleFactor = textScaleFactor,
+                isReducedMotion = isReducedMotion,
+                transposeSemitones = transposeSemitones,
+                onTransposeChange = { transposeSemitones = it },
+                chordsScrollState = chordsScrollState,
+                notesInputText = notesInputText,
+                onNotesChange = { notesInputText = it },
+                onSaveNotes = saveNotes,
+                onNotesFocusChange = { isNotesFocused = it },
+                automaticTranslations = automaticTranslations,
+                showTranslationSettings = showTranslationSettings,
+                onDismissTranslationSettings = { showTranslationSettings = false },
+                romanizationDisplayMode = romanizationDisplayMode,
+                readingResults = readingResults,
+                unsyncedBadge = inlineLyricsActions.unsyncedBadge,
+                favoriteSaving = favoriteSaving,
+                onToggleFavorite = {
+                    favoriteSaving = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { db.musicDao().toggleFavorite(currentTrack) }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            snackbarHostState.showSnackbar(context.getString(R.string.favorite_save_failed_error))
+                        } finally {
+                            favoriteSaving = false
                         }
                     }
-                }
-
-                // 3. Колонка лирики (Суфлёр) — Modifier.weight(1f)
-                // Поддерживает Двойной тап (Double-Tap) для включения режима «Фокус»
-                // и семантику TalkBack customAction
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .semantics {
-                            customActions = listOf(
-                                CustomAccessibilityAction(context.getString(R.string.action_toggle_focus)) {
-                                    isFocusMode = !isFocusMode
-                                    true
-                                }
-                            )
-                        }
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    isFocusMode = !isFocusMode
-                                }
-                            )
-                        }
-                        .padding(horizontal = 16.dp)
-                ) {
-                    RenderTeleprompterContent(
-                        selectedMode = selectedMode,
-                        lyricsCache = lyricsCache,
-                        currentTrack = currentTrack,
-                        isLoadingLyrics = isLoadingLyrics,
-                        lookupPhase = lookupPhase, onRetryLookup = lookupRecovery::retry,
-                        playbackClock = playbackClock,
-                        isPlaying = isPlaying,
-                        syncOffsetMs = syncOffsetMs,
-                        canSeek = canSeek,
-                        fontScale = textScaleFactor,
-                        isLandscape = false,
-                        isReducedMotion = isReducedMotion,
-                        onSeekTo = { targetMs ->
-                            val rawTarget = karaokeMediaSeekPosition(targetMs, syncOffsetMs, totalTrackDuration)
-                            localPlaybackPositionMs = rawTarget
-                            localPositionAnchorMs = android.os.SystemClock.elapsedRealtime()
-                            MediaSessionCollector.seekTo(rawTarget)
-                        },
-                        onStartTapSync = { openTapSync() },
-                        onOpenTeachMode = { onOpenTeachMode?.invoke(currentTrack) },
-                        transposeSemitones = transposeSemitones,
-                        onTransposeChange = { transposeSemitones = it },
-                        chordsScrollState = chordsScrollState,
-                        notesText = notesInputText,
-                        onNotesChange = { notesInputText = it },
-                        onSaveNotes = saveNotes,
-                        onNotesFocusChange = { isNotesFocused = it },
-                        totalTrackDuration = totalTrackDuration,
-                        automaticTranslations = automaticTranslations,
-                        showTranslationSettings = showTranslationSettings,
-                        onDismissTranslationSettings = { showTranslationSettings = false },
-                        romanizationMode = romanizationDisplayMode,
-                        readingResults = readingResults
-                    )
-                }
-
-                // 4. Трекбар времени (48dp): скрывается в режиме «Фокус» и при редактировании заметок
-                AnimatedVisibility(visible = !isFocusMode && !isHideControlsForNotes) {
-                    PlaybackClockContent(playbackClock) { playbackPositionMs ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = formatMs(karaokeMediaSeekPosition(playbackPositionMs, syncOffsetMs, totalTrackDuration)),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = FontFeature.tabularFigures()
-                                ),
-                                color = lirixColors.textSecondary
-                            )
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            if (totalTrackDuration > 0L) {
-                                val seekPositionMs = karaokeMediaSeekPosition(playbackPositionMs, syncOffsetMs, totalTrackDuration)
-                                val seekTo: (Long) -> Unit = { target ->
-                                    localPlaybackPositionMs = target
-                                    localPositionAnchorMs = android.os.SystemClock.elapsedRealtime()
-                                    MediaSessionCollector.seekTo(target)
-                                }
-                                // One accessible seek control (TalkBack can adjust it), as in the landscape deck.
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .playbackSeekSemantics(seekPositionMs, totalTrackDuration, seekTo),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Slider(
-                                        value = seekPositionMs.toFloat(),
-                                        onValueChange = { newPos -> seekTo(newPos.toLong()) },
-                                        valueRange = 0f..totalTrackDuration.toFloat(),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = lirixColors.accentPrimary,
-                                            activeTrackColor = lirixColors.accentPrimary,
-                                            inactiveTrackColor = lirixColors.borderSubtle
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clearAndSetSemantics {}
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(2.dp)
-                                        .background(lirixColors.borderSubtle)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Text(
-                                text = if (totalTrackDuration > 0L) formatMs(totalTrackDuration) else "--:--",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = FontFeature.tabularFigures()
-                                ),
-                                color = lirixColors.textMuted
-                            )
-                        }
-                    }
-                }
-
-                // 5. Text size and timing live in "⋮ → Настроить текст". Only a non-zero lyrics delay
-                //    stays visible here, as one compact pill that opens the same settings.
-                AnimatedVisibility(
-                    visible = hasSyncedLyrics && syncOffsetMs != 0L &&
-                        (selectedMode == NowPlayingMode.KARAOKE || selectedMode == NowPlayingMode.LYRICS) &&
-                        !isFocusMode && !isHideControlsForNotes && currentTrack != null
-                ) {
-                    val delayLabel = stringResource(R.string.timing_delay_value, formatLyricsDelay(lyricsDelayMs(syncOffsetMs)))
-                    val delayDescription = "${stringResource(R.string.menu_text_settings)}: $delayLabel"
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        TextButton(
-                            onClick = { showCalibrationDialog = true },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("player-sync-offset-indicator")
-                                .semantics { contentDescription = delayDescription }
-                        ) {
-                            Text(
-                                text = delayLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = FontFeature.tabularFigures()),
-                                color = lirixColors.textSecondary
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(visible = !isHideControlsForNotes) {
-                    com.lirix.app.ui.components.PlayerModeSelector(
-                        selected = selectedMode, onSelect = { selectedMode = it },
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-
-                // 7. Панель транспорта (56dp)
-                AnimatedVisibility(visible = !isHideControlsForNotes) {
-                    PlayerTransportRow(
-                        isPlaying = isPlaying, connected = isRemotePlaying,
-                        onConnect = { showConnectBottomSheet = true },
-                        onPrevious = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            MediaSessionCollector.skipToPrevious()
-                        },
-                        onTogglePlayback = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val newPlaying = !isPlaying
-                            localPlaybackPositionMs = playbackClock.rawPositionMs()
-                            localPositionAnchorMs = android.os.SystemClock.elapsedRealtime()
-                            localIsPlaying = newPlaying
-                            MediaSessionCollector.togglePlayPause()
-                        },
-                        onNext = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            MediaSessionCollector.skipToNext()
-                        },
-                        onShare = { showShareDialog = true }
-                    )
-                }
-
-                // 8. Нижний буфер (8dp)
-                if (!isHideControlsForNotes) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
+                },
+                onBack = onBack,
+                onTrackInfo = { infoTrack = currentTrack },
+                onOpenCalibration = { showCalibrationDialog = true },
+                onStartTapSync = { openTapSync() },
+                onOpenTeachMode = { onOpenTeachMode?.invoke(currentTrack) },
+                onSeekMediaRaw = { target ->
+                    localPlaybackPositionMs = target
+                    localPositionAnchorMs = android.os.SystemClock.elapsedRealtime()
+                    MediaSessionCollector.seekTo(target)
+                },
+                onPrevious = { MediaSessionCollector.skipToPrevious() },
+                onTogglePlayback = {
+                    val newPlaying = !isPlaying
+                    localPlaybackPositionMs = playbackClock.rawPositionMs()
+                    localPositionAnchorMs = android.os.SystemClock.elapsedRealtime()
+                    localIsPlaying = newPlaying
+                    MediaSessionCollector.togglePlayPause()
+                },
+                onNext = { MediaSessionCollector.skipToNext() },
+                onConnect = { showConnectBottomSheet = true },
+                onShare = { showShareDialog = true },
+                overflow = overflow
+            )
         }
 
         SnackbarHost(
