@@ -1,0 +1,222 @@
+name: Source Health (Weekly Live Checks)
+
+on:
+  schedule:
+    # Weekly Monday 04:17 UTC (ROADMAP B4: never blocks PRs or builds)
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  live-source-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run opt-in live source checks (no song lyrics logged)
+        id: live_tests
+        env:
+          LIRIX_SOURCE_LIVE: "1"
+          LIRIX_TRANSLATIONS_LIVE: "1"
+        run: |
+          set +e
+          ./gradlew :desktop:test --rerun \
+            --tests "com.lirix.app.desktop.SourceExpansionLiveTest" \
+            --tests "com.lirix.app.desktop.LiveTranslationSourcesTest" \
+            --tests "com.lirix.app.desktop.MultilingualTranslationTest.liveMetadataOnlySearchAndLoadAllTargetLanguages" \
+            --continue --no-daemon
+          EXIT_CODE=$?
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Summarize JUnit results (sanitized, no lyrics)
+        id: summary
+        shell: python3 {0}
+        env:
+          TEST_EXIT_CODE: ${{ steps.live_tests.outputs.exit_code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          import glob
+          import json
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+
+          xml_files = sorted(glob.glob("desktop/build/test-results/test/TEST-*.xml"))
+          passed = 0
+          failed = []
+          skipped = []
+
+          def sanitize_reason(text: str) -> str:
+              if not text:
+                  return ""
+              first = text.replace("\r", "\n").splitlines()[0].strip()
+              # Strip quoted values and URL query strings so song titles/lyrics never leak into issues.
+              first = re.sub(r"https?://[^\s)\]]+", lambda m: m.group(0).split("?", 1)[0], first)
+              first = re.sub(r"['\"«»][^'\"«»]{1,120}['\"«»]", "[redacted]", first)
+              return first[:140]
+
+          for path in xml_files:
+              root = ET.parse(path).getroot()
+              for tc in root.findall("testcase"):
+                  cls = tc.attrib.get("classname", "").split(".")[-1]
+                  name = tc.attrib.get("name", "")
+                  fqn = f"{cls}.{name}"
+                  failure = tc.find("failure")
+                  error = tc.find("error")
+                  skip = tc.find("skipped")
+                  if failure is not None or error is not None:
+                      node = failure if failure is not None else error
+                      err_type = (node.attrib.get("type", "AssertionError") or "Error").split(".")[-1]
+                      msg = sanitize_reason(node.attrib.get("message", ""))
+                      failed.append((fqn, err_type, msg))
+                  elif skip is not None:
+                      skipped.append(fqn)
+                  else:
+                      passed += 1
+
+          exit_code = int(os.environ.get("TEST_EXIT_CODE", "1"))
+          run_url = os.environ.get("RUN_URL", "")
+          total = passed + len(failed) + len(skipped)
+          healthy = (exit_code == 0 and len(failed) == 0 and passed > 0)
+
+          lines = [
+              "## Weekly Live Source Health",
+              "",
+              f"- **Status:** {'PASS' if healthy else 'FAIL'} (Gradle exit code `{exit_code}`)",
+              f"- **Checks:** `{passed}` passed, `{len(failed)}` failed, `{len(skipped)}` skipped (total `{total}`)",
+              f"- **Run:** {run_url}",
+              "- **Privacy:** report contains test names and sanitized error types only; no lyrics or HTML bodies.",
+          ]
+          if failed:
+              lines.extend(["", "### Failing live checks", "", "| Test | Error | Summary |", "|---|---|---|"])
+              for fqn, err_type, msg in failed:
+                  safe_msg = msg.replace("|", "\\|")
+                  lines.append(f"| `{fqn}` | `{err_type}` | {safe_msg} |")
+          elif total == 0:
+              lines.extend(["", "No JUnit XML results were generated (build or compilation failed before test execution)."])
+
+          body = "\n".join(lines) + "\n"
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as fh:
+                  fh.write(body)
+
+          with open("source-health-summary.md", "w", encoding="utf-8") as fh:
+              fh.write(body)
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"healthy={'true' if healthy else 'false'}\n")
+                  fh.write(f"failed_count={len(failed)}\n")
+                  fh.write(f"passed_count={passed}\n")
+
+          print(body)
+
+      - name: Open or update Source Health issue on failure
+        if: steps.summary.outputs.healthy != 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('source-health-summary.md', 'utf8');
+            const label = 'source-health';
+            const { owner, repo } = context.repo;
+
+            try {
+              await github.rest.issues.createLabel({
+                owner,
+                repo,
+                name: label,
+                color: 'd93f0b',
+                description: 'Automated weekly live lyrics/translation source health check'
+              });
+            } catch (_) {
+              // Label already exists or cannot be created; proceed safely.
+            }
+
+            const existing = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: 'open',
+              labels: label,
+              per_page: 5
+            });
+
+            if (existing.data.length > 0) {
+              const issueNumber = existing.data[0].number;
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body
+              });
+              core.info(`Updated existing source-health issue #${issueNumber}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner,
+                repo,
+                title: '[Source Health] Weekly live lyrics/translation source check failed',
+                body,
+                labels: [label]
+              });
+              core.info(`Created source-health issue #${created.data.number}`);
+            }
+
+      - name: Close open Source Health issue on recovery
+        if: steps.summary.outputs.healthy == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('source-health-summary.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const existing = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: 'open',
+              labels: 'source-health',
+              per_page: 5
+            });
+            for (const issue of existing.data) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: `All weekly live source checks recovered.\n\n${body}`
+              });
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: issue.number,
+                state: 'closed'
+              });
+              core.info(`Closed recovered source-health issue #${issue.number}`);
+            }
+
+      - name: Fail workflow when source checks are unhealthy
+        if: steps.summary.outputs.healthy != 'true'
+        run: |
+          echo "One or more live source health checks failed (exit=${{ steps.live_tests.outputs.exit_code }})."
+          exit 1
