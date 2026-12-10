@@ -3,14 +3,8 @@ package com.lirix.app.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.viewinterop.AndroidView
 import com.lirix.app.R
 import com.lirix.app.feature.lyrics.ContentBlockDetection
 import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
@@ -56,50 +49,7 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.net.URLEncoder
 
-/**
- * JS bridge receiving inspection events from teach_inspector.js. Every value comes from an
- * arbitrary web page: it is only stored as UI state and validated before use.
- */
-class TeachJsBridge(
-    private val onSelected: (parentSelector: String, stripSelectorsJson: String, text: String, linesCount: Int, parentsCount: Int, strippedCount: Int) -> Unit,
-    private val onCleared: () -> Unit,
-    private val onLinkFollowedFromPage: (selector: String) -> Unit,
-    private val onNarrowAvailableChanged: (Boolean) -> Unit
-) {
-    private val main = Handler(Looper.getMainLooper())
-
-    @JavascriptInterface
-    fun onElementSelected(
-        parentSelector: String,
-        stripSelectorsJson: String,
-        text: String,
-        linesCount: Int,
-        @Suppress("UNUSED_PARAMETER") untrustedDomain: String,
-        parentsCount: Int,
-        strippedCount: Int
-    ) {
-        main.post { onSelected(parentSelector, stripSelectorsJson, text, linesCount, parentsCount, strippedCount) }
-    }
-
-    @JavascriptInterface
-    fun onSelectionCleared() {
-        main.post { onCleared() }
-    }
-
-    @JavascriptInterface
-    fun onLinkFollowed(selector: String, @Suppress("UNUSED_PARAMETER") href: String) {
-        main.post { onLinkFollowedFromPage(selector) }
-    }
-
-    @JavascriptInterface
-    fun onNarrowAvailable(available: Boolean) {
-        main.post { onNarrowAvailableChanged(available) }
-    }
-}
-
-
 private const val MAX_VISITED_URLS = 40
-private const val MAX_LINK_SELECTOR_LENGTH = 200
 
 /**
  * Interactive WebView Teach Mode (SPEC-TEACH-06, §5):
@@ -504,138 +454,42 @@ fun TeachModeScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        webViewRef = this
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-
-                        addJavascriptInterface(
-                            TeachJsBridge(
-                                onSelected = onSelected@{ parentSelector, stripJson, text, lines, parents, stripped ->
-                                    if (!TeachBridgeGuard.acceptsSelection(isInspectorMode, parentSelector, stripJson, text)) return@onSelected
-                                    selectedSelector = parentSelector
-                                    stripSelectorsJson = stripJson
-                                    selectedText = text
-                                    selectedLinesCount = lines
-                                    selectedBlocksCount = parents
-                                    strippedBlocksCount = stripped
-                                    // The domain comes from the native WebView URL, never from the page.
-                                    val nativeDomain = TeachModeBindingHelper.extractContentDomain(webViewRef?.url ?: currentUrl)
-                                    if (nativeDomain.isNotBlank()) detectedDomain = nativeDomain
-                                },
-                                onCleared = { if (isInspectorMode) clearSelectionState() },
-                                onLinkFollowedFromPage = { selector ->
-                                    val page = webViewRef?.url ?: currentUrl
-                                    val clean = selector.trim()
-                                    if (clean.isNotBlank() && clean.length <= MAX_LINK_SELECTOR_LENGTH &&
-                                        CustomRuleLyricsProvider.isParsableSelector(clean) && page.isNotBlank()
-                                    ) {
-                                        linkSelectorByPage[page] = clean
-                                    }
-                                },
-                                onNarrowAvailableChanged = { if (isInspectorMode) canNarrow = it }
-                            ),
-                            "TeachBridge"
-                        )
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                clearSelectionState()
-                                autoDetectSession = null
-                                isRuleOutdated = false
-                            }
-
-                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                                super.doUpdateVisitedHistory(view, url, isReload)
-                                // Recorded so a site search can become the rule's search template (R2).
-                                if (!url.isNullOrBlank() && visitedUrls.lastOrNull() != url) {
-                                    visitedUrls.add(url)
-                                    while (visitedUrls.size > MAX_VISITED_URLS) visitedUrls.removeAt(0)
-                                }
-                            }
-
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val uri = request?.url ?: return false
-                                val scheme = uri.scheme?.lowercase().orEmpty()
-                                // Block non-web schemes (javascript:, file:, content:, intent:, …).
-                                if (scheme != "http" && scheme != "https") {
-                                    Timber.w("TeachMode: blocked navigation with scheme '%s'", scheme)
-                                    return true
-                                }
-                                val host = uri.host?.lowercase().orEmpty()
-                                val path = uri.path.orEmpty()
-                                // Google redirect wrapper (/url?q=… or /url?url=…)
-                                if (host.contains("google.") && path.startsWith("/url")) {
-                                    val targetParam = uri.getQueryParameter("q") ?: uri.getQueryParameter("url")
-                                    val targetScheme = targetParam?.let { Uri.parse(it).scheme?.lowercase() }
-                                    if (targetParam != null && (targetScheme == "http" || targetScheme == "https")) {
-                                        view?.loadUrl(targetParam)
-                                        return true
-                                    }
-                                }
-                                // Google AMP wrapper (/amp/s/<host>/<path>)
-                                if (host.contains("google.") && path.startsWith("/amp/s/")) {
-                                    view?.loadUrl("https://" + uri.toString().substringAfter("/amp/s/"))
-                                    return true
-                                }
-                                return false
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                canGoBack = view?.canGoBack() == true
-                                if (!url.isNullOrBlank()) {
-                                    currentUrl = url
-                                    addressInput = url
-                                    detectedDomain = TeachModeBindingHelper.extractContentDomain(url)
-                                    if (detectedDomain.isBlank()) isRuleOutdated = false
-                                }
-                                injectInspector(context, view, isInspectorMode)
-                                val domain = detectedDomain
-                                if (domain.isNotBlank()) {
-                                    scope.launch {
-                                        val selector = try {
-                                            withContext(Dispatchers.IO) {
-                                                db.lyricsDao().getRulesForDomain(domain).firstOrNull { it.isEnabled }?.let { rule ->
-                                                    val config = CustomRuleLyricsProvider.parseConfig(rule.ruleJson, rule.domain, rule.name)
-                                                    CustomRuleLyricsProvider.targetSelector(config).takeIf { it.isNotBlank() }
-                                                }
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Timber.w(e, "TeachMode: outdated-rule check failed")
-                                            null
-                                        } ?: return@launch
-                                        val quoted = JSONObject.quote(selector)
-                                        view?.evaluateJavascript(
-                                            "(function(){try{var el=document.querySelector($quoted);return el?el.innerText.trim().length:0;}catch(e){return 0;}})();"
-                                        ) { len -> if ((len?.toIntOrNull() ?: 0) == 0) isRuleOutdated = true }
-                                    }
-                                }
-                            }
-                        }
-
-                        val startUrl = initialUrl?.takeIf { it.isNotBlank() }
-                            ?: ("https://www.google.com/search?q=" + URLEncoder.encode(
-                                TeachModeBindingHelper.buildSearchQuery(
-                                    boundTrack,
-                                    contentType,
-                                    targetLanguage,
-                                    ctx.getString(R.string.teach_search_suffix),
-                                    ctx.getString(R.string.teach_translation_search_suffix)
-                                ),
-                                "UTF-8"
-                            ))
-                        currentUrl = startUrl
-                        loadUrl(startUrl)
+            TeachWebViewPane(
+                db = db,
+                boundTrack = boundTrack,
+                initialUrl = initialUrl,
+                contentType = contentType,
+                targetLanguage = targetLanguage,
+                isInspectorMode = isInspectorMode,
+                currentUrl = currentUrl,
+                getCurrentWebViewUrl = { webViewRef?.url },
+                onWebViewCreated = { webViewRef = it },
+                onCanGoBackChange = { canGoBack = it },
+                onUrlUpdated = { url, domain ->
+                    currentUrl = url
+                    addressInput = url
+                    detectedDomain = domain
+                },
+                onDetectedDomainChange = { detectedDomain = it },
+                onSelected = { parentSelector, stripJson, text, lines, parents, stripped ->
+                    selectedSelector = parentSelector
+                    stripSelectorsJson = stripJson
+                    selectedText = text
+                    selectedLinesCount = lines
+                    selectedBlocksCount = parents
+                    strippedBlocksCount = stripped
+                },
+                onClearSelection = { clearSelectionState() },
+                onClearAutoDetectSession = { autoDetectSession = null },
+                onRuleOutdatedChange = { isRuleOutdated = it },
+                onVisitedUrl = { url ->
+                    if (visitedUrls.lastOrNull() != url) {
+                        visitedUrls.add(url)
+                        while (visitedUrls.size > MAX_VISITED_URLS) visitedUrls.removeAt(0)
                     }
                 },
+                onLinkFollowed = { page, clean -> linkSelectorByPage[page] = clean },
+                onNarrowAvailableChange = { canNarrow = it },
                 modifier = Modifier.fillMaxSize()
             )
         }
