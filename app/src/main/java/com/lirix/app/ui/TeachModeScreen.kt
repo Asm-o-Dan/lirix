@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.view.ViewConfiguration
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,7 +50,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -71,7 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,16 +80,12 @@ import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.CustomLyricsRuleEntity
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.translations.TranslationLanguages
-import com.lirix.app.ui.components.ExportRuleDialog
-import com.lirix.app.ui.components.ImportRuleDialog
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import org.json.JSONObject
 import timber.log.Timber
@@ -140,7 +132,6 @@ class TeachJsBridge(
     }
 }
 
-private data class PendingReplace(val text: String, val oldLines: Int, val newLines: Int, val targetLanguage: String = "ru")
 
 private const val MAX_VISITED_URLS = 40
 private const val MAX_LINK_SELECTOR_LENGTH = 200
@@ -968,184 +959,48 @@ fun TeachModeScreen(
         )
     }
 
-    if (showBindingPreview && pendingReplace == null) {
-        TeachSelectionPreviewSheet(
-            selectedText = selectedText,
-            linesCount = selectedLinesCount,
-            canSave = boundTrack != null,
-            isSaving = isSavingBinding,
-            bindingError = bindingError,
-            onSave = { requestBinding() },
-            onDismiss = { if (!isSavingBinding) showBindingPreview = false },
-            translationLanguage = targetLanguage.takeIf { contentType == TargetContentType.TRANSLATION },
-            sourceDomain = contentDomain().takeIf { it.isNotBlank() }
-        )
-    }
-
-    autoDetectSession?.let { session ->
-        if (pendingReplace == null) {
-            TeachAutoDetectPreviewSheet(
-                session = session,
-                canSave = boundTrack != null,
-                isSaving = isSavingBinding,
-                bindingError = bindingError,
-                targetLanguage = targetLanguage,
-                onContentTypeSelected = { newType ->
-                    contentType = newType
-                    val track = boundTrack
-                    scope.launch {
-                        val updated = withContext(Dispatchers.Default) {
-                            detectContentBlockForTeach(session.pageHtml, newType, track?.title, track?.artist)
-                        }
-                        autoDetectSession = session.copy(contentType = newType, detection = updated)
-                    }
-                },
-                onTargetLanguageSelected = { targetLanguage = TranslationLanguages.validated(it) },
-                onApplyAndSave = { detected ->
-                    applyAutoDetection(detected, session.contentType)
-                    if (boundTrack != null) {
-                        requestBinding()
-                    } else {
-                        autoDetectSession = null
-                    }
-                },
-                onEditSelection = { detected ->
-                    applyAutoDetection(detected, session.contentType)
-                    autoDetectSession = null
-                },
-                onSelectManually = {
-                    autoDetectSession = null
-                    setInspector(true)
-                },
-                onDismiss = { if (!isSavingBinding) autoDetectSession = null }
-            )
-        }
-    }
-
-    pendingReplace?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { pendingReplace = null },
-            title = {
-                Text(stringResource(R.string.teach_replace_title), style = LirixMobileTypography.titleSmall.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary)
-            },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.teach_replace_message,
-                        pluralStringResource(R.plurals.teach_lines_count, pending.oldLines, pending.oldLines),
-                        pluralStringResource(R.plurals.teach_lines_count, pending.newLines, pending.newLines)
-                    ),
-                    style = LirixMobileTypography.bodyMedium,
-                    color = tokens.textPrimary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingReplace = null
-                    boundTrack?.let { performBinding(it, pending.text, contentType, pending.targetLanguage) }
-                }) {
-                    Text(stringResource(R.string.teach_replace_confirm), color = tokens.accentPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingReplace = null }) {
-                    Text(stringResource(R.string.teach_cancel), color = tokens.textSecondary)
-                }
-            },
-            containerColor = tokens.surfaceElevated
-        )
-    }
-
-    if (showSaveRuleDialog) {
-        val domain = contentDomain()
-        val detected = remember(showSaveRuleDialog) { detectTemplate(domain) }
-        SaveRuleDialog(
-            domain = domain,
-            contentSelector = selectedSelector,
-            stripSelectors = TeachRuleFactory.parseStripSelectors(stripSelectorsJson),
-            contentType = contentType,
-            detectedTemplate = detected?.template,
-            initialLinkSelector = linkSelectorFor(detected),
-            targetTrack = boundTrack,
-            isSaving = isSavingRule,
-            saveFailedActivation = failedRuleActivation,
-            targetLanguage = targetLanguage.takeIf { contentType == TargetContentType.TRANSLATION },
-            onDismiss = { if (!isSavingRule) showSaveRuleDialog = false },
-            onSave = { entity ->
-                if (isSavingRule) return@SaveRuleDialog
-                isSavingRule = true
-                failedRuleActivation = null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { db.lyricsDao().saveRule(entity) }
-                        isSavingRule = false
-                        onRuleSaved(entity)
-                        val message = context.getString(
-                            if (entity.isEnabled) R.string.teach_rule_saved_active else R.string.teach_rule_saved_draft,
-                            domain
-                        )
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        showSaveRuleDialog = false
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.e(e, "TeachMode: failed to save rule")
-                        isSavingRule = false
-                        failedRuleActivation = entity.isEnabled
-                    }
-                }
-            }
-        )
-    }
-
-    if (showExportDialog && ruleToExport != null) {
-        ExportRuleDialog(
-            rule = ruleToExport!!,
-            onDismiss = {
-                showExportDialog = false
-                ruleToExport = null
-            }
-        )
-    }
-
-    if (showImportDialog) {
-        ImportRuleDialog(
-            onDismiss = { showImportDialog = false },
-            onRuleImported = { importedRule -> onRuleSaved(importedRule) },
-            validationTrack = boundTrack
-        )
-    }
-}
-
-private suspend fun safePageHtml(webView: WebView): String? = try {
-    readPageHtml(webView)
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Timber.w(e, "TeachMode: page HTML not read")
-    null
-}
-
-/** Rendered HTML of the open page, or null when it is too large or the page does not answer. */
-private suspend fun readPageHtml(webView: WebView): String? = withTimeoutOrNull(1_500L) {
-    val raw = suspendCancellableCoroutine<String?> { cont ->
-        webView.evaluateJavascript("document.documentElement.outerHTML") { value -> if (cont.isActive) cont.resume(value) }
-    }
-    if (raw == null || raw == "null" || raw.length > 3_000_000) null
-    else runCatching { org.json.JSONArray("[$raw]").getString(0) }.getOrNull()
-}
-
-private fun injectInspector(context: Context, view: WebView?, inspectorEnabled: Boolean) {
-    try {
-        val script = context.assets.open("teach_inspector.js").bufferedReader().use { it.readText() }
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        view?.evaluateJavascript(script) {
-            view.evaluateJavascript("window.setTeachMode($inspectorEnabled);", null)
-            view.evaluateJavascript("if (window.setTouchSlop) window.setTouchSlop($touchSlop);", null)
-        }
-    } catch (e: Exception) {
-        Timber.e(e, "Failed to inject teach_inspector.js")
-    }
+    TeachModeDialogs(
+        db = db,
+        boundTrack = boundTrack,
+        contentDomain = { contentDomain() },
+        selectedSelector = selectedSelector,
+        stripSelectorsJson = stripSelectorsJson,
+        selectedText = selectedText,
+        selectedLinesCount = selectedLinesCount,
+        contentType = contentType,
+        onContentTypeSelected = { contentType = it },
+        targetLanguage = targetLanguage,
+        onTargetLanguageSelected = { targetLanguage = it },
+        showBindingPreview = showBindingPreview,
+        onDismissBindingPreview = { showBindingPreview = false },
+        isSavingBinding = isSavingBinding,
+        bindingError = bindingError,
+        onRequestBinding = { requestBinding() },
+        autoDetectSession = autoDetectSession,
+        onAutoDetectSessionChange = { autoDetectSession = it },
+        onApplyAutoDetection = { detected, type -> applyAutoDetection(detected, type) },
+        onEnableInspector = { setInspector(true) },
+        pendingReplace = pendingReplace,
+        onDismissPendingReplace = { pendingReplace = null },
+        onConfirmReplace = { track, pending -> performBinding(track, pending.text, contentType, pending.targetLanguage) },
+        showSaveRuleDialog = showSaveRuleDialog,
+        onDismissSaveRule = { showSaveRuleDialog = false },
+        detectTemplate = { domain -> detectTemplate(domain) },
+        linkSelectorFor = { detected -> linkSelectorFor(detected) },
+        isSavingRule = isSavingRule,
+        onIsSavingRuleChange = { isSavingRule = it },
+        failedRuleActivation = failedRuleActivation,
+        onFailedRuleActivationChange = { failedRuleActivation = it },
+        onRuleSaved = onRuleSaved,
+        showExportDialog = showExportDialog,
+        ruleToExport = ruleToExport,
+        onDismissExport = {
+            showExportDialog = false
+            ruleToExport = null
+        },
+        showImportDialog = showImportDialog,
+        onDismissImport = { showImportDialog = false }
+    )
 }
 
 private fun TargetContentType.boundMessage(): Int = when (this) {
