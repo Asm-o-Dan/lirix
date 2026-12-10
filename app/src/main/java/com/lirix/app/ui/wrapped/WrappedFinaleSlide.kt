@@ -59,7 +59,8 @@ internal fun FinaleSlide(content: WrappedStoryContent, progress: () -> Float, on
         Spacer(Modifier.height(18.dp))
         WrappedPosterPreview(content, Modifier.rise(progress, 0))
       }
-      Column(Modifier.padding(top = 16.dp)) {
+      // An exported image is the poster alone; the actions belong to the live deck only.
+      if (!LocalWrappedExport.current) Column(Modifier.padding(top = 16.dp)) {
         Text(stringResource(R.string.wrapped_finale_hint), style = LirixMobileTypography.bodyMedium, color = colors.textPrimary)
         Spacer(Modifier.height(16.dp))
         Row(

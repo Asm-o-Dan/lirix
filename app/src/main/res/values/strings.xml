@@ -580,7 +580,10 @@
     <string name="wrapped_slot_afternoon">Afternoon</string>
     <string name="wrapped_slot_evening">Evening</string>
     <string name="wrapped_finale_title">Your Wrapped poster</string>
-    <string name="wrapped_finale_hint">Export as Stories 9:16, square 1:1 or an animated MP4 clip.</string>
+    <string name="wrapped_finale_hint">Sends the slides of this story as 9:16 images, exactly as you see them.</string>
+    <string name="wrapped_story_share_slide_cd">Share this slide</string>
+    <string name="wrapped_story_share_chooser">Share story</string>
+    <string name="wrapped_story_share_failed">Could not prepare the images</string>
     <string name="wrapped_share_stories_cta">Share Wrapped</string>
     <string name="wrapped_poster_preview_cd">Poster preview: %1$s</string>
     <string name="wrapped_artwork_cd">Cover of %1$s</string>

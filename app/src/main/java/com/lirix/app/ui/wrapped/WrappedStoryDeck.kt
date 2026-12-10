@@ -1,6 +1,7 @@
 package com.lirix.app.ui.wrapped
 
 import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -15,10 +16,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,9 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -54,6 +54,22 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Canvas
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +102,32 @@ import com.lirix.app.ui.components.rememberReducedMotion
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlin.math.abs
+
+/**
+ * Lays [content] out to fill the available height like a poster; when it is taller, scales it down
+ * uniformly (anchored to the top) so the whole slide stays on one screen without scrolling.
+ */
+@Composable
+private fun FitToScreen(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier.clipToBounds()) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val placeable = measurables.first().measure(
+            Constraints(minWidth = width, maxWidth = width, minHeight = height, maxHeight = Constraints.Infinity)
+        )
+        val scale = if (placeable.height > height && placeable.height > 0) height.toFloat() / placeable.height else 1f
+        layout(width, height) {
+            if (scale < 1f) {
+                placeable.placeWithLayer(0, 0) {
+                    scaleX = scale; scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+            } else {
+                placeable.place(0, 0)
+            }
+        }
+    }
+}
 
 /** Immutable data of one story session, captured when the deck opens so live updates cannot reshuffle it. */
 data class WrappedStoryContent(
@@ -135,12 +177,64 @@ private fun rememberTouchExplorationEnabled(): Boolean {
     return enabled
 }
 
-/** Full-screen host; back and the close button dismiss it. */
+/** Size of an exported slide: a 9:16 story image, laid out on a 400 dp wide canvas. */
+private const val EXPORT_WIDTH_PX = 1080
+private const val EXPORT_HEIGHT_PX = 1920
+private const val EXPORT_WIDTH_DP = 400f
+
+/**
+ * Renders [slide] off-screen (beneath the live deck) at story resolution, without chrome or
+ * interactive controls, and hands the picture to [onCaptured] (null when rendering failed).
+ */
+@Composable
+private fun StoryExportFrame(slide: WrappedStorySlide, content: WrappedStoryContent, onCaptured: (ImageBitmap?) -> Unit) {
+    val outer = LocalDensity.current
+    val exportDensity = Density(EXPORT_WIDTH_PX / EXPORT_WIDTH_DP, fontScale = 1f)
+    // Read in the draw phase: flipping it redraws the frame once more, this time also into a bitmap.
+    var grab by remember { mutableStateOf(false) }
+    val result = remember { arrayOfNulls<ImageBitmap>(1) }
+    Box(
+        Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+            .requiredSize(with(outer) { EXPORT_WIDTH_PX.toDp() }, with(outer) { EXPORT_HEIGHT_PX.toDp() })
+            .drawWithContent {
+                drawContent()
+                if (grab && result[0] == null) {
+                    // A software canvas: Compose draws child layers straight into it, on devices and in tests alike.
+                    val image = ImageBitmap(size.width.roundToInt(), size.height.roundToInt())
+                    val screen = drawContext.canvas
+                    drawContext.canvas = Canvas(image)
+                    try { drawContent() } finally { drawContext.canvas = screen }
+                    result[0] = image
+                }
+            }
+            .clearAndSetSemantics { }
+    ) {
+        CompositionLocalProvider(LocalDensity provides exportDensity, LocalWrappedExport provides true) {
+            WrappedSlideStage(slide, content, animate = false) {
+                FitToScreen(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 40.dp)) {
+                    WrappedStorySlideContent(slide = slide, content = content, animate = false, onShare = {}, onReplay = {})
+                }
+            }
+        }
+    }
+    val currentOnCaptured by rememberUpdatedState(onCaptured)
+    LaunchedEffect(Unit) {
+        // Give cover art ~400 ms (in frames, so tests run on the frame clock) to decode, then grab the settled frame.
+        val start = withFrameMillis { it }
+        while (withFrameMillis { it } - start < 400) { }
+        grab = true
+        var frames = 0
+        while (result[0] == null && frames++ < 30) withFrameMillis { }
+        currentOnCaptured(result[0])
+    }
+}
+
+/** Full-screen host; back and the close button dismiss it. [onShare] receives the rendered slides. */
 @Composable
 fun WrappedStoryDialog(
     content: WrappedStoryContent,
     onClose: () -> Unit,
-    onShare: () -> Unit,
+    onShare: (List<ImageBitmap>) -> Unit,
     motion: WrappedStoryMotion = rememberWrappedStoryMotion()
 ) {
     Dialog(
@@ -157,7 +251,7 @@ private const val HOLD_MS = 280L
 fun WrappedStoryDeck(
     content: WrappedStoryContent,
     onClose: () -> Unit,
-    onShare: () -> Unit,
+    onShare: (List<ImageBitmap>) -> Unit,
     modifier: Modifier = Modifier,
     motion: WrappedStoryMotion = rememberWrappedStoryMotion(),
     slideDurationMs: Long = STORY_SLIDE_MS
@@ -189,6 +283,20 @@ fun WrappedStoryDeck(
     val currentNext by rememberUpdatedState(next)
     val currentPrevious by rememberUpdatedState(previous)
     val currentClose by rememberUpdatedState(onClose)
+    val currentShare by rememberUpdatedState(onShare)
+    val context = LocalContext.current
+    val shareFailedLabel = stringResource(R.string.wrapped_story_share_failed)
+
+    // Sharing renders the requested slides one by one off-screen, then hands the pictures over.
+    var exportQueue by remember(content) { mutableStateOf<List<Int>>(emptyList()) }
+    val exported = remember(content) { mutableListOf<ImageBitmap>() }
+    val exporting = exportQueue.isNotEmpty()
+    fun share(indices: List<Int>) {
+        if (exporting || indices.isEmpty()) return
+        exported.clear()
+        userPaused = true
+        exportQueue = indices
+    }
 
     // Frame-clock timer: linear, resumes where it paused, independent of the animator duration scale.
     LaunchedEffect(navigation.index, cycle, paused, motion.autoAdvance, slideDurationMs) {
@@ -210,6 +318,20 @@ fun WrappedStoryDeck(
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     Box(modifier.background(colors.appBackground).testTag("wrapped-story-deck")) {
+        // Drawn first, so the live deck covers it completely.
+        exportQueue.firstOrNull()?.let { target ->
+            key(target) {
+                StoryExportFrame(slides[target], content) { image ->
+                    if (image != null) exported += image
+                    val rest = exportQueue.drop(1)
+                    exportQueue = rest
+                    if (rest.isEmpty()) {
+                        if (exported.isNotEmpty()) currentShare(exported.toList())
+                        else Toast.makeText(context, shareFailedLabel, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
         // Gesture surface: tap zones, hold to pause, horizontal swipe, swipe down to close.
         Box(
             Modifier.fillMaxSize()
@@ -276,23 +398,19 @@ fun WrappedStoryDeck(
             ) { index ->
                 // Each slide brings its own backdrop, so the atmosphere changes with the slide.
                 WrappedSlideStage(slides[index], content, motion.animate) {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val insets = WindowInsets.safeDrawing.asPaddingValues()
-                        val top = 92.dp
-                        val bottom = if (motion.accessibleControls) 96.dp else 32.dp
-                        // A slide fills the screen like a poster; taller content scrolls.
-                        val poster = (maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding() - top - bottom).coerceAtLeast(0.dp)
-                        Column(
-                            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                                .verticalScroll(rememberScrollState())
-                                .padding(start = 24.dp, end = 24.dp, top = top, bottom = bottom)
-                        ) {
-                            WrappedStorySlideContent(
-                                slide = slides[index], content = content, animate = motion.animate,
-                                onShare = onShare, onReplay = { goTo(navigation.restart()) },
-                                modifier = Modifier.heightIn(min = poster)
-                            )
-                        }
+                    val top = 92.dp
+                    val bottom = if (motion.accessibleControls) 96.dp else 24.dp
+                    // A slide is a poster: it always fits exactly one screen, never scrolls. Gesture-nav
+                    // handles (MIUI reports a zero nav-bar inset for them) are kept clear as well.
+                    FitToScreen(
+                        Modifier.fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)))
+                            .padding(start = 24.dp, end = 24.dp, top = top, bottom = bottom)
+                    ) {
+                        WrappedStorySlideContent(
+                            slide = slides[index], content = content, animate = motion.animate,
+                            onShare = { share(slides.indices.toList()) }, onReplay = { goTo(navigation.restart()) }
+                        )
                     }
                 }
             }
@@ -330,6 +448,16 @@ fun WrappedStoryDeck(
                             contentDescription = stringResource(if (userPaused) R.string.wrapped_story_resume_cd else R.string.wrapped_story_pause_cd),
                             tint = colors.textPrimary
                         )
+                    }
+                }
+                IconButton(
+                    onClick = { share(listOf(navigation.index)) }, enabled = !exporting,
+                    modifier = Modifier.size(48.dp).testTag("wrapped-story-share-slide")
+                ) {
+                    if (exporting) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = colors.textPrimary, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.wrapped_story_share_slide_cd), tint = colors.textPrimary)
                     }
                 }
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("wrapped-story-close")) {

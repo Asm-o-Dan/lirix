@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +64,9 @@ internal fun WrappedSlideStage(
         WrappedBackdrop(slide.motif(), animate, modifier.fillMaxSize(), content = body)
     }
 }
+
+/** True while a slide is rendered off-screen into a shareable image: interactive controls are left out. */
+internal val LocalWrappedExport = staticCompositionLocalOf { false }
 
 /** Renders one story slide. [animate] false settles every entrance immediately. */
 @Composable

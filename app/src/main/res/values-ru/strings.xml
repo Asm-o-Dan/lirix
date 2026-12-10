@@ -582,7 +582,10 @@
     <string name="wrapped_slot_afternoon">День</string>
     <string name="wrapped_slot_evening">Вечер</string>
     <string name="wrapped_finale_title">Ваш постер итогов</string>
-    <string name="wrapped_finale_hint">Экспорт в Stories 9:16, квадрат 1:1 или анимированный ролик MP4.</string>
+    <string name="wrapped_finale_hint">Отправим слайды этой истории картинками 9:16 — как вы их видите.</string>
+    <string name="wrapped_story_share_slide_cd">Поделиться этим слайдом</string>
+    <string name="wrapped_story_share_chooser">Поделиться историей</string>
+    <string name="wrapped_story_share_failed">Не удалось подготовить картинки</string>
     <string name="wrapped_share_stories_cta">Поделиться итогами</string>
     <string name="wrapped_poster_preview_cd">Предпросмотр постера: %1$s</string>
     <string name="wrapped_artwork_cd">Обложка: %1$s</string>

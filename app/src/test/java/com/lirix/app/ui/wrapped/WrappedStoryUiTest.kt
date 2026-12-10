@@ -30,7 +30,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -178,12 +177,12 @@ class WrappedStoryUiTest {
         rule.onNodeWithText(str(R.string.wrapped_period_week)).assertExists() // Banner names the full period.
     }
 
-    @Test fun finaleShareClosesTheDeckAndOpensExportExactlyOnce() {
-        var shareRequests = 0
+    @Test fun finaleShareKeepsTheStoryOpenAndSkipsThePosterExport() {
+        var posterRequests = 0
         rule.setContent {
             LirixTheme(AppThemeType.SPOTIFY_MOOD) {
-                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, { shareRequests++ },
-                    reveal = { 1f }, motion = still)
+                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, { posterRequests++ },
+                    reveal = { 1f }, motion = still, onShareStory = { })
             }
         }
         rule.onNodeWithTag("wrapped-play-stories").performClick()
@@ -192,10 +191,11 @@ class WrappedStoryUiTest {
         status().assertTextEquals(str(R.string.wrapped_story_step, 6, 6))
         rule.onNodeWithTag("wrapped-story-poster").assertContentDescriptionContains(period, substring = true)
 
-        rule.onNodeWithText(str(R.string.wrapped_share_stories_cta)).performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        rule.onNodeWithText(str(R.string.wrapped_share_stories_cta)).assertHeightIsAtLeast(48.dp).performClick()
 
-        rule.onNodeWithTag("wrapped-story-deck").assertDoesNotExist()
-        assertEquals(1, shareRequests)
+        // The story shares its own slides (rendering is covered by WrappedStoryShareTest); the old poster export is not used.
+        assertEquals(0, posterRequests)
+        rule.onNodeWithTag("wrapped-story-deck").assertExists()
     }
 
     // ---- Deck: navigation and gestures ------------------------------------------------------
@@ -395,7 +395,7 @@ class WrappedStoryUiTest {
         }
         rule.onNodeWithText(str(R.string.wrapped_mood_bright_drive)).assertExists()
         rule.onNodeWithContentDescription("${str(R.string.wrapped_sound_major)}: ${str(R.string.wrapped_percent, 38)}").assertExists()
-        rule.onNodeWithText(str(R.string.wrapped_sound_note, 11, 14)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.wrapped_sound_note, 11, 14)).assertIsDisplayed()
     }
 
     @Test fun threeMetersShowAsFiguresInsteadOfAnIncompleteRadar() {
@@ -413,8 +413,8 @@ class WrappedStoryUiTest {
         repeat(5) { tapNext() }
         assertSlide(WrappedStorySlide.FINALE)
         heading(str(R.string.wrapped_finale_title).uppercase()).assertExists()
-        rule.onNodeWithTag("wrapped-story-share").performScrollTo().assertHeightIsAtLeast(48.dp)
-        rule.onNodeWithTag("wrapped-story-replay").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        rule.onNodeWithTag("wrapped-story-share").assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithTag("wrapped-story-replay").assertHeightIsAtLeast(48.dp).performClick()
         assertSlide(WrappedStorySlide.HERO)
     }
 

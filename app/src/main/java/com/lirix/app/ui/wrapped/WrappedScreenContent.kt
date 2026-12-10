@@ -28,6 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import com.lirix.app.feature.share.ShareManager
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,8 +69,8 @@ internal data class WrappedScreenState(
 /**
  * Stateless layout of «Итоги»: sticky header (title and period tabs), story banner, spotlight and
  * leaders, rhythm, sound, the saved-lyrics line, export and a compact achievements summary whose
- * full catalogue opens in a sheet. Opens the stories deck itself and hands the export request to
- * [onShare] after the deck is closed.
+ * full catalogue opens in a sheet. Opens the stories deck itself, which shares its own slides as
+ * images ([onShareStory] overrides the system share sheet); [onShare] is the poster export button.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -74,7 +80,8 @@ internal fun WrappedScreenContent(
     onShare: () -> Unit,
     reveal: () -> Float,
     modifier: Modifier = Modifier,
-    motion: WrappedStoryMotion = rememberWrappedStoryMotion()
+    motion: WrappedStoryMotion = rememberWrappedStoryMotion(),
+    onShareStory: ((List<ImageBitmap>) -> Unit)? = null
 ) {
     val colors = LirixThemeTokens.colors
     val stats = state.stats
@@ -83,8 +90,15 @@ internal fun WrappedScreenContent(
         WrappedStoryContent.of(state.timeframe, periodLabel, stats, state.sound, state.metadataEnabled)
     }
     var openStory by remember { mutableStateOf<WrappedStoryContent?>(null) }
+    val shareContext = LocalContext.current
+    val shareScope = rememberCoroutineScope()
+    val chooserTitle = stringResource(R.string.wrapped_story_share_chooser)
     openStory?.let { story ->
-        WrappedStoryDialog(story, motion = motion, onClose = { openStory = null }, onShare = { openStory = null; onShare() })
+        // The story shares its own slides as images; the deck stays open behind the share sheet.
+        WrappedStoryDialog(story, motion = motion, onClose = { openStory = null }, onShare = { images ->
+            if (onShareStory != null) onShareStory(images)
+            else shareScope.launch { ShareManager.shareImages(shareContext, images.map { it.asAndroidBitmap() }, chooserTitle) }
+        })
     }
     var achievementsOpen by rememberSaveable { mutableStateOf(false) }
     if (achievementsOpen) WrappedAchievementsSheet(state.achievementGroups, state.unlockedAchievements, state.totalAchievements,

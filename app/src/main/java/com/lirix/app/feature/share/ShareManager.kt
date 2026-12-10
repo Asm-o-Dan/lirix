@@ -101,6 +101,46 @@ object ShareManager {
     }
 
     /**
+     * Saves [bitmaps] (e.g. rendered Wrapped story slides) to cacheDir/shares and opens one share
+     * sheet for all of them: ACTION_SEND for a single image, ACTION_SEND_MULTIPLE otherwise.
+     */
+    suspend fun shareImages(
+        context: Context,
+        bitmaps: List<Bitmap>,
+        chooserTitle: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (bitmaps.isEmpty()) return@withContext false
+        val sharesDir = File(context.cacheDir, "shares").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        val uris = try {
+            bitmaps.mapIndexed { index, bitmap ->
+                val file = File(sharesDir, "story_${stamp}_${index + 1}.png")
+                FileOutputStream(file).use { out -> check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save story images for sharing", e)
+            return@withContext false
+        }
+        try {
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris.first()) }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply { putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)) }
+            }.apply {
+                type = "image/png"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(intent, chooserTitle).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            withContext(Dispatchers.Main) { context.startActivity(chooser) }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to dispatch story share chooser", e)
+            false
+        }
+    }
+
+    /**
      * Dispatches an ACTION_SEND intent with video/mp4 MIME type and FileProvider URI
      * for sharing an animated poster to Instagram Stories, Telegram, etc. (SPEC-ANIM-POSTER-01 §5).
      */
