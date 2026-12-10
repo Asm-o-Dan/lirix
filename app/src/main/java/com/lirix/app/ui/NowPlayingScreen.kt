@@ -3,7 +3,6 @@ package com.lirix.app.ui
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.runtime.collectAsState
 import android.view.WindowManager
@@ -109,7 +108,6 @@ import com.lirix.app.feature.lyrics.*
 import com.lirix.app.ui.components.PlaybackUiClock
 import com.lirix.app.feature.lyrics.romanization.*
 import com.lirix.app.ui.i18n.findHostActivity
-import com.lirix.app.ui.components.RomanizationModeDialog
 import com.lirix.app.ui.components.PlaybackClockContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lirix.app.feature.MusicFeatureEngine
@@ -117,7 +115,6 @@ import com.lirix.app.ingestion.SyncOffsetStore
 import com.lirix.app.feature.lyrics.AmDmChordParser
 import com.lirix.app.feature.lyrics.LrcSyncEngine
 import com.lirix.app.feature.music.ParsedTrackInfo
-import com.lirix.app.feature.share.ShareCardGenerator
 import com.lirix.app.ingestion.MediaSessionCollector
 import com.lirix.app.ingestion.NotificationListener
 import com.lirix.app.storage.AppDatabase
@@ -126,16 +123,12 @@ import com.lirix.app.connect.AndroidConnectManager
 import com.lirix.app.service.FloatingLyricsService
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.storage.automaticLookupAcceptedTrackField
-import com.lirix.app.ui.connect.DeviceConnectBottomSheet
 import com.lirix.app.ui.components.AlbumArtImage
-import com.lirix.app.ui.components.EditLyricsDialog
 import com.lirix.app.ui.components.EmptyPlayerStateView
 import com.lirix.app.ui.components.*
 import com.lirix.app.ui.components.OverlayPermissionDialog
 import com.lirix.app.ui.components.PermissionRequestBanner
 import com.lirix.app.ui.components.PlayerEmptyStateType
-import com.lirix.app.ui.components.ShareFormatDialog
-import com.lirix.app.ui.components.TimingCalibrationDialog
 import com.lirix.app.ui.theme.FontFeature
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.ensureActive
@@ -1226,204 +1219,55 @@ fun NowPlayingScreen(
                 .padding(bottom = 70.dp)
         )
 
-        infoTrack?.let { track ->
-            com.lirix.app.ui.components.TrackInfoDialog(track, db.lyricsDao(), db.songTranslationDao(),
-                language = translationLanguage,
-                metadata = remember(track.trackKey) { db.trackMetadataDao().observe(track.trackKey) },
-                metadataEnabled = com.lirix.app.feature.metadata.TrackMetadataSettings.of(context).enabled.collectAsState().value,
-                artwork = com.lirix.app.ui.components.rememberTrackInfoArtwork(track.albumArtUri),
-                onSaveManualGenre = { raw ->
-                    val boundKey = track.trackKey
-                    scope.launch(Dispatchers.IO) {
-                        val dao = db.trackMetadataDao()
-                        val updated = com.lirix.app.storage.TrackMetadataEntity.applyManualGenre(
-                            dao.get(boundKey), boundKey, raw, System.currentTimeMillis()
-                        )
-                        if (updated == null) dao.deleteByKey(boundKey) else dao.save(updated)
-                    }
-                },
-                onDismiss = { infoTrack = null })
-        }
-
-        if (showOverlayPermissionDialog) {
-            OverlayPermissionDialog(
-                onDismissRequest = { showOverlayPermissionDialog = false },
-                onOpenSettings = {
-                    showOverlayPermissionDialog = false
-                    FloatingLyricsService.requestPermission(context)
-                }
-            )
-        }
-
-        if (showCalibrationDialog && currentTrack != null) {
-            val track = currentTrack
-            TimingCalibrationDialog(
-                currentOffsetMs = syncOffsetMs,
-                onOffsetChange = { newOffset ->
-                    syncOffsetMs = syncOffsetStore.setOffsetAndGet(track.trackKey, newOffset)
-                },
-                onResetOffset = {
-                    syncOffsetMs = syncOffsetStore.setOffsetAndGet(track.trackKey, 0L)
-                },
-                onDismissRequest = { showCalibrationDialog = false },
-                textScale = textScaleFactor,
-                onTextScaleChange = { textScaleFactor = it },
-                showTiming = hasSyncedLyrics
-            )
-        }
-
-        tapSyncTarget?.let { target ->
-            KaraokeStudioDialog(
-                trackTitle = target.title,
-                artist = target.artist,
-                initialPlainText = target.plainLyrics,
-                initialLrc = target.initialLrc,
-                trackKey = target.trackKey,
-                sourcePackage = target.track.sourcePackage,
-                onDismissRequest = { tapSyncTarget = null },
-                onSaveLrc = { generatedLrc, generatedPlain ->
-                    val saved = saveTapSyncLyrics(db, target, generatedLrc, generatedPlain)
-                    if (shouldDisplayTapSyncSave(target, displayedTrackKey)) {
-                        lyricsCache = saved
-                        selectedMode = NowPlayingMode.KARAOKE
-                    }
-                    tapSyncTarget = target.copy(plainLyrics = generatedPlain, initialLrc = generatedLrc)
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.snackbar_karaoke_synced)) }
-                },
-                // Bound to the track the Studio was opened for, not to whatever plays when "Publish" is tapped.
-                onPublishLrc = lrcHubOrigin?.let { { lrc, durationMs -> lrcHubActions.publish(target.artist, target.title, durationMs, lrc) } },
-                publishServer = lrcHubOrigin?.removePrefix("https://").orEmpty()
-            )
-        }
-
-        lrcHubReportTarget?.let { target ->
-            com.lirix.app.ui.components.LrcHubReportDialog(
-                onDismiss = { lrcHubReportTarget = null },
-                onReport = { reason ->
-                    lrcHubReportTarget = null
-                    lrcHubBusy = true
-                    scope.launch {
-                        try {
-                            val result = try { lrcHubActions.report(target.entryId, reason) }
-                                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                catch (e: Exception) { com.lirix.app.lrchub.LrcHubResult.Failed(com.lirix.app.lrchub.LrcHubError.Network) }
-                            // Hidden for this track whatever the server answered.
-                            try {
-                                com.lirix.app.feature.lrchub.CommunityLrcRejector.forDb(db) { LookupNetworkMonitor.usable(context) }
-                                    .reject(target.trackKey, target.entryId)
-                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                            catch (e: Exception) { timber.log.Timber.w(e, "Community LRC rejection failed") }
-                            snackbarHostState.showSnackbar(when (result) {
-                                is com.lirix.app.lrchub.LrcHubResult.Ok -> context.getString(R.string.lrc_hub_reported)
-                                is com.lirix.app.lrchub.LrcHubResult.Failed -> context.getString(R.string.lrc_hub_reported_locally,
-                                    com.lirix.app.ui.settings.lrcHubErrorText(context.resources, result.error))
-                            })
-                        } finally { lrcHubBusy = false }
-                    }
-                }
-            )
-        }
-
-        editLyricsTarget?.let { target ->
-            EditLyricsDialog(
-                trackTitle = target.title,
-                artist = target.artist,
-                initialLyrics = target.initialLyrics,
-                onDismissRequest = { editLyricsTarget = null },
-                onSaveLyrics = { updatedLyrics ->
-                    editLyricsTarget = null
-                    // Always the captured track, never whatever is playing now (AGENTS 7.2).
-                    scope.launch(Dispatchers.IO) {
-                        val cached = db.lyricsDao().getLyrics(target.trackKey)
-                        val updatedEntity = (cached ?: LyricsCacheEntity(
-                            trackKey = target.trackKey,
-                            plainLyrics = updatedLyrics,
-                            syncedLyricsLrc = target.initialSyncedLrc,
-                            chordsAmDm = null,
-                            userNotes = target.initialUserNotes,
-                            provider = "USER:EDIT"
-                        )).copy(
-                            plainLyrics = updatedLyrics,
-                            provider = "USER:EDIT",
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        db.lyricsDao().saveLyrics(updatedEntity)
-                        db.musicDao().updateLyrics(target.trackKey, updatedLyrics, updatedEntity.syncedLyricsLrc)
-                        withContext(Dispatchers.Main) {
-                            if (displayedTrackKey == target.trackKey) lyricsCache = updatedEntity
-                            snackbarHostState.showSnackbar(context.getString(R.string.snackbar_lyrics_saved))
-                        }
-                    }
-                }
-            )
-        }
-
-        if (showShareDialog && currentTrack != null) {
-            val track = remember { requireNotNull(currentTrack) }
-            val exportTheme = remember { com.lirix.app.feature.share.PosterThemeSnapshot.fromColors(lirixColors) }
-            val exportLabels = remember { com.lirix.app.feature.share.PosterTextSnapshot.from(context) }
-            val animationPalette = remember { com.lirix.app.feature.share.animation.ThemeAnimationPalette.fromColors(lirixColors) }
-            var shareArtBmp by remember(track.albumArtUri) { mutableStateOf<Bitmap?>(null) }
-            LaunchedEffect(track.albumArtUri) {
-                shareArtBmp = com.lirix.app.feature.share.PosterArtworkLoader.load(context, track.albumArtUri)
-            }
-            val activeLyricLine = remember {
-                val lrc = lyricsCache?.syncedLyricsLrc
-                if (!lrc.isNullOrBlank()) {
-                    val parsed = parseLrcLinesStrict(lrc)
-                    val positionMs = playbackClock.positionMs()
-                    val idx = parsed.indexOfLast { it.timestampMs <= positionMs }
-                    if (idx != -1) parsed[idx].text else parsed.firstOrNull()?.text
-                } else {
-                    lyricsCache?.plainLyrics?.lineSequence()?.firstOrNull { it.isNotBlank() }
-                }
-            }
-            ShareFormatDialog(
-                onDismissRequest = { showShareDialog = false },
-                animatorProvider = {
-                    com.lirix.app.feature.share.animation.VinylSpinAnimator(
-                        palette = animationPalette,
-                        albumArt = shareArtBmp,
-                        trackTitle = track.title,
-                        artistName = track.artist,
-                        lyricLine = activeLyricLine
-                    )
-                },
-                onFormatSelected = { format ->
-                    val artBmp = shareArtBmp
-                    val cardBitmap = withContext(Dispatchers.Default) { ShareCardGenerator.generateNowPlayingCard(
-                        context = context,
-                        track = track,
-                        currentLyricLine = activeLyricLine,
-                        format = format,
-                        albumArtBitmap = artBmp,
-                        theme = exportTheme,
-                        labels = exportLabels
-                    ) }
-                    cardBitmap
-                }
-            )
-        }
-
-        if (showConnectBottomSheet) {
-            DeviceConnectBottomSheet(
-                onDismissRequest = { showConnectBottomSheet = false },
-                currentTrackTitle = currentTrack?.title ?: stringResource(R.string.connect_title),
-                currentTrackArtist = currentTrack?.artist ?: stringResource(R.string.connect_wireless_pairing),
-                playbackPositionMs = playbackClock.positionMs(),
-                connectManager = connectManager
-            )
-        }
-
-        if (showRomanizationDialog) {
-            RomanizationModeDialog(
-                currentMode = romanizationDisplayMode,
-                onModeSelected = { romanizationDisplayMode = it; readingPreferences.saveMode(it) },
-                currentLanguage = lyricsReadingLanguage,
-                onLanguageSelected = { lyricsReadingLanguage = it; readingPreferences.saveLanguage(currentTrack?.trackKey, it) },
-                onDismissRequest = { showRomanizationDialog = false }
-            )
-        }
+        NowPlayingDialogs(
+            db = db,
+            snackbarHostState = snackbarHostState,
+            currentTrack = currentTrack,
+            displayedTrackKey = displayedTrackKey,
+            lyricsCache = lyricsCache,
+            onLyricsCacheUpdated = { lyricsCache = it },
+            onSelectKaraokeMode = { selectedMode = NowPlayingMode.KARAOKE },
+            infoTrack = infoTrack,
+            onDismissInfo = { infoTrack = null },
+            translationLanguage = translationLanguage,
+            showOverlayPermissionDialog = showOverlayPermissionDialog,
+            onDismissOverlayPermission = { showOverlayPermissionDialog = false },
+            showCalibrationDialog = showCalibrationDialog,
+            onDismissCalibration = { showCalibrationDialog = false },
+            syncOffsetMs = syncOffsetMs,
+            onSyncOffsetChange = { newOffset ->
+                val track = currentTrack ?: return@NowPlayingDialogs
+                syncOffsetMs = syncOffsetStore.setOffsetAndGet(track.trackKey, newOffset)
+            },
+            onResetSyncOffset = {
+                val track = currentTrack ?: return@NowPlayingDialogs
+                syncOffsetMs = syncOffsetStore.setOffsetAndGet(track.trackKey, 0L)
+            },
+            textScaleFactor = textScaleFactor,
+            onTextScaleChange = { textScaleFactor = it },
+            hasSyncedLyrics = hasSyncedLyrics,
+            tapSyncTarget = tapSyncTarget,
+            onTapSyncTargetChange = { tapSyncTarget = it },
+            lrcHubOrigin = lrcHubOrigin,
+            lrcHubActions = lrcHubActions,
+            lrcHubReportTarget = lrcHubReportTarget,
+            onDismissLrcHubReport = { lrcHubReportTarget = null },
+            onLrcHubBusyChange = { lrcHubBusy = it },
+            editLyricsTarget = editLyricsTarget,
+            onDismissEditLyrics = { editLyricsTarget = null },
+            showShareDialog = showShareDialog,
+            onDismissShare = { showShareDialog = false },
+            playbackClock = playbackClock,
+            showConnectBottomSheet = showConnectBottomSheet,
+            onDismissConnect = { showConnectBottomSheet = false },
+            connectManager = connectManager,
+            showRomanizationDialog = showRomanizationDialog,
+            onDismissRomanization = { showRomanizationDialog = false },
+            romanizationDisplayMode = romanizationDisplayMode,
+            onRomanizationModeSelected = { romanizationDisplayMode = it; readingPreferences.saveMode(it) },
+            lyricsReadingLanguage = lyricsReadingLanguage,
+            onLyricsReadingLanguageSelected = { lyricsReadingLanguage = it; readingPreferences.saveLanguage(currentTrack?.trackKey, it) }
+        )
     }
 }
 
