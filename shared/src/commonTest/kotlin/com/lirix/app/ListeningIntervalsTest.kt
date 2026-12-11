@@ -88,7 +88,8 @@ class ListeningIntervalsTest {
     @Test fun skippedAndRepeatedLocalMidnightsAreHandled() {
         for ((zone, start, end) in listOf(
             Triple("America/Sao_Paulo", "2018-11-04T01:00:00-02:00[America/Sao_Paulo]", "2018-11-05T00:00:00-02:00[America/Sao_Paulo]"),
-            Triple("America/Havana", "2026-11-01T00:00:00-04:00[America/Havana]", "2026-11-02T00:00:00-05:00[America/Havana]"))) {
+            // Past transitions only: future rules change with tzdata updates (Cuba 2026 broke CI on a newer JDK).
+            Triple("America/Havana", "2019-11-03T00:00:00-04:00[America/Havana]", "2019-11-04T00:00:00-05:00[America/Havana]"))) {
             inZone(zone) {
                 val row = session(listOf(ListeningInterval(instant(start), instant(end))))
                 assertEquals(instant(end) - instant(start), ListeningIntervals.dailyDurations(listOf(row)).values.single())
