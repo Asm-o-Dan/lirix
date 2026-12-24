@@ -35,6 +35,21 @@ class ListeningIntervalsTest {
         assertEquals(10_000L, stats.weeklyActivity.sumOf { it.totalDurationMs })
     }
 
+    @Test fun hoursOfTheDaySplitASessionAtEveryBoundaryAndSkipPauses() = inZone("Europe/Moscow") {
+        val ten = instant("2026-10-21T10:00:00+03:00[Europe/Moscow]")
+        val minute = 60_000L
+        // 09:50–11:05, a pause, 11:30–11:40; the next day 23:50–00:10.
+        val day = session(listOf(ListeningInterval(ten - 10 * minute, ten + 65 * minute), ListeningInterval(ten + 90 * minute, ten + 100 * minute)))
+        val late = instant("2026-10-22T23:50:00+03:00[Europe/Moscow]")
+        val hours = ListeningIntervals.hourlyDurations(listOf(day, session(listOf(ListeningInterval(late, late + 20 * minute)), id = 2)))
+        assertEquals(24, hours.size)
+        assertEquals(mapOf(0 to 10L, 9 to 10L, 10 to 60L, 11 to 15L, 23 to 10L),
+            hours.withIndex().filter { it.value > 0 }.associate { it.index to it.value / minute })
+        val stats = WrappedStatsEngine.calculateStats(listOf(track()), listOf(day), AnalyticsTimeframe.TODAY, ten + 120 * minute)
+        assertEquals(stats.totalListeningTimeMs, stats.hourlyListeningMs.sum())
+        assertEquals(1, stats.playCount)
+    }
+
     @Test fun midnightClipsBothPlayingSpansAndExcludesAPause() = inZone("Europe/Moscow") {
         val midnight = instant("2026-10-21T00:00:00+03:00[Europe/Moscow]")
         val row = session(listOf(ListeningInterval(midnight - 60_000, midnight + 10_000),

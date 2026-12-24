@@ -1,11 +1,17 @@
 package com.lirix.app.feature.share
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -96,6 +102,36 @@ object ShareManager {
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to dispatch share chooser activity", e)
+            false
+        }
+    }
+
+    /** [name] without the characters that file systems refuse, short enough for any of them. */
+    internal fun fileName(name: String): String =
+        name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]+"""), " ").replace(Regex(" {2,}"), " ").trim().take(80).trim().ifEmpty { "Lirix" }
+
+    /** Puts [bitmap] into "Pictures/Lirix" of the gallery; the entry appears only when it is complete. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    suspend fun saveToGallery(context: Context, bitmap: Bitmap, name: String): Boolean = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${fileName(name)}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Lirix")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        var entry: Uri? = null
+        try {
+            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values))
+            entry = uri
+            checkNotNull(resolver.openOutputStream(uri)).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            true
+        } catch (e: Exception) {
+            // Whatever went wrong, no half-written picture stays behind.
+            entry?.let { runCatching { resolver.delete(it, null, null) } }
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Failed to save the picture to the gallery", e)
             false
         }
     }

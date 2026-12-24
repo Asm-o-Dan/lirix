@@ -1,49 +1,32 @@
 package com.lirix.app.ui
 
-import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
-import android.provider.Settings
 import androidx.compose.runtime.collectAsState
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -57,9 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
@@ -77,12 +58,12 @@ import androidx.compose.ui.res.stringResource
 import com.lirix.app.R
 import androidx.lifecycle.repeatOnLifecycle
 import com.lirix.app.feature.lyrics.*
+import com.lirix.app.ui.components.MatteSnackbarHost
 import com.lirix.app.ui.components.PlaybackUiClock
 import com.lirix.app.feature.lyrics.romanization.*
 import com.lirix.app.ui.i18n.findHostActivity
 import com.lirix.app.ui.components.PlaybackClockContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lirix.app.feature.MusicFeatureEngine
 import com.lirix.app.ingestion.SyncOffsetStore
 import com.lirix.app.feature.lyrics.LrcSyncEngine
 import com.lirix.app.feature.music.ParsedTrackInfo
@@ -96,14 +77,18 @@ import com.lirix.app.storage.TrackEntity
 import com.lirix.app.storage.automaticLookupAcceptedTrackField
 import com.lirix.app.ui.components.EmptyPlayerStateView
 import com.lirix.app.ui.components.*
-import com.lirix.app.ui.components.OverlayPermissionDialog
 import com.lirix.app.ui.components.PermissionRequestBanner
 import com.lirix.app.ui.components.PlayerEmptyStateType
 import com.lirix.app.ui.theme.LirixThemeTokens
+import com.lirix.app.ui.theme.imeIsShown
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
@@ -116,8 +101,8 @@ import kotlinx.coroutines.withContext
  */
 enum class NowPlayingMode(@StringRes val labelRes: Int) {
     KARAOKE(R.string.karaoke_mode_karaoke),
-    CHORDS(R.string.karaoke_mode_chords),
     LYRICS(R.string.karaoke_mode_lyrics),
+    CHORDS(R.string.karaoke_mode_chords),
     NOTES(R.string.karaoke_mode_notes)
 }
 
@@ -181,7 +166,6 @@ internal fun rememberCopyTextAction(text: String?, snackbarHostState: SnackbarHo
  * 9. Landscape prompter: fixed 280dp left deck without scrolling; remaining width for lyrics.
  * 10. All 5 empty/error states implemented.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NowPlayingScreen(
     initialTrack: ParsedTrackInfo? = null,
@@ -190,14 +174,21 @@ fun NowPlayingScreen(
     onOpenTeachMode: ((TrackEntity?) -> Unit)? = null,
     onOpenBlacklistSettings: () -> Unit = {},
     onBack: () -> Unit = {},
-    onNavigationGestureBlocked: (Boolean) -> Unit = {},
+    onOpenLibrary: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /**
      * Tab to show once on arrival (a library track found by its chords opens on «Аккорды»);
      * [onInitialModeConsumed] is called after it is applied. Playback is never touched.
      */
     initialMode: NowPlayingMode? = null,
-    onInitialModeConsumed: () -> Unit = {}
+    onInitialModeConsumed: () -> Unit = {},
+    /** What the mini-player already has: the first frame shows the song instead of an empty player. */
+    knownTracks: List<TrackEntity> = emptyList(),
+    knownLyrics: LyricsCacheEntity? = null,
+    /** Reports where the header sleeve is, so the cover can fly there from the mini-player. */
+    sleeveModifier: Modifier = Modifier,
+    /** Put on the header: the sheet is pulled down by it. */
+    handleModifier: Modifier = Modifier
 ) {
     val lirixColors = LirixThemeTokens.colors
     val context = LocalContext.current
@@ -208,56 +199,9 @@ fun NowPlayingScreen(
 
     val livePlayback by MediaSessionCollector.livePlaybackFlow.collectAsStateWithLifecycle()
     val syncOffsetStore = remember { SyncOffsetStore(context) }
-    val recentTracks by db.musicDao().observeRecentTracks().collectAsStateWithLifecycle(initialValue = emptyList())
-    val isLiveActive = livePlayback != null && livePlayback!!.isPlaying
-
-    val currentTrack: TrackEntity? = remember(recentTracks, initialTrack, livePlayback, selectedTrack, isLiveActive) {
-        if (isLiveActive) {
-            val cleanArtist = livePlayback!!.artist.ifBlank { "Unknown Artist" }
-            val cleanAlbum = livePlayback!!.album
-            val trackKey = MusicFeatureEngine.computeTrackKey(livePlayback!!.title, cleanArtist, cleanAlbum)
-            (recentTracks.find { it.trackKey == trackKey } ?: TrackEntity(
-                trackKey = trackKey, title = livePlayback!!.title, artist = cleanArtist,
-                sourcePackage = livePlayback!!.packageName
-            )).copy(
-                trackKey = trackKey,
-                title = livePlayback!!.title,
-                artist = cleanArtist,
-                album = cleanAlbum,
-                sourcePackage = livePlayback!!.packageName,
-                albumArtUri = livePlayback!!.albumArtUri,
-                syncedLyrics = recentTracks.find { it.trackKey == trackKey }?.syncedLyrics,
-                plainLyrics = recentTracks.find { it.trackKey == trackKey }?.plainLyrics,
-                userNotes = recentTracks.find { it.trackKey == trackKey }?.userNotes.orEmpty()
-            )
-        } else if (selectedTrack != null) {
-            recentTracks.find { it.trackKey == selectedTrack.trackKey } ?: selectedTrack
-        } else if (livePlayback != null && livePlayback!!.title.isNotBlank()) {
-            val cleanArtist = livePlayback!!.artist.ifBlank { "Unknown Artist" }
-            val cleanAlbum = livePlayback!!.album
-            val trackKey = MusicFeatureEngine.computeTrackKey(livePlayback!!.title, cleanArtist, cleanAlbum)
-            recentTracks.find { it.trackKey == trackKey } ?: TrackEntity(
-                trackKey = trackKey,
-                title = livePlayback!!.title,
-                artist = cleanArtist,
-                album = cleanAlbum,
-                sourcePackage = livePlayback!!.packageName,
-                albumArtUri = livePlayback!!.albumArtUri
-            )
-        } else if (initialTrack != null && initialTrack.title.isNotBlank()) {
-            val cleanArtist = initialTrack.artist.ifBlank { "Unknown Artist" }
-            val cleanAlbum = initialTrack.album ?: ""
-            val trackKey = MusicFeatureEngine.computeTrackKey(initialTrack.title, cleanArtist, cleanAlbum)
-            recentTracks.find { it.trackKey == trackKey } ?: TrackEntity(
-                trackKey = trackKey,
-                title = initialTrack.title,
-                artist = cleanArtist,
-                album = cleanAlbum,
-                sourcePackage = "com.spotify.music"
-            )
-        } else {
-            recentTracks.firstOrNull()
-        }
+    val recentTracks by remember(db) { db.musicDao().observeRecentTracks() }.collectAsStateWithLifecycle(initialValue = knownTracks)
+    val currentTrack: TrackEntity? = remember(recentTracks, initialTrack, livePlayback, selectedTrack) {
+        resolveCurrentTrack(livePlayback, selectedTrack, initialTrack, recentTracks)
     }
 
     LaunchedEffect(livePlayback?.isPlaying) {
@@ -288,36 +232,31 @@ fun NowPlayingScreen(
     LaunchedEffect(translationLanguage, currentTrack?.trackKey, currentTrack?.title, currentTrack?.artist) {
         currentTrack?.let { automaticTranslations.resolve(it.trackKey, it.title, it.artist) }
     }
+    // The saved translation in the reader's language; one document serves the karaoke and the text tab.
+    val translation by remember(db, currentTrack?.trackKey, translationLanguage) {
+        val key = currentTrack?.trackKey ?: return@remember flowOf(null)
+        db.songTranslationDao().observe(key, translationLanguage).map { rows ->
+            rows.firstOrNull()?.let { row ->
+                runCatching { com.lirix.app.translations.TranslationDocuments.decode(row.documentJson) }.getOrNull()
+            }
+        }.catch { emit(null) }.flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle(initialValue = null)
     var syncOffsetMs by remember(currentTrack?.trackKey) {
         mutableLongStateOf(syncOffsetStore.getOffset(currentTrack?.trackKey.orEmpty()))
     }
 
     var selectedMode by rememberSaveable { mutableStateOf(NowPlayingMode.KARAOKE) }
-    val pagerState = rememberPagerState(initialPage = selectedMode.ordinal) { NowPlayingMode.entries.size }
-
-    LaunchedEffect(pagerState.currentPage) {
-        val newMode = NowPlayingMode.entries.getOrNull(pagerState.currentPage) ?: NowPlayingMode.KARAOKE
-        if (selectedMode != newMode) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            selectedMode = newMode
-        }
-    }
-
-    LaunchedEffect(selectedMode) {
-        if (pagerState.currentPage != selectedMode.ordinal) {
-            pagerState.animateScrollToPage(selectedMode.ordinal)
-        }
-    }
-
-    // Jump (not animate) so no tab in between becomes current on the way.
-    LaunchedEffect(initialMode) {
-        val mode = initialMode ?: return@LaunchedEffect
-        pagerState.scrollToPage(mode.ordinal)
+    fun selectMode(mode: NowPlayingMode) {
+        if (selectedMode == mode) return
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         selectedMode = mode
+    }
+    LaunchedEffect(initialMode) {
+        selectedMode = initialMode ?: return@LaunchedEffect
         onInitialModeConsumed()
     }
 
-    var lyricsCache by remember(currentTrack?.trackKey) { mutableStateOf<LyricsCacheEntity?>(null) }
+    var lyricsCache by remember(currentTrack?.trackKey) { mutableStateOf(knownLyrics?.takeIf { it.trackKey == currentTrack?.trackKey }) }
     val lookupTarget = if (selectedMode == NowPlayingMode.CHORDS) LookupTarget.CHORDS else LookupTarget.LYRICS
     val lookupCoordinator = remember(db) { AutomaticLookupCoordinator.get(db) }
     val lookupMonitor = remember(context.applicationContext) { LookupNetworkMonitor(context.applicationContext) }
@@ -361,6 +300,15 @@ fun NowPlayingScreen(
     var hasShownSeekHint by remember { mutableStateOf(prefs.getBoolean("hint_seek_shown", false)) }
     var keepScreenOnSetting by rememberSaveable { mutableStateOf(prefs.getBoolean("keep_screen_on", true)) }
 
+    // «А/Я»: 0 — original only, 1 — translation only, 2 — both. The last visible choice comes back.
+    var translationView by rememberSaveable { mutableIntStateOf(prefs.getInt("translation_view", 2)) }
+    fun showTranslation(view: Int) {
+        translationView = view
+        prefs.edit().putInt("translation_view", view).apply {
+            if (view != 0) putInt("translation_view_shown", view)
+        }.apply()
+    }
+
     val isReducedMotion = com.lirix.app.ui.components.rememberReducedMotion()
 
     // Playback state and seek availability
@@ -377,7 +325,7 @@ fun NowPlayingScreen(
     val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val isImeVisible = WindowInsets.isImeVisible
+    val isImeVisible = imeIsShown()
     var isNotesFocused by remember { mutableStateOf(false) }
     val isHideControlsForNotes = (selectedMode == NowPlayingMode.NOTES && (isImeVisible || isNotesFocused)) || isImeVisible
     val hasSyncedLyrics = (lyricsCache?.trackKey == currentTrack?.trackKey && !lyricsCache?.syncedLyricsLrc.isNullOrBlank()) || (!isLoadingLyrics && !currentTrack?.syncedLyrics.isNullOrBlank())
@@ -501,12 +449,6 @@ fun NowPlayingScreen(
     val isRemotePlaying = !isLocalPlayback
     val isOverlayRunning by FloatingLyricsService.isRunning.collectAsStateWithLifecycle()
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
-    val blockNavigationGesture = selectedMode == NowPlayingMode.NOTES || isNotesFocused || isImeVisible ||
-        isFocusMode || infoTrack != null || showShareDialog || tapSyncTarget != null || editLyricsTarget != null ||
-        showTranslationSettings || showCalibrationDialog || showRomanizationDialog ||
-        showConnectBottomSheet || showOverlayPermissionDialog
-    SideEffect { onNavigationGestureBlocked(blockNavigationGesture) }
-    DisposableEffect(Unit) { onDispose { onNavigationGestureBlocked(false) } }
 
     var isNotificationPermissionGranted by remember {
         mutableStateOf(NotificationListener.isPermissionGranted(context))
@@ -546,12 +488,16 @@ fun NowPlayingScreen(
             currentTrack?.sourcePackage?.contains("yandex") == true -> context.getString(R.string.source_yandex)
             currentTrack?.sourcePackage?.contains("spotify") == true -> "Spotify"
             currentTrack?.sourcePackage?.contains("vk") == true -> context.getString(R.string.source_vk)
+            currentTrack?.sourcePackage?.let { "gram" in it && "instagram" !in it } == true -> "Telegram"
             else -> context.getString(R.string.source_generic)
         }
     }
 
+    // Switching the tab closes the sheet, except when the switch was made to open it.
+    var showTranslationSettingsAfterSwitch by remember { mutableStateOf(false) }
     LaunchedEffect(selectedMode, currentTrack?.trackKey, isLandscape) {
-        showTranslationSettings = false
+        showTranslationSettings = showTranslationSettingsAfterSwitch && selectedMode == NowPlayingMode.LYRICS
+        showTranslationSettingsAfterSwitch = false
     }
     // Same lyrics the teleprompter presents; decides which actions the text area already shows.
     val presentedCache = lyricsCache?.takeIf { it.trackKey == currentTrack?.trackKey }
@@ -573,6 +519,41 @@ fun NowPlayingScreen(
         }
     }
     val unknownArtistLabel = stringResource(R.string.unknown_artist)
+    val networkState by remember(lookupMonitor) { lookupMonitor.observe() }
+        .collectAsStateWithLifecycle(initialValue = LookupNetworkSnapshot(usable = true, generation = 0))
+    val sourceStatus = playerSourceStatus(presentedHasTimedLines, !presentedPlain.isNullOrBlank() || !presentedSynced.isNullOrBlank(),
+        searching = isLoadingLyrics, offline = !networkState.usable)
+    val sourceName = stringResource(R.string.player_in_source, sourceLabel)
+    LaunchedEffect(snackbarHostState) {
+        MediaSessionCollector.skipRefusals.collect {
+            snackbarHostState.showSnackbar(context.getString(R.string.player_skip_refused), duration = SnackbarDuration.Short)
+        }
+    }
+    val sourceCaption = when {
+        sourceStatus == null -> sourceName
+        sourceStatus.standalone -> stringResource(sourceStatus.labelRes)
+        else -> "$sourceName · ${stringResource(sourceStatus.labelRes)}"
+    }
+    val toggleTranslation: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val show = translationView == 0
+        showTranslation(if (show) prefs.getInt("translation_view_shown", 2) else 0)
+        if (show && translation == null) scope.launch {
+            // Nothing to show yet: say so and lead to the place where a translation can be chosen.
+            val result = snackbarHostState.showSnackbar(
+                context.getString(R.string.player_translation_missing),
+                actionLabel = context.getString(R.string.player_translation_missing_action),
+                duration = SnackbarDuration.Short
+            )
+            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                if (selectedMode == NowPlayingMode.LYRICS) showTranslationSettings = true
+                else {
+                    showTranslationSettingsAfterSwitch = true
+                    selectedMode = NowPlayingMode.LYRICS
+                }
+            }
+        }
+    }
     // "Wrong lyrics / wrong chords": the track is captured at the tap, so a track change during
     // the search cannot redirect the result (AGENTS 7.2).
     var isRejectingContent by remember { mutableStateOf(false) }
@@ -718,8 +699,7 @@ fun NowPlayingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 // Верхняя панель управления в пустом состоянии
                 Row(
@@ -764,7 +744,7 @@ fun NowPlayingScreen(
                     onTrackInfo = { infoTrack = currentTrack },
                     title = currentTrack.title, artist = displayArtist(currentTrack.artist, unknownArtistLabel), albumArtUri = currentTrack.albumArtUri,
                     sourceLabel = sourceLabel, isPlaying = isPlaying, isRemotePlaying = isRemotePlaying,
-                    selectedMode = selectedMode, onSelectMode = { selectedMode = it }, onBack = onBack,
+                    selectedMode = selectedMode, onSelectMode = ::selectMode, onBack = onBack,
                     onConnect = { showConnectBottomSheet = true },
                     onPrevious = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -829,13 +809,19 @@ fun NowPlayingScreen(
                         notesText = notesInputText,
                         onNotesChange = { notesInputText = it },
                         onSaveNotes = saveNotes,
+                        notesDirty = notesInputText != lastSavedNotes,
                         onNotesFocusChange = { isNotesFocused = it },
                         totalTrackDuration = totalTrackDuration,
                         automaticTranslations = automaticTranslations,
                         showTranslationSettings = showTranslationSettings,
                         onDismissTranslationSettings = { showTranslationSettings = false },
                         romanizationMode = romanizationDisplayMode,
-                        readingResults = readingResults
+                        readingResults = readingResults,
+                        translation = translation,
+                        translationView = translationView,
+                        onTranslationViewChange = ::showTranslation,
+                        onOpenText = { selectMode(NowPlayingMode.LYRICS) },
+                        onOpenLibrary = onOpenLibrary
                     )
                 }
             }
@@ -843,10 +829,10 @@ fun NowPlayingScreen(
             NowPlayingPortraitDeck(
                 currentTrack = currentTrack,
                 lyricsCache = lyricsCache,
-                sourceLabel = sourceLabel,
+                sourceCaption = sourceCaption,
                 unknownArtistLabel = unknownArtistLabel,
                 selectedMode = selectedMode,
-                onSelectMode = { selectedMode = it },
+                onSelectMode = ::selectMode,
                 isCompactPortrait = isCompactPortrait,
                 isFocusMode = isFocusMode,
                 onToggleFocusMode = { isFocusMode = !isFocusMode },
@@ -862,6 +848,14 @@ fun NowPlayingScreen(
                 totalTrackDuration = totalTrackDuration,
                 canSeek = canSeek,
                 textScaleFactor = textScaleFactor,
+                onTextScaleChange = { textScaleFactor = it },
+                onSyncOffsetChange = { newOffset ->
+                    syncOffsetMs = syncOffsetStore.setOffsetAndGet(currentTrack.trackKey, newOffset)
+                },
+                onResetSyncOffset = {
+                    syncOffsetMs = syncOffsetStore.setOffsetAndGet(currentTrack.trackKey, 0L)
+                },
+                onOpenTranslations = { showTranslationSettings = true },
                 isReducedMotion = isReducedMotion,
                 transposeSemitones = transposeSemitones,
                 onTransposeChange = { transposeSemitones = it },
@@ -869,13 +863,17 @@ fun NowPlayingScreen(
                 notesInputText = notesInputText,
                 onNotesChange = { notesInputText = it },
                 onSaveNotes = saveNotes,
+                notesDirty = notesInputText != lastSavedNotes,
                 onNotesFocusChange = { isNotesFocused = it },
                 automaticTranslations = automaticTranslations,
                 showTranslationSettings = showTranslationSettings,
                 onDismissTranslationSettings = { showTranslationSettings = false },
+                translation = translation,
+                translationView = translationView,
+                onTranslationViewChange = ::showTranslation,
+                onToggleTranslation = toggleTranslation,
                 romanizationDisplayMode = romanizationDisplayMode,
                 readingResults = readingResults,
-                unsyncedBadge = inlineLyricsActions.unsyncedBadge,
                 favoriteSaving = favoriteSaving,
                 onToggleFavorite = {
                     favoriteSaving = true
@@ -893,8 +891,8 @@ fun NowPlayingScreen(
                 },
                 onBack = onBack,
                 onTrackInfo = { infoTrack = currentTrack },
-                onOpenCalibration = { showCalibrationDialog = true },
                 onStartTapSync = { openTapSync() },
+                onOpenLibrary = onOpenLibrary,
                 onOpenTeachMode = { onOpenTeachMode?.invoke(currentTrack) },
                 onSeekMediaRaw = { target ->
                     localPlaybackPositionMs = target
@@ -912,14 +910,19 @@ fun NowPlayingScreen(
                 onNext = { MediaSessionCollector.skipToNext() },
                 onConnect = { showConnectBottomSheet = true },
                 onShare = { showShareDialog = true },
-                overflow = overflow
+                overflow = overflow,
+                sleeveModifier = sleeveModifier,
+                handleModifier = handleModifier,
+                snackbar = snackbarHostState
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
+        // In portrait the messages stand over the lyrics (see the deck), so they never cover the transport.
+        if (currentTrack == null || isLandscape) MatteSnackbarHost(
+            snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(bottom = 70.dp)
         )
 
@@ -960,6 +963,8 @@ fun NowPlayingScreen(
             editLyricsTarget = editLyricsTarget,
             onDismissEditLyrics = { editLyricsTarget = null },
             showShareDialog = showShareDialog,
+            shareQuoteFirst = selectedMode == NowPlayingMode.KARAOKE || selectedMode == NowPlayingMode.LYRICS,
+            trackDurationMs = totalTrackDuration,
             onDismissShare = { showShareDialog = false },
             playbackClock = playbackClock,
             showConnectBottomSheet = showConnectBottomSheet,

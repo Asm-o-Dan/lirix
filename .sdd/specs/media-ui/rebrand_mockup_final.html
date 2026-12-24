@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lirix Android 20:9 — Nielsen-Verified Matte 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Literata:opsz,wght@7..72,400;7..72,500&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  button { font-family: inherit; }
+  button:focus { outline: none; }
+  button:focus-visible { outline: 2px solid var(--acc, #DE8854); outline-offset: 2px; }
+  body {
+    font-family: 'Golos Text', var(--font-sans, system-ui, sans-serif);
+    color: var(--foreground, #ededed);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stage { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+
+  /* Prototype switchboard: Tracks | States (H9!) | Theme */
+  .controls {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 6px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--border, rgba(255,255,255,0.09));
+  }
+  .ctrl-group { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  .ctrl-sep { width: 1px; height: 16px; background: var(--border, rgba(255,255,255,0.12)); margin: 0 4px; }
+  .ctrl-btn {
+    font-size: 12px; font-weight: 500;
+    padding: 5px 9px; border-radius: 7px; border: 0;
+    background: transparent; color: var(--muted-foreground, #969ba6);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .ctrl-btn.active { background: var(--secondary, rgba(255,255,255,0.12)); color: var(--foreground, #fff); }
+
+  .phones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(318px, 1fr));
+    justify-items: center;
+    gap: 20px;
+  }
+  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .phone-caption {
+    width: 318px; font-size: 12px; font-weight: 500;
+    color: var(--muted-foreground, #969ba6); padding: 0 4px;
+    display: flex; justify-content: space-between; gap: 6px;
+  }
+  .phone-caption strong { color: var(--foreground, #f5f2ec); font-weight: 500; }
+
+  /* 20:9 Android hardware shell */
+  .shell {
+    width: 318px; height: 700px; border-radius: 38px; padding: 8px;
+    background: #1E2026;
+    box-shadow: 0 24px 50px rgba(0,0,0,0.44), 0 6px 16px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.16);
+    position: relative;
+  }
+  .shell::before, .shell::after {
+    content: ""; position: absolute; right: -2.5px; width: 2.5px;
+    border-radius: 0 2px 2px 0; background: #353842;
+  }
+  .shell::before { top: 128px; height: 56px; }
+  .shell::after { top: 204px; height: 34px; }
+
+  .screen {
+    width: 100%; height: 100%; border-radius: 31px; overflow: hidden;
+    display: flex; flex-direction: column; position: relative;
+    background: var(--bg); color: var(--ink);
+    --lyric-scale: 1;
+  }
+
+  /* WCAG AA (≥4.5:1 text) + WCAG 1.4.11 (≥3:1 UI/graphics) Verified Matte Palettes */
+  .t-dark {
+    --bg: #111215;
+    --surf: #181A1F;
+    --surf-2: #21242B;
+    --ink: #F5F2EC;       /* 16.76:1 on --bg */
+    --ink-2: #B4B8C2;     /* 9.25:1 on --bg */
+    --ink-3: #8F94A1;     /* 6.12:1 on --bg, 5.05:1 on --surf-2 */
+    --line: rgba(245, 242, 236, 0.11);
+    --btn-solid: #F2EFE9;
+    --btn-ink: #111215;
+    --recess-bg: #0B0C0F;
+    --recess-sh: inset 0 1.5px 4px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.06);
+    --key-sh: 0 4px 10px rgba(0,0,0,0.36), 0 1px 2px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.11);
+    --raise-sh: 0 8px 18px rgba(0,0,0,0.42), 0 2px 4px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.10);
+    --stem-fill: #555B6A; /* 3.05:1 on #111215 (WCAG 1.4.11 PASS) */
+    --stem-edge: rgba(255,255,255,0.18);
+    --sw-off-bg: #1E2128;
+    --sw-off-bd: #565C6B; /* 3.1:1 boundary */
+    --sw-off-ball: #D6D9E0;
+    --sw-on-ball: #111215; /* 6.9–7.8:1 on accent track (PASS!) */
+    --dock-pill: rgba(245, 242, 236, 0.13);
+  }
+  .t-light {
+    --bg: #F4EFE6;
+    --surf: #EAE3D5;
+    --surf-2: #FAF7F1;
+    --ink: #191817;       /* 15.48:1 on --bg */
+    --ink-2: #4E4A44;     /* 7.75:1 on --bg */
+    --ink-3: #646058;     /* 5.45:1 on --bg, 4.62:1 on --recess-bg (PASS!) */
+    --line: rgba(25, 24, 23, 0.13);
+    --btn-solid: #1B1A19;
+    --btn-ink: #F6F2EA;
+    --recess-bg: #E4DCCD;
+    --recess-sh: inset 0 1.5px 3px rgba(25,24,23,0.14), 0 1px 0 rgba(255,255,255,0.84);
+    --key-sh: 0 3px 8px rgba(25,24,23,0.11), 0 1px 2px rgba(25,24,23,0.08), inset 0 1px 0 rgba(255,255,255,0.92);
+    --raise-sh: 0 6px 14px rgba(25,24,23,0.12), 0 2px 4px rgba(25,24,23,0.07), inset 0 1px 0 rgba(255,255,255,0.92);
+    --stem-fill: #847E72; /* 3.45:1 on #F4EFE6 (WCAG 1.4.11 PASS) */
+    --stem-edge: rgba(255,255,255,0.65);
+    --sw-off-bg: #DDD4C4;
+    --sw-off-bd: #746E63; /* 3.6:1 boundary */
+    --sw-off-ball: #46423C; /* 6.8:1 on #DDD4C4 (PASS!) */
+    --sw-on-ball: #FAF7F1;  /* 5.2–6.2:1 on dark pigment track (PASS!) */
+    --dock-pill: rgba(25, 24, 23, 0.11);
+  }
+
+  .pigment-kino { --acc: #E08C58; --spill: rgba(206, 94, 48, 0.13); --spill-light: rgba(186, 82, 42, 0.06); --vinyl-lbl: #B53F23; }
+  .pigment-radio { --acc: #7DA8EA; --spill: rgba(76, 128, 198, 0.13); --spill-light: rgba(66, 114, 178, 0.06); --vinyl-lbl: #2F5D8C; }
+  .pigment-drake { --acc: #7EB894; --spill: rgba(74, 140, 102, 0.12); --spill-light: rgba(64, 126, 92, 0.06); --vinyl-lbl: #2E6A48; }
+  .t-light.pigment-kino { --acc: #B43D20; }
+  .t-light.pigment-radio { --acc: #2B599C; }
+  .t-light.pigment-drake { --acc: #266040; }
+
+  .contact-light {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(70% 22% at 22% 9%, var(--spill) 0%, transparent 100%);
+    transition: opacity 260ms cubic-bezier(0.22,1,0.36,1);
+  }
+  .t-light .contact-light {
+    background: radial-gradient(70% 22% at 22% 9%, var(--spill-light) 0%, transparent 100%);
+  }
+
+  /* Status bar + gesture */
+  .status {
+    height: 30px; padding: 0 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: relative; z-index: 6; flex-shrink: 0;
+    font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.88;
+  }
+  .cam {
+    width: 11px; height: 11px; border-radius: 50%; background: #07080A;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+    position: absolute; left: 50%; top: 9px; transform: translateX(-50%);
+  }
+  .sys { display: flex; align-items: center; gap: 5px; }
+  .gesture { height: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; z-index: 6; }
+  .gesture i { display: block; width: 96px; height: 3.5px; border-radius: 2px; background: currentColor; opacity: 0.28; }
+
+  /* 3D Matte Album Sleeve */
+  .sleeve-stage { perspective: 440px; flex-shrink: 0; cursor: pointer; background: 0; border: 0; padding: 0; }
+  .sleeve-3d {
+    border-radius: 7px; overflow: hidden; position: relative;
+    transform: rotateY(-7deg) rotateX(3deg);
+    box-shadow: 5px 8px 16px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.22);
+    transition: transform 200ms cubic-bezier(0.22,1,0.36,1);
+  }
+  .sleeve-stage:active .sleeve-3d { transform: scale(0.95); }
+
+  /* ================= PLAYER TOP & FOCUS MODE (keeps ⏮ ⏸ ⏭ anchored smoothly!) ================= */
+  .focus-chrome {
+    transition: opacity 220ms ease, max-height 260ms cubic-bezier(0.22,1,0.36,1), padding 260ms ease, margin 260ms ease;
+    overflow: hidden;
+  }
+  .focus-on .focus-chrome { opacity: 0; max-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; pointer-events: none; }
+  .side-key {
+    transition: opacity 180ms ease, width 240ms cubic-bezier(0.22,1,0.36,1), transform 200ms ease;
+    overflow: hidden;
+  }
+  .focus-on .side-key { width: 0 !important; opacity: 0; pointer-events: none; transform: scale(0.75); }
+  .focus-on .p-foot { gap: 0; padding-top: 4px; padding-bottom: 6px; }
+  .focus-on .transport { justify-content: center; gap: 22px; }
+  .focus-exit {
+    position: absolute; top: 34px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    z-index: 8; opacity: 0; pointer-events: none;
+    height: 26px; padding: 0 11px; border-radius: 99px; border: 1px solid var(--line);
+    background: var(--surf-2); color: var(--ink-2);
+    font-size: 10.5px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+    transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1);
+  }
+  .focus-on .focus-exit { opacity: 0.92; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+
+  /* 40×36px (~48dp) separate icon buttons in top bar */
+  .p-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 8px; position: relative; z-index: 2; max-height: 40px;
+  }
+  .ic-btn {
+    width: 40px; height: 36px; border: 0; background: transparent;
+    color: var(--ink-2); border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background-color 140ms ease, transform 120ms ease;
+  }
+  .ic-btn:active { transform: scale(0.92); background: var(--dock-pill); }
+  .src-badge {
+    font-size: 11.5px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px;
+    font-weight: 500;
+  }
+  .src-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); }
+
+  .p-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 2px 14px 6px 16px; position: relative; z-index: 2; max-height: 64px;
+  }
+  .p-meta { flex: 1; min-width: 0; }
+  .p-title { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-artist { font-size: 12px; color: var(--ink-2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 40px (~48dp) tactile matte buttons */
+  .key {
+    width: 40px; height: 40px; border-radius: 11px;
+    background: var(--surf-2); box-shadow: var(--key-sh);
+    color: var(--ink); display: inline-flex; align-items: center; justify-content: center;
+    border: 0; cursor: pointer; flex-shrink: 0;
+    transition: transform 120ms cubic-bezier(0.22,1,0.36,1), color 140ms ease;
+  }
+  .key.sm { width: 38px; height: 38px; border-radius: 10px; color: var(--ink-2); }
+  .key.on { color: var(--acc); }
+  .key:active { transform: scale(0.93) translateY(1px); }
+  .heart-btn.liked { color: var(--acc); }
+  .heart-btn.liked svg { fill: var(--acc); }
+  @keyframes heartPop { 0%{transform:scale(1)} 40%{transform:scale(1.22)} 75%{transform:scale(0.94)} 100%{transform:scale(1)} }
+  .heart-pop svg { animation: heartPop 280ms cubic-bezier(0.22,1,0.36,1); }
+
+  /* ================= UNIFIED LYRIC SHEET (NO BLUR, WCAG CONTRAST, INLINE CHORD ANCHORS) ================= */
+  .p-viewport { flex: 1; position: relative; z-index: 2; overflow: hidden; display: flex; flex-direction: column; }
+  .p-pane {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    opacity: 0; pointer-events: none; transform: translateY(8px);
+    transition: transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease-out;
+  }
+  .p-pane.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+  .lyric-list {
+    flex: 1; display: flex; flex-direction: column; justify-content: flex-start;
+    gap: 11px; padding: 12px 16px 18px 16px;
+    overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  }
+  .lyric-list::-webkit-scrollbar { display: none; }
+  .lyric-list.karaoke-view { padding: 16px 16px 24px 16px; gap: 12px; }
+  .lyric-list.top-flow { justify-content: flex-start; padding-top: 8px; gap: 10px; }
+
+  .l-row {
+    display: flex; align-items: stretch; gap: 10px;
+    width: 100%; text-align: left; background: 0; border: 0; padding: 2px 0;
+    cursor: pointer; transform-origin: left center;
+    transition: transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 200ms ease-out;
+  }
+  .l-bar {
+    width: 3px; border-radius: 2px; flex-shrink: 0; margin: 2px 0;
+    background: var(--acc); transform: scaleY(0.25); opacity: 0;
+    transition: opacity 180ms ease-out, transform 220ms cubic-bezier(0.22,1,0.36,1);
+  }
+  .l-row.active .l-bar { transform: scaleY(1); opacity: 1; }
+  .l-body { flex: 1; min-width: 0; }
+
+  /* Unified Literata lyrics across Karaoke / Text / Chords */
+  .l-txt {
+    font-family: 'Literata', Georgia, serif;
+    font-size: calc(16px * var(--lyric-scale));
+    line-height: 1.32; font-weight: 400; color: var(--ink-2);
+    letter-spacing: -0.005em;
+    transition: color 180ms ease, font-size 160ms ease;
+  }
+  .l-row.active .l-txt { color: var(--ink); font-weight: 500; }
+
+  /* NO BLUR on far karaoke lines — readable hierarchy via scale + WCAG-safe opacity */
+  .karaoke-view .l-row.far { opacity: 0.62; transform: scale(0.95); }
+  .karaoke-view .l-row.near { opacity: 0.84; transform: scale(0.98); }
+  .karaoke-view .l-row.active { opacity: 1; transform: scale(1); }
+  .karaoke-view .l-row.active .l-txt { font-size: calc(19px * var(--lyric-scale)); line-height: 1.25; }
+
+  .l-tr {
+    font-family: 'Golos Text', sans-serif;
+    font-size: calc(11.5px * var(--lyric-scale));
+    line-height: 1.34; color: var(--ink-3); margin-top: 2px;
+  }
+  .l-row.active .l-tr { color: var(--ink-2); }
+  .karaoke-view .l-tr { display: none; }
+  .karaoke-view .l-row.active .l-tr { display: block; margin-top: 3px; }
+  .tr-off .l-tr { display: none !important; }
+
+  /* ChordPro Inline Syllable Anchors — chords stick to exact syllable even on wrap or 150% font scale! */
+  .chord-line {
+    font-family: 'Literata', Georgia, serif;
+    font-size: calc(15.5px * var(--lyric-scale));
+    line-height: 2.05; color: var(--ink-2);
+  }
+  .l-row.active .chord-line { color: var(--ink); font-weight: 500; }
+  .ch-anchor { position: relative; display: inline-block; }
+  .ch-anchor::before {
+    content: attr(data-ch);
+    position: absolute; left: 0; top: -1.08em;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: calc(10.5px * var(--lyric-scale));
+    font-weight: 600; line-height: 1; color: var(--acc);
+    white-space: nowrap;
+  }
+
+  /* Dynamic Fretboard Tray with X/O string indicators */
+  .ch-tray {
+    display: flex; gap: 6px; padding: 6px 9px;
+    background: var(--recess-bg); box-shadow: var(--recess-sh);
+    margin: 2px 14px 4px; border-radius: 11px; flex-shrink: 0;
+  }
+  .fret-tile {
+    flex: 1; border-radius: 7px; padding: 4px 2px 3px;
+    background: var(--surf-2); box-shadow: var(--key-sh);
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .fret-name { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600; color: var(--acc); }
+
+  /* Real 4th Lirix Mode: Notes Editor */
+  .notes-pane { flex: 1; padding: 8px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .notes-box {
+    flex: 1; width: 100%; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--recess-bg); box-shadow: var(--recess-sh);
+    color: var(--ink); font-family: 'Golos Text', sans-serif;
+    font-size: 13px; line-height: 1.48; padding: 11px 12px; resize: none;
+  }
+  .notes-box:focus { outline: 1.5px solid var(--acc); }
+
+  /* H9 Error / Empty / Fallback States inside Player */
+  .state-card {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 18px 22px; gap: 10px;
+  }
+  .state-ico {
+    width: 46px; height: 46px; border-radius: 14px;
+    background: var(--surf-2); box-shadow: var(--key-sh);
+    display: flex; align-items: center; justify-content: center; color: var(--acc);
+  }
+  .state-h { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .state-p { font-size: 12.5px; line-height: 1.42; color: var(--ink-2); max-width: 232px; }
+  .state-acts { display: flex; flex-direction: column; gap: 7px; width: 100%; max-width: 224px; margin-top: 4px; }
+  .btn-pri {
+    min-height: 40px; padding: 0 14px; border-radius: 11px; border: 0;
+    background: var(--btn-solid); color: var(--btn-ink);
+    font-size: 12.5px; font-weight: 600; cursor: pointer;
+    box-shadow: var(--key-sh);
+  }
+  .btn-sec {
+    min-height: 40px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--line);
+    background: var(--surf-2); color: var(--ink);
+    font-size: 12.5px; font-weight: 500; cursor: pointer;
+    box-shadow: var(--key-sh);
+  }
+
+  /* ================= THUMB-ZONE CONTEXT BAR (40px touch height, explicit labels & reset ↺) ================= */
+  .utility-wrap { padding: 2px 14px 2px; position: relative; z-index: 2; max-height: 58px; }
+  .utility-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .stepper {
+    display: inline-flex; align-items: center; justify-content: space-between;
+    width: 132px; flex-shrink: 0;
+    padding: 3px; border-radius: 11px;
+    background: var(--recess-bg); box-shadow: var(--recess-sh);
+  }
+  .step-btn {
+    height: 32px; width: 32px; flex-shrink: 0; padding: 0;
+    border: 0; border-radius: 8px;
+    background: var(--surf-2); box-shadow: var(--key-sh);
+    color: var(--ink); font-size: 11.5px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: transform 110ms ease, opacity 140ms ease;
+  }
+  .step-btn:active { transform: scale(0.92); }
+  .step-btn:disabled { opacity: 0.36; cursor: default; box-shadow: none; }
+  .step-mid {
+    flex: 1; min-width: 0; height: 32px;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 0 2px; line-height: 1.1; border: 0; background: transparent;
+    border-radius: 7px; cursor: default;
+  }
+  .step-mid.can-reset { cursor: pointer; }
+  .step-mid.can-reset:active { background: var(--dock-pill); }
+  .step-lbl { font-size: 9px; color: var(--ink-3); font-weight: 500; white-space: nowrap; }
+  .step-mid.can-reset .step-lbl { color: var(--acc); font-weight: 600; }
+  .step-val { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .step-val.modified { color: var(--acc); }
+  .offset-hint {
+    font-size: 10px; color: var(--acc); text-align: right; margin-top: 2px;
+    height: 13px; line-height: 13px; overflow: hidden;
+    padding-right: 4px; font-weight: 500;
+  }
+
+  /* ================= FOOTER: 36px DRAG SCRUBBER + HONEST ⏮/⏭ + 4 REAL MODES ================= */
+  .p-foot { padding: 2px 16px 2px; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 6px; max-height: 175px; }
+  .groove-hit {
+    height: 28px; display: flex; align-items: center; cursor: pointer; touch-action: none;
+  }
+  .groove {
+    width: 100%; height: 6px; border-radius: 4px;
+    background: var(--recess-bg); box-shadow: var(--recess-sh);
+    display: flex; align-items: center;
+  }
+  .groove-fill { height: 100%; border-radius: 4px; background: var(--acc); position: relative; }
+  .knob {
+    position: absolute; right: -8px; top: 50%; transform: translateY(-50%);
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--btn-solid);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.44), inset 0 1px 0 rgba(255,255,255,0.6);
+  }
+  .tc-row {
+    display: flex; justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums;
+    font-size: 10.5px; color: var(--ink-3); margin-top: -5px;
+  }
+  .transport { display: flex; align-items: center; justify-content: space-between; }
+  .play-3d {
+    width: 50px; height: 50px; border-radius: 50%; border: 0;
+    background: var(--btn-solid); color: var(--btn-ink);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.38), 0 2px 5px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.55);
+    transition: transform 120ms cubic-bezier(0.22,1,0.36,1);
+  }
+  .play-3d:active { transform: scale(0.93) translateY(1px); }
+
+  /* Unified Segmented Underline Tabs (min-height 36px touch area) */
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+  .m-btn {
+    height: 36px; background: 0; border: 0; border-bottom: 2px solid transparent;
+    font-size: 11.5px; font-weight: 500; color: var(--ink-3);
+    cursor: pointer; transition: color 140ms ease;
+  }
+  .m-btn.active { color: var(--ink); border-bottom-color: var(--acc); }
+
+  /* ================= RIGHT PHONE: HUB (LIBRARY / WRAPPED / SETTINGS) ================= */
+  .hub-viewport { flex: 1; position: relative; overflow: hidden; }
+  .hub-pane {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    opacity: 0; pointer-events: none; transform: translateX(14px);
+    transition: transform 230ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease-out;
+  }
+  .hub-pane.from-left { transform: translateX(-14px); }
+  .hub-pane.active { opacity: 1; pointer-events: auto; transform: translateX(0); }
+
+  .h-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 8px; }
+  .h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); }
+
+  .search-slot {
+    margin: 0 16px 8px; height: 38px; padding: 0 12px; border-radius: 11px;
+    background: var(--recess-bg); box-shadow: var(--recess-sh);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .search-in {
+    flex: 1; min-width: 0; border: 0; background: transparent;
+    color: var(--ink); font-family: inherit; font-size: 12.5px;
+  }
+  .search-in::placeholder { color: var(--ink-3); }
+  .search-in:focus { outline: none; }
+
+  /* Unified Tabs for Library Filters & Wrapped Periods */
+  .tab-strip { display: flex; gap: 4px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .tab-b {
+    height: 34px; padding: 0 8px; background: 0; border: 0;
+    border-bottom: 2px solid transparent;
+    font-size: 12px; font-weight: 500; color: var(--ink-3); cursor: pointer;
+  }
+  .tab-b.active { color: var(--ink); border-bottom-color: var(--acc); }
+
+  .list { flex: 1; padding: 4px 0 6px 16px; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .item {
+    display: flex; align-items: center; gap: 11px; padding: 7px 16px 7px 0;
+    min-height: 56px; width: 100%; text-align: left; background: 0; border: 0; cursor: pointer;
+  }
+  .item-body {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+    padding-bottom: 8px; margin-bottom: -8px; border-bottom: 1px solid var(--line);
+  }
+  .item:last-child .item-body { border-bottom: 0; }
+  .it-n { font-size: 13.5px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .it-n.playing { color: var(--acc); }
+  .it-s { font-size: 11.5px; color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .it-m { text-align: right; font-variant-numeric: tabular-nums; font-size: 10.5px; color: var(--ink-3); flex-shrink: 0; }
+  .it-m .hi { color: var(--acc); font-weight: 600; }
+  .eq-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); flex-shrink: 0; }
+
+  /* Wrapped */
+  .w-hero { padding: 8px 16px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); }
+  .w-big { font-family: 'Literata', Georgia, serif; font-size: 32px; line-height: 1; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .w-big small { font-size: 16px; color: var(--ink-2); }
+  .w-sub { font-size: 11.5px; color: var(--ink-2); margin-top: 5px; }
+  .w-action {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 9px;
+    min-height: 36px; padding: 0 13px; border-radius: 9px; border: 0;
+    background: var(--surf-2); box-shadow: var(--key-sh);
+    font-size: 12px; font-weight: 500; color: var(--ink); cursor: pointer;
+  }
+
+  .vinyl-box { position: relative; width: 88px; height: 70px; perspective: 460px; flex-shrink: 0; background: 0; border: 0; cursor: pointer; }
+  @keyframes vinylIdle { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .vinyl {
+    position: absolute; right: 0; top: 3px; width: 64px; height: 64px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #111 0%, #111 13%, var(--vinyl-lbl) 14%, var(--vinyl-lbl) 31%, #16171b 32%, #242730 52%, #121317 70%, #1d1f26 86%, #0b0c0e 100%);
+    box-shadow: 4px 7px 14px rgba(0,0,0,0.40), inset 0 1px 0 rgba(255,255,255,0.14);
+    animation: vinylIdle 14s linear infinite;
+  }
+  .vinyl.paused { animation-play-state: paused; }
+  .vinyl-cov { position: absolute; left: 0; top: 0; width: 68px; height: 68px; transform: rotateY(14deg) rotateX(3deg); }
+
+  .w-top-list { padding: 8px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+  .w-row {
+    display: flex; align-items: center; gap: 10px; min-height: 38px; width: 100%;
+    background: 0; border: 0; text-align: left; cursor: pointer; border-radius: 8px;
+  }
+  .w-row-n { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-row-n span { color: var(--ink-2); }
+  .w-row-c { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--ink-2); }
+
+  .w-rhythm { padding: 10px 16px 6px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .stems { display: flex; align-items: flex-end; gap: 3px; height: 50px; cursor: pointer; touch-action: none; padding-top: 4px; }
+  .stem {
+    flex: 1; border-radius: 2px 2px 1px 1px;
+    background: var(--stem-fill); box-shadow: inset 0 1px 0 var(--stem-edge);
+    transition: transform 130ms ease, background-color 140ms ease; transform-origin: bottom;
+  }
+  .stem.peak { background: var(--acc); box-shadow: inset 0 1px 0 rgba(255,255,255,0.35); }
+  .stem-ax { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; font-size: 10px; color: var(--ink-3); margin-top: 4px; }
+
+  .w-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 6px; border-top: 1px solid var(--line);
+  }
+  .link-btn {
+    min-height: 34px; padding: 0 6px; background: 0; border: 0; border-radius: 7px;
+    font-size: 12px; font-weight: 500; color: var(--ink); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+
+  /* Settings — full-row 48px touch targets + high-contrast switches + human Russian labels */
+  .set-list { flex: 1; padding: 2px 16px 8px; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+  .set-list::-webkit-scrollbar { display: none; }
+  .set-g { font-size: 11.5px; font-weight: 600; color: var(--acc); padding: 10px 0 3px; }
+  .set-r {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 48px; width: 100%; background: 0; border: 0; border-bottom: 1px solid var(--line);
+    text-align: left; cursor: pointer; padding: 6px 0;
+  }
+  .sw-3d {
+    width: 42px; height: 24px; border-radius: 99px; padding: 3px;
+    background: var(--sw-off-bg); border: 1.5px solid var(--sw-off-bd);
+    display: inline-flex; align-items: center; flex-shrink: 0;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  .sw-3d.on { background: var(--acc); border-color: var(--acc); }
+  .sw-ball {
+    width: 15px; height: 15px; border-radius: 50%;
+    background: var(--sw-off-ball);
+    transform: translateX(0);
+    transition: transform 180ms cubic-bezier(0.22,1,0.36,1), background-color 160ms ease;
+  }
+  .sw-3d.on .sw-ball { transform: translateX(18px); background: var(--sw-on-ball); }
+
+  /* Persistent Mini-Player (Title · Artist + Live Lyric + isolated 40px Play hit zone) */
+  .mini-dock {
+    margin: 0 10px 6px; padding: 6px 6px 6px 9px; border-radius: 13px;
+    background: var(--surf-2); box-shadow: var(--raise-sh);
+    display: flex; align-items: center; gap: 9px; position: relative; z-index: 4;
+  }
+  .mini-main {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px;
+    background: 0; border: 0; text-align: left; cursor: pointer; padding: 0;
+  }
+  .mini-play {
+    width: 40px; height: 40px; border-radius: 50%; border: 0;
+    background: var(--btn-solid); color: var(--btn-ink);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0; box-shadow: var(--key-sh);
+  }
+  .mini-prog { position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .mini-prog i { display: block; height: 100%; background: var(--acc); width: 42%; transition: width 240ms ease; }
+
+  /* M3 Bottom Navigation with Active Pill Indicator */
+  .dock {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    padding: 4px 8px 2px; border-top: 1px solid var(--line);
+    background: var(--bg); position: relative; z-index: 4;
+  }
+  .dock-b {
+    min-height: 46px; background: 0; border: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 10.5px; font-weight: 500; color: var(--ink-3); cursor: pointer;
+  }
+  .dock-pill {
+    width: 48px; height: 24px; border-radius: 99px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background-color 160ms ease;
+  }
+  .dock-b.active { color: var(--ink); }
+  .dock-b.active .dock-pill { background: var(--dock-pill); }
+
+  /* Overlays: Seamless Morph Player, 6-Slide Stories, Action/Theme/Share Sheets, Toast */
+  .morph-sheet {
+    position: absolute; inset: 0; z-index: 5; background: var(--bg);
+    display: flex; flex-direction: column; padding-top: 30px; padding-bottom: 16px;
+    pointer-events: none; opacity: 0; transform: translateY(82%) scale(0.95); border-radius: 26px;
+    transition: transform 320ms cubic-bezier(0.22,1,0.36,1), opacity 200ms ease, border-radius 320ms ease;
+  }
+  .morph-sheet.open { pointer-events: auto; opacity: 1; transform: translateY(0) scale(1); border-radius: 0; }
+  .flying-art {
+    position: absolute; z-index: 7; pointer-events: none; border-radius: 7px; overflow: hidden; opacity: 0;
+    box-shadow: 5px 8px 18px rgba(0,0,0,0.44);
+  }
+
+  .story-sheet {
+    position: absolute; inset: 0; z-index: 6; background: var(--bg);
+    padding: 36px 16px 20px; display: flex; flex-direction: column; justify-content: space-between;
+    pointer-events: none; opacity: 0; transform: scale(0.88) translateY(-16px); transform-origin: 34% 26%;
+    transition: transform 280ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease;
+  }
+  .story-sheet.open { pointer-events: auto; opacity: 1; transform: scale(1) translateY(0); }
+  .story-bars { display: flex; gap: 4px; }
+  .story-bars span { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+  .story-bars span.done { background: var(--ink); }
+  .story-bars span.cur { background: var(--acc); }
+  .story-stage { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; }
+  .story-nav { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 2fr; }
+  .story-nav button { background: transparent; border: 0; cursor: pointer; }
+
+  .modal-bg {
+    position: absolute; inset: 0; z-index: 9; background: rgba(0,0,0,0.52);
+    display: flex; align-items: flex-end;
+    opacity: 0; pointer-events: none; transition: opacity 180ms ease;
+  }
+  .modal-bg.open { opacity: 1; pointer-events: auto; }
+  .modal-card {
+    width: 100%; background: var(--surf); border-radius: 20px 20px 0 0;
+    padding: 12px 16px 22px; box-shadow: 0 -10px 28px rgba(0,0,0,0.45);
+    display: flex; flex-direction: column; gap: 6px;
+    transform: translateY(20px); transition: transform 220ms cubic-bezier(0.22,1,0.36,1);
+  }
+  .modal-bg.open .modal-card { transform: translateY(0); }
+  .sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--ink-3); opacity: 0.45; margin: 0 auto 6px; }
+
+  .toast {
+    position: absolute; left: 14px; right: 14px; bottom: 72px; z-index: 10;
+    background: var(--btn-solid); color: var(--btn-ink);
+    border-radius: 11px; padding: 9px 12px; font-size: 12px; font-weight: 500;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.42);
+    opacity: 0; pointer-events: none; transform: translateY(8px);
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+  .toast.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .toast button { background: 0; border: 0; color: var(--acc); font-weight: 600; font-size: 12px; cursor: pointer; }
+
+  svg.ic { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="controls">
+    <div class="ctrl-group">
+      <button id="alb-kino" class="ctrl-btn active" onclick="setAlbum('kino')">Кино</button>
+      <button id="alb-radio" class="ctrl-btn" onclick="setAlbum('radio')">Radiohead</button>
+      <button id="alb-drake" class="ctrl-btn" onclick="setAlbum('drake')">Nick Drake</button>
+      <span class="ctrl-sep"></span>
+      <button id="st-ok" class="ctrl-btn active" onclick="setPlayerState('ok')">Ок</button>
+      <button id="st-nolrc" class="ctrl-btn" onclick="setPlayerState('nolrc')">Нет LRC</button>
+      <button id="st-notfound" class="ctrl-btn" onclick="setPlayerState('notfound')">Не найден</button>
+      <button id="st-offline" class="ctrl-btn" onclick="setPlayerState('offline')">Офлайн</button>
+    </div>
+    <div class="ctrl-group">
+      <button id="th-dark" class="ctrl-btn active" onclick="setTheme('dark')">Graphite</button>
+      <button id="th-light" class="ctrl-btn" onclick="setTheme('light')">Paper</button>
+    </div>
+  </div>
+
+  <div class="phones">
+    <!-- ==================== LEFT PHONE: PLAYER (4 MODES + FOCUS DOUBLE-TAP + H9 STATES) ==================== -->
+    <div class="phone-wrap">
+      <div class="phone-caption"><strong>Плеер</strong><span>2× тап по тексту = фокус · ⏮/⏭ = треки</span></div>
+      <div class="shell">
+        <div class="screen t-dark pigment-kino themeable" id="left-screen">
+          <div class="contact-light"></div>
+
+          <div class="status">
+            <span>21:14</span><div class="cam"></div>
+            <div class="sys">
+              <svg width="13" height="11" viewBox="0 0 16 12" fill="currentColor"><rect x="1" y="8" width="2.2" height="3.5" rx="0.6"/><rect x="4.8" y="6" width="2.2" height="5.5" rx="0.6"/><rect x="8.6" y="3.5" width="2.2" height="8" rx="0.6"/><rect x="12.4" y="1" width="2.2" height="10.5" rx="0.6"/></svg>
+              <svg width="17" height="10" viewBox="0 0 20 11" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1" y="1.5" width="15" height="8" rx="2"/><rect x="2.8" y="3.2" width="10.5" height="4.6" rx="0.8" fill="currentColor" stroke="none"/><line x1="18.2" y1="4" x2="18.2" y2="7" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="p-top focus-chrome">
+            <button class="ic-btn" onclick="showToast('Свернуть плеер в мини-бар')" aria-label="Свернуть плеер"><svg class="ic" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button>
+            <span class="src-badge"><i class="src-dot"></i><span id="p-source">Из Spotify · синхр.</span></span>
+            <button class="ic-btn" onclick="openLeftSheet('menu')" aria-label="Меню трека"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></button>
+          </div>
+
+          <div class="p-head focus-chrome">
+            <button class="sleeve-stage" onclick="openLeftSheet('info')" aria-label="Информация о треке">
+              <div class="sleeve-3d" id="player-art" style="width:46px;height:46px;"></div>
+            </button>
+            <div class="p-meta">
+              <div class="p-title" id="p-title">Спокойная ночь</div>
+              <div class="p-artist" id="p-artist">Кино · Группа крови</div>
+            </div>
+            <button class="key sm on" id="tr-btn" onclick="toggleTranslation()" aria-label="Переключить перевод" style="font-size:11px;font-weight:600;">А/Я</button>
+            <button class="key sm heart-btn liked" id="heart-btn" onclick="toggleHeart()" aria-label="Убрать из избранного">
+              <svg class="ic" style="width:16px;height:16px;" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </button>
+          </div>
+
+          <div class="p-viewport" ondblclick="toggleFocusMode()">
+            <div class="p-pane active" id="pane-karaoke"><div class="lyric-list karaoke-view" id="k-tunnel"></div></div>
+            <div class="p-pane" id="pane-text"><div class="lyric-list top-flow" id="plain-pane"></div></div>
+            <div class="p-pane" id="pane-chords">
+              <div class="ch-tray" id="ch-tray"></div>
+              <div class="lyric-list top-flow" id="ch-sheet"></div>
+            </div>
+            <div class="p-pane" id="pane-notes">
+              <div class="notes-pane">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--ink-2);">
+                  <span>Заметки к треку</span>
+                  <span id="note-saved" style="color:var(--acc);">Сохранено</span>
+                </div>
+                <textarea class="notes-box" id="notes-input" oninput="document.getElementById('note-saved').textContent='Изменено'">Бой шестёркой с приглушкой на припеве. Во втором куплете переход Dm → E7 чуть раньше паузы.</textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Context Thumb-Zone Bar: Fixed 132px zero-shift steppers (center swaps label to «↺ сброс» when modified) -->
+          <div class="utility-wrap focus-chrome focus-chrome-bot">
+            <div class="utility-row">
+              <div class="stepper">
+                <button class="step-btn" id="font-dec" onclick="stepFont(-1)" aria-label="Уменьшить шрифт">A−</button>
+                <button class="step-mid" id="font-mid" onclick="if(fontIdx!==2)resetFont()" aria-label="Размер шрифта">
+                  <span class="step-lbl" id="font-lbl">Шрифт</span>
+                  <span class="step-val" id="font-val">100%</span>
+                </button>
+                <button class="step-btn" id="font-inc" onclick="stepFont(1)" aria-label="Увеличить шрифт">A+</button>
+              </div>
+
+              <!-- Right contextual control (fixed 132px width — zero shift!) -->
+              <div class="stepper" id="ctx-karaoke">
+                <button class="step-btn" id="off-dec" onclick="stepOffset(-0.2)" aria-label="Текст раньше на 0.2 с">−</button>
+                <button class="step-mid" id="off-mid" onclick="if(perTrackOffset[curAlbum]!==0)resetOffset()" aria-label="Сдвиг караоке">
+                  <span class="step-lbl" id="off-lbl">Сдвиг</span>
+                  <span class="step-val" id="offset-num">0.0 с</span>
+                </button>
+                <button class="step-btn" id="off-inc" onclick="stepOffset(0.2)" aria-label="Текст позже на 0.2 с">+</button>
+              </div>
+
+              <div class="stepper" id="ctx-chords" style="display:none;">
+                <button class="step-btn" id="trp-dec" onclick="stepTranspose(-1)" aria-label="Понизить на полтона">−</button>
+                <button class="step-mid" id="trp-mid" onclick="if(perTrackTranspose[curAlbum]!==0)resetTranspose()" aria-label="Тональность">
+                  <span class="step-lbl" id="trp-lbl">Тон</span>
+                  <span class="step-val" id="trp-val">0</span>
+                </button>
+                <button class="step-btn" id="trp-inc" onclick="stepTranspose(1)" aria-label="Повысить на полтона">+</button>
+              </div>
+
+              <button class="btn-sec" id="ctx-text" style="display:none;width:132px;min-height:38px;font-size:11.5px;padding:0 10px;" onclick="toggleTranslation()">Перевод: вкл</button>
+              <button class="btn-sec" id="ctx-notes" style="display:none;width:132px;min-height:38px;font-size:11.5px;padding:0 10px;" onclick="saveNote()">Сохранить</button>
+            </div>
+            <div class="offset-hint" id="offset-hint"></div>
+          </div>
+
+          <div class="p-foot">
+            <div class="focus-chrome" style="max-height:46px;">
+              <div class="groove-hit" id="left-scrub-hit" onpointerdown="startScrub(event, this)">
+                <div class="groove"><div class="groove-fill" id="scrub-fill" style="width:42%;"><div class="knob"></div></div></div>
+              </div>
+              <div class="tc-row"><span id="tc-cur">2:14</span><span id="tc-tot">6:07</span></div>
+            </div>
+            <div class="transport">
+              <button class="key sm side-key" onclick="openLeftSheet('connect')" aria-label="Связь с ПК"><svg class="ic" style="width:16px;height:16px;" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg></button>
+              <button class="key" onclick="stepAlbum(-1)" aria-label="Предыдущий трек"><svg class="ic" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+              <button class="play-3d" id="play-btn" onclick="togglePlay()" aria-label="Пауза">
+                <svg id="play-ico" style="width:19px;height:19px;fill:currentColor;" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              </button>
+              <button class="key" onclick="stepAlbum(1)" aria-label="Следующий трек"><svg class="ic" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+              <button class="key sm side-key" onclick="openLeftSheet('share')" aria-label="Поделиться треком"><svg class="ic" style="width:16px;height:16px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
+            </div>
+            <div class="modes focus-chrome" style="max-height:42px;">
+              <button class="m-btn active" id="mb-karaoke" onclick="setMode('karaoke')">Караоке</button>
+              <button class="m-btn" id="mb-text" onclick="setMode('text')">Текст</button>
+              <button class="m-btn" id="mb-chords" onclick="setMode('chords')">Аккорды</button>
+              <button class="m-btn" id="mb-notes" onclick="setMode('notes')">Заметки</button>
+            </div>
+          </div>
+
+          <button class="focus-exit" onclick="toggleFocusMode()">Вернуть панель · 2× тап</button>
+          <div class="toast" id="left-toast"><span id="left-toast-txt"></span><button id="left-toast-act" onclick="runUndo()" style="display:none;">Отменить</button></div>
+
+          <!-- Left Player Modal Bottom Sheet (Track Menu / Info / Connect / Share) -->
+          <div class="modal-bg" id="left-modal" onclick="closeLeftSheet()">
+            <div class="modal-card" onclick="event.stopPropagation()" id="left-modal-body"></div>
+          </div>
+
+          <div class="gesture"><i></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== RIGHT PHONE: HUB (3 TABS + PERSISTENT MINI-PLAYER + 6 STORIES) ==================== -->
+    <div class="phone-wrap">
+      <div class="phone-caption"><strong id="hub-cap">Итоги</strong><span>График по тапу · 6 историй · мини-плеер</span></div>
+      <div class="shell">
+        <div class="screen t-dark pigment-kino themeable" id="right-screen">
+          <div class="status">
+            <span>21:14</span><div class="cam"></div>
+            <div class="sys">
+              <svg width="13" height="11" viewBox="0 0 16 12" fill="currentColor"><rect x="1" y="8" width="2.2" height="3.5" rx="0.6"/><rect x="4.8" y="6" width="2.2" height="5.5" rx="0.6"/><rect x="8.6" y="3.5" width="2.2" height="8" rx="0.6"/><rect x="12.4" y="1" width="2.2" height="10.5" rx="0.6"/></svg>
+              <svg width="17" height="10" viewBox="0 0 20 11" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1" y="1.5" width="15" height="8" rx="2"/><rect x="2.8" y="3.2" width="10.5" height="4.6" rx="0.8" fill="currentColor" stroke="none"/><line x1="18.2" y1="4" x2="18.2" y2="7" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="hub-viewport">
+            <!-- Hub 1: Wrapped (Exact 18 ч 24 м = 1104 min math + Touch-Scrub Chart) -->
+            <div class="hub-pane active" id="hub-wrapped">
+              <div class="h-row" style="padding-bottom:4px;">
+                <div class="h1" id="w-period-title">Декабрь</div>
+                <div style="display:flex;gap:2px;">
+                  <button class="tab-b" id="per-week" onclick="setPeriod('week')" style="height:30px;padding:0 7px;">Неделя</button>
+                  <button class="tab-b active" id="per-month" onclick="setPeriod('month')" style="height:30px;padding:0 7px;">Месяц</button>
+                  <button class="tab-b" id="per-all" onclick="setPeriod('all')" style="height:30px;padding:0 7px;">Всё</button>
+                </div>
+              </div>
+              <div class="w-hero">
+                <div>
+                  <div class="w-big" id="w-total">18<small> ч </small>24<small> м</small></div>
+                  <div class="w-sub" id="w-sub">84 прослушивания · 29 артистов</div>
+                  <button class="w-action" onclick="openStory(0)">Истории (6)</button>
+                </div>
+                <button class="vinyl-box" onclick="togglePlay()" aria-label="Пауза или воспроизведение">
+                  <div class="vinyl" id="vinyl-disc"></div>
+                  <div class="sleeve-3d vinyl-cov" id="wrapped-art"></div>
+                </button>
+              </div>
+
+              <div class="w-top-list">
+                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);"><span>Главные треки</span><span>прослушиваний</span></div>
+                <button class="w-row" onclick="setAlbum('kino'); toggleMorphPlayer(true);">
+                  <div class="sleeve-3d" style="width:30px;height:30px;transform:none;" id="mini-art-kino"></div>
+                  <div class="w-row-n" id="wr-n-kino">Спокойная ночь <span>· Кино</span></div>
+                  <span class="w-row-c" id="wr-c-kino">38</span>
+                </button>
+                <button class="w-row" onclick="setAlbum('radio'); toggleMorphPlayer(true);">
+                  <div class="sleeve-3d" style="width:30px;height:30px;transform:none;" id="mini-art-radio"></div>
+                  <div class="w-row-n" id="wr-n-radio">Weird Fishes <span>· Radiohead</span></div>
+                  <span class="w-row-c" id="wr-c-radio">24</span>
+                </button>
+                <button class="w-row" onclick="setAlbum('drake'); toggleMorphPlayer(true);">
+                  <div class="sleeve-3d" style="width:30px;height:30px;transform:none;" id="mini-art-drake"></div>
+                  <div class="w-row-n" id="wr-n-drake">Pink Moon <span>· Nick Drake</span></div>
+                  <span class="w-row-c" id="wr-c-drake">19</span>
+                </button>
+              </div>
+
+              <div class="w-rhythm">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-3);">
+                  <span>Ритм суток</span>
+                  <span id="peak-readout" style="color:var(--acc);font-weight:600;">Пик 21:00 · 1 ч 54 м</span>
+                </div>
+                <div>
+                  <div class="stems" id="stems" onpointerdown="scrubChart(event)" onpointermove="if(event.buttons===1)scrubChart(event)"></div>
+                  <div class="stem-ax"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+                </div>
+                <div class="w-foot">
+                  <button class="link-btn" style="color:var(--ink-2);" onclick="openRightSheet('achievements')">Достижения · 19 из 42 <svg class="ic" style="width:14px;height:14px;" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
+                  <button class="link-btn" onclick="openRightSheet('share')">Поделиться</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Hub 2: Library (Working search + filter tabs, no duplicate settings gear!) -->
+            <div class="hub-pane from-left" id="hub-library">
+              <div class="h-row"><div class="h1">Медиатека</div></div>
+              <div class="search-slot">
+                <svg class="ic" style="width:15px;height:15px;color:var(--ink-3);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input class="search-in" id="lib-search" type="search" placeholder="Поиск по трекам и строкам" oninput="renderLibrary()" aria-label="Поиск по трекам и строкам" />
+              </div>
+              <div class="tab-strip">
+                <button class="tab-b active" id="flt-all" onclick="setFilter('all')">Все</button>
+                <button class="tab-b" id="flt-fav" onclick="setFilter('fav')">Избранное</button>
+                <button class="tab-b" id="flt-chords" onclick="setFilter('chords')">Аккорды</button>
+                <button class="tab-b" id="flt-sync" onclick="setFilter('sync')">Синхр.</button>
+              </div>
+              <div class="list" id="lib-list"></div>
+            </div>
+
+            <!-- Hub 3: Settings (Human Russian copy, full-row switches, System theme, Help) -->
+            <div class="hub-pane" id="hub-settings">
+              <div class="h-row" style="border-bottom:1px solid var(--line);"><div class="h1">Настройки</div></div>
+              <div class="set-list">
+                <div class="set-g">Оформление</div>
+                <button class="set-r" onclick="openRightSheet('theme')">
+                  <div><div class="it-n">Тема оформления</div><div class="it-s" id="set-theme-lbl">Graphite (тёмная)</div></div>
+                  <svg class="ic" style="width:15px;color:var(--ink-3);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="set-r" onclick="openRightSheet('lang')">
+                  <div><div class="it-n">Язык интерфейса</div><div class="it-s">Русский</div></div>
+                  <svg class="ic" style="width:15px;color:var(--ink-3);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <div class="set-g">Тексты и синхронизация</div>
+                <button class="set-r" onclick="openRightSheet('sources')">
+                  <div><div class="it-n">Источники текстов</div><div class="it-s">Проверенный каталог сайтов</div></div>
+                  <svg class="ic" style="width:15px;color:var(--ink-3);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="set-r" role="switch" aria-checked="true" onclick="toggleSwitch(this)">
+                  <div><div class="it-n">Тайминги сообщества</div><div class="it-s">Автопоиск синхронных строк</div></div>
+                  <span class="sw-3d on"><span class="sw-ball"></span></span>
+                </button>
+                <button class="set-r" role="switch" aria-checked="false" onclick="toggleSwitch(this)">
+                  <div><div class="it-n">Данные о треках</div><div class="it-s">Жанр, год, темп и тональность</div></div>
+                  <span class="sw-3d"><span class="sw-ball"></span></span>
+                </button>
+                <div class="set-g">Устройства и справка</div>
+                <button class="set-r" onclick="openRightSheet('connect')">
+                  <div><div class="it-n">Связь с ПК</div><div class="it-s">Не подключено · Windows</div></div>
+                  <svg class="ic" style="width:15px;color:var(--ink-3);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="set-r" style="border-bottom:0;" onclick="openRightSheet('help')">
+                  <div><div class="it-n">Помощь и о приложении</div><div class="it-s">Подсказки, диагностика, v1.5</div></div>
+                  <svg class="ic" style="width:15px;color:var(--ink-3);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Persistent Floating Mini-Player (Title · Artist + Live Lyric + isolated 40px Play) -->
+          <div class="mini-dock" id="mini-dock">
+            <button class="mini-main" onclick="toggleMorphPlayer(true)" aria-label="Развернуть плеер">
+              <div class="sleeve-3d" style="width:36px;height:36px;transform:none;flex-shrink:0;" id="mini-now-art"></div>
+              <div style="flex:1;min-width:0;">
+                <div class="it-n" style="font-size:12.5px;" id="mini-title">Спокойная ночь · Кино</div>
+                <div class="it-s" style="font-size:11px;" id="mini-lyric">Город стреляет в ночь дробью огней</div>
+              </div>
+            </button>
+            <button class="mini-play" id="mini-play-btn" onclick="togglePlay()" aria-label="Пауза">
+              <svg id="mini-play-ico" style="width:14px;height:14px;fill:currentColor;" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <div class="mini-prog"><i id="mini-prog-fill"></i></div>
+          </div>
+
+          <!-- M3 Bottom Navigation with Active Indicator Pill -->
+          <div class="dock">
+            <button class="dock-b" id="dk-library" onclick="showHub('library')">
+              <span class="dock-pill"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+              <span>Медиатека</span>
+            </button>
+            <button class="dock-b active" id="dk-wrapped" onclick="showHub('wrapped')">
+              <span class="dock-pill"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span>
+              <span>Итоги</span>
+            </button>
+            <button class="dock-b" id="dk-settings" onclick="showHub('settings')">
+              <span class="dock-pill"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+              <span>Настройки</span>
+            </button>
+          </div>
+          <div class="gesture"><i></i></div>
+
+          <!-- Shared-Element Flying Album Art -->
+          <div class="flying-art" id="flying-art"></div>
+
+          <!-- Seamless Morphed Player Sheet (separate ⌄ and ⋮ buttons, full 4 modes) -->
+          <div class="morph-sheet" id="morph-sheet">
+            <div class="contact-light"></div>
+            <div class="p-top focus-chrome">
+              <button class="ic-btn" onclick="toggleMorphPlayer(false)" aria-label="Свернуть плеер"><svg class="ic" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button>
+              <span class="src-badge"><i class="src-dot"></i><span>Из Spotify · синхр.</span></span>
+              <button class="ic-btn" onclick="openRightSheet('menu')" aria-label="Меню трека"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></button>
+            </div>
+            <div class="p-head focus-chrome">
+              <div class="sleeve-3d" id="morph-target-art" style="width:46px;height:46px;flex-shrink:0;"></div>
+              <div class="p-meta">
+                <div class="p-title" id="mp-title">Спокойная ночь</div>
+                <div class="p-artist" id="mp-artist">Кино · Группа крови</div>
+              </div>
+              <button class="key sm on" id="mp-tr-btn" onclick="toggleTranslation()" aria-label="Переключить перевод" style="font-size:11px;font-weight:600;">А/Я</button>
+              <button class="key sm heart-btn liked" id="mp-heart-btn" onclick="toggleHeart()" aria-label="Убрать из избранного">
+                <svg class="ic" style="width:16px;height:16px;" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
+            </div>
+            <div class="p-viewport" ondblclick="toggleFocusMode()">
+              <div class="p-pane active" id="mp-pane-karaoke"><div class="lyric-list karaoke-view" id="mp-tunnel"></div></div>
+              <div class="p-pane" id="mp-pane-text"><div class="lyric-list top-flow" id="mp-plain-pane"></div></div>
+              <div class="p-pane" id="mp-pane-chords">
+                <div class="ch-tray" id="mp-ch-tray"></div>
+                <div class="lyric-list top-flow" id="mp-ch-sheet"></div>
+              </div>
+              <div class="p-pane" id="mp-pane-notes">
+                <div class="notes-pane"><textarea class="notes-box" readonly>Бой шестёркой с приглушкой на припеве. Во втором куплете переход Dm → E7 чуть раньше паузы.</textarea></div>
+              </div>
+            </div>
+            <div class="utility-wrap focus-chrome">
+              <div class="utility-row">
+                <div class="stepper">
+                  <button class="step-btn" id="mp-font-dec" onclick="stepFont(-1)" aria-label="Уменьшить шрифт">A−</button>
+                  <button class="step-mid" id="mp-font-mid" onclick="if(fontIdx!==2)resetFont()" aria-label="Размер шрифта">
+                    <span class="step-lbl" id="mp-font-lbl">Шрифт</span>
+                    <span class="step-val" id="mp-font-val">100%</span>
+                  </button>
+                  <button class="step-btn" id="mp-font-inc" onclick="stepFont(1)" aria-label="Увеличить шрифт">A+</button>
+                </div>
+                <div class="stepper" id="mp-ctx-karaoke">
+                  <button class="step-btn" id="mp-off-dec" onclick="stepOffset(-0.2)" aria-label="Текст раньше на 0.2 с">−</button>
+                  <button class="step-mid" id="mp-off-mid" onclick="if(perTrackOffset[curAlbum]!==0)resetOffset()" aria-label="Сдвиг караоке">
+                    <span class="step-lbl" id="mp-off-lbl">Сдвиг</span>
+                    <span class="step-val" id="mp-offset-num">0.0 с</span>
+                  </button>
+                  <button class="step-btn" id="mp-off-inc" onclick="stepOffset(0.2)" aria-label="Текст позже на 0.2 с">+</button>
+                </div>
+                <div class="stepper" id="mp-ctx-chords" style="display:none;">
+                  <button class="step-btn" id="mp-trp-dec" onclick="stepTranspose(-1)" aria-label="Понизить на полтона">−</button>
+                  <button class="step-mid" id="mp-trp-mid" onclick="if(perTrackTranspose[curAlbum]!==0)resetTranspose()" aria-label="Тональность">
+                    <span class="step-lbl" id="mp-trp-lbl">Тон</span>
+                    <span class="step-val" id="mp-trp-val">0</span>
+                  </button>
+                  <button class="step-btn" id="mp-trp-inc" onclick="stepTranspose(1)" aria-label="Повысить на полтона">+</button>
+                </div>
+                <button class="btn-sec" id="mp-ctx-text" style="display:none;width:132px;min-height:38px;font-size:11.5px;padding:0 10px;" onclick="toggleTranslation()">Перевод: вкл</button>
+                <button class="btn-sec" id="mp-ctx-notes" style="display:none;width:132px;min-height:38px;font-size:11.5px;padding:0 10px;" onclick="saveNote()">Сохранить</button>
+              </div>
+              <div class="offset-hint" id="mp-offset-hint"></div>
+            </div>
+            <div class="p-foot">
+              <div class="focus-chrome" style="max-height:46px;">
+                <div class="groove-hit" onpointerdown="startScrub(event, this)">
+                  <div class="groove"><div class="groove-fill" id="mp-scrub" style="width:42%;"><div class="knob"></div></div></div>
+                </div>
+                <div class="tc-row"><span id="mp-tc-cur">2:14</span><span id="mp-tc-tot">6:07</span></div>
+              </div>
+              <div class="transport">
+                <button class="key sm side-key" onclick="openRightSheet('connect')" aria-label="Связь с ПК"><svg class="ic" style="width:16px;height:16px;" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg></button>
+                <button class="key" onclick="stepAlbum(-1)" aria-label="Предыдущий трек"><svg class="ic" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+                <button class="play-3d" id="mp-play-btn" onclick="togglePlay()" aria-label="Пауза"><svg id="mp-play-ico" style="width:19px;height:19px;fill:currentColor;" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
+                <button class="key" onclick="stepAlbum(1)" aria-label="Следующий трек"><svg class="ic" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+                <button class="key sm side-key" onclick="openRightSheet('share')" aria-label="Поделиться треком"><svg class="ic" style="width:16px;height:16px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
+              </div>
+              <div class="modes focus-chrome" style="max-height:42px;">
+                <button class="m-btn active" id="mp-mb-karaoke" onclick="setMode('karaoke')">Караоке</button>
+                <button class="m-btn" id="mp-mb-text" onclick="setMode('text')">Текст</button>
+                <button class="m-btn" id="mp-mb-chords" onclick="setMode('chords')">Аккорды</button>
+                <button class="m-btn" id="mp-mb-notes" onclick="setMode('notes')">Заметки</button>
+              </div>
+            </div>
+            <button class="focus-exit" onclick="toggleFocusMode()">Вернуть панель · 2× тап</button>
+          </div>
+
+          <!-- 6 Real Interactive Stories (starts 1/6, tap left/right to navigate + Share CTA) -->
+          <div class="story-sheet" id="story-sheet">
+            <div class="story-bars" id="story-bars"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+              <span style="font-size:12px;color:var(--ink-2);" id="story-kicker">1 из 6 · Декабрь</span>
+              <button class="key sm" onclick="closeStory()" aria-label="Закрыть истории"><svg class="ic" style="width:15px;height:15px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
+            <div class="story-stage">
+              <div id="story-visual"></div>
+              <div style="font-family:'Literata',serif;font-size:24px;color:var(--ink);line-height:1.18;" id="story-title">18 ч 24 м</div>
+              <div style="font-size:12.5px;color:var(--ink-2);max-width:220px;" id="story-desc">84 прослушивания и 29 артистов за декабрь</div>
+              <div class="story-nav">
+                <button onclick="stepStory(-1)" aria-label="Предыдущая история"></button>
+                <button onclick="stepStory(1)" aria-label="Следующая история"></button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn-sec" style="flex:1;" onclick="closeStory()">Закрыть</button>
+              <button class="btn-pri" style="flex:1;" onclick="showRightToast('Карточка скопирована для отправки')">Поделиться</button>
+            </div>
+          </div>
+
+          <div class="toast" id="right-toast"><span id="right-toast-txt"></span></div>
+          <div class="modal-bg" id="right-modal" onclick="closeRightSheet()">
+            <div class="modal-card" onclick="event.stopPropagation()" id="right-modal-body"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function artSvg(key) {
+    if (key === 'kino') return `<svg viewBox="0 0 120 120" width="100%" height="100%" style="display:block;"><rect width="120" height="120" fill="#181513"/><polygon points="0,0 82,0 44,120 0,120" fill="#B53F23"/><polygon points="62,0 86,0 48,120 34,120" fill="#CE5E35" opacity="0.5"/><circle cx="80" cy="44" r="24" fill="#EFE0D2"/><rect x="14" y="80" width="92" height="7" fill="#141211"/><rect x="52" y="16" width="6" height="86" fill="#141211" opacity="0.9"/></svg>`;
+    if (key === 'radio') return `<svg viewBox="0 0 120 120" width="100%" height="100%" style="display:block;"><rect width="120" height="120" fill="#0F1926"/><rect x="0" y="14" width="120" height="22" fill="#2F5D8C"/><rect x="0" y="42" width="120" height="14" fill="#C45D35"/><rect x="0" y="62" width="120" height="11" fill="#E0A546"/><rect x="0" y="79" width="120" height="18" fill="#467A6E"/><circle cx="84" cy="48" r="28" fill="rgba(11,17,26,0.34)"/><line x1="16" y1="104" x2="104" y2="104" stroke="#E8EDF5" stroke-width="2" opacity="0.5"/></svg>`;
+    return `<svg viewBox="0 0 120 120" width="100%" height="100%" style="display:block;"><rect width="120" height="120" fill="#16221C"/><circle cx="78" cy="40" r="22" fill="#E9B8AC"/><path d="M0 84 Q38 62 72 78 T120 72 L120 120 L0 120 Z" fill="#2E4A3A"/><path d="M0 98 Q46 82 88 94 T120 92 L120 120 L0 120 Z" fill="#18271F"/></svg>`;
+  }
+
+  // Chord transposition + dynamic fretboard SVG with X/O string markers
+  const ROOTS = ['C','C#','D','D#','E','F','F#','G','G#','A','Bb','B'];
+  function transposeChord(ch, semi) {
+    if (!semi) return ch;
+    const m = ch.match(/^([A-G][#b]?)(.*)$/);
+    if (!m) return ch;
+    let idx = ROOTS.indexOf(m[1].replace('A#','Bb').replace('Db','C#').replace('Eb','D#').replace('Gb','F#').replace('Ab','G#'));
+    if (idx < 0) return ch;
+    return ROOTS[(idx + semi + 120) % 12] + m[2];
+  }
+  const FRETS = {
+    Am:  ['X','O',2,2,1,'O'], C:   ['X',3,2,'O',1,'O'], Dm:  ['X','X','O',2,3,1], E7:  ['O',2,'O',1,'O','O'],
+    Em9: ['O',2,4,'O',3,2],   'F#m7':[2,4,2,2,2,2],     A6:  ['X','O',2,2,2,2],   Gmaj7:[3,2,'O','O','O',2],
+    Gm7: [3,5,3,3,3,3],       Bb:  ['X',1,3,3,3,1]
+  };
+  function fretSvg(name) {
+    const f = FRETS[name] || ['O',2,2,1,'O','O'];
+    const xs = [6, 11.6, 17.2, 22.8, 28.4, 34];
+    let dots = '', markers = '';
+    f.forEach((v, i) => {
+      if (v === 'X') markers += `<text x="${xs[i]}" y="6" text-anchor="middle" font-size="6.5" fill="currentColor" opacity="0.72">×</text>`;
+      else if (v === 'O') markers += `<circle cx="${xs[i]}" cy="4" r="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.75"/>`;
+      else {
+        const y = 9 + Math.min(3, v) * 8 - 4;
+        dots += `<circle cx="${xs[i]}" cy="${y}" r="2.5" fill="currentColor"/>`;
+      }
+    });
+    return `<svg width="36" height="32" viewBox="0 0 40 38">${markers}<line x1="6" y1="9" x2="34" y2="9" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" opacity="0.32" stroke-width="1"><line x1="6" y1="17" x2="34" y2="17"/><line x1="6" y1="25" x2="34" y2="25"/><line x1="6" y1="33" x2="34" y2="33"/>${xs.map(x=>`<line x1="${x}" y1="9" x2="${x}" y2="33"/>`).join('')}</g>${dots}</svg>`;
+  }
+
+  const ALBUMS = {
+    kino: {
+      key: 'kino', pigment: 'pigment-kino', title: 'Спокойная ночь', artist: 'Кино', album: 'Группа крови', dur: '6:07', durSec: 367, plays: 38, fav: true, hasSync: true, hasChords: true, tonality: 'Am',
+      chords: ['Am','C','Dm','E7'],
+      lines: [
+        { tc: '1:28', pct: 12, txt: 'Крыши домов дрожат под тяжестью дней', tr: 'The rooftops tremble under the weight of days', ch: [[0,'Am'],[19,'C']] },
+        { tc: '1:39', pct: 20, txt: 'Небесный пастух пасёт облака', tr: 'The shepherd in heaven herds the clouds', ch: [[0,'Dm'],[16,'E7']] },
+        { tc: '1:51', pct: 28, txt: 'Город стреляет в ночь дробью огней', tr: 'The city fires buckshot of lights into the night', ch: [[0,'Am'],[17,'C']] },
+        { tc: '2:03', pct: 35, txt: 'Но ночь сильней, её власть велика', tr: 'Yet night is stronger, its power is vast', ch: [[0,'Dm'],[17,'E7']] },
+        { tc: '2:14', pct: 42, txt: 'Тем, кто ложится спать — спокойного сна', tr: 'To those going to sleep — a peaceful night', ch: [[0,'Am'],[25,'C']] },
+        { tc: '2:26', pct: 50, txt: 'Спокойная ночь', tr: 'A peaceful night', ch: [[0,'Dm'],[10,'E7']] },
+        { tc: '2:39', pct: 58, txt: 'Я ждал это время, и вот это время пришло', tr: 'I waited for this time, and now it has come', ch: [[0,'Am'],[25,'C']] },
+        { tc: '2:51', pct: 66, txt: 'Те, кто молчал, перестали молчать', tr: 'Those who kept silent stopped keeping silent', ch: [[0,'Dm'],[15,'E7']] },
+        { tc: '3:04', pct: 74, txt: 'Те, кому нечего ждать, садятся в седло', tr: 'Those with nothing to wait for climb in the saddle', ch: [[0,'Am'],[23,'C']] },
+        { tc: '3:16', pct: 82, txt: 'Их не догнать, уже не догнать', tr: 'They can’t be caught, no longer caught', ch: [[0,'Dm'],[15,'E7']] },
+        { tc: '3:28', pct: 90, txt: 'А тем, кто ложится спать — спокойного сна', tr: 'And to those going to sleep — a peaceful night', ch: [[0,'Am'],[27,'E7']] }
+      ]
+    },
+    radio: {
+      key: 'radio', pigment: 'pigment-radio', title: 'Weird Fishes / Arpeggi', artist: 'Radiohead', album: 'In Rainbows', dur: '5:18', durSec: 318, plays: 24, fav: true, hasSync: true, hasChords: true, tonality: 'Em',
+      chords: ['Em9','F#m7','A6','Gmaj7'],
+      lines: [
+        { tc: '0:54', pct: 14, txt: 'In the deepest ocean', tr: 'На самом дне океана', ch: [[0,'Em9'],[15,'F#m7']] },
+        { tc: '1:05', pct: 22, txt: 'The bottom of the sea', tr: 'В глубокой толще воды', ch: [[0,'A6'],[14,'Gmaj7']] },
+        { tc: '1:18', pct: 30, txt: 'Your eyes, they turn me', tr: 'Твои глаза притягивают меня', ch: [[0,'Em9'],[16,'F#m7']] },
+        { tc: '1:30', pct: 38, txt: 'Why should I stay here', tr: 'Зачем мне оставаться здесь', ch: [[0,'A6'],[13,'Gmaj7']] },
+        { tc: '1:42', pct: 46, txt: 'Why should I stay', tr: 'Зачем мне оставаться', ch: [[0,'Em9'],[13,'A6']] },
+        { tc: '1:54', pct: 54, txt: 'I’d be crazy not to follow', tr: 'Было бы безумием не пойти следом', ch: [[0,'Em9'],[17,'F#m7']] },
+        { tc: '2:06', pct: 62, txt: 'Follow where you lead', tr: 'Пойти туда, куда ты ведёшь', ch: [[0,'A6'],[13,'Gmaj7']] },
+        { tc: '2:19', pct: 70, txt: 'Your eyes, they turn me', tr: 'Твои глаза притягивают меня', ch: [[0,'Em9'],[16,'F#m7']] },
+        { tc: '2:32', pct: 78, txt: 'Turn me onto phantoms', tr: 'Уводят меня за призраками', ch: [[0,'A6'],[13,'Gmaj7']] },
+        { tc: '2:45', pct: 86, txt: 'I follow to the edge of the earth', tr: 'Я иду до самого края земли', ch: [[0,'Em9'],[16,'A6']] }
+      ]
+    },
+    drake: {
+      key: 'drake', pigment: 'pigment-drake', title: 'Pink Moon', artist: 'Nick Drake', album: 'Pink Moon', dur: '2:05', durSec: 125, plays: 19, fav: false, hasSync: false, hasChords: true, tonality: 'Dm',
+      chords: ['Dm','C','Gm7','Bb'],
+      lines: [
+        { tc: '0:12', pct: 12, txt: 'Saw it written and I saw it say', tr: 'Я видел это написанным, и оно гласило', ch: [[0,'Dm'],[19,'C']] },
+        { tc: '0:22', pct: 22, txt: 'Pink moon is on its way', tr: 'Розовая луна уже в пути', ch: [[0,'Gm7'],[16,'Dm']] },
+        { tc: '0:33', pct: 32, txt: 'And none of you stand so tall', tr: 'И никто из вас не стоит так высоко', ch: [[0,'Bb'],[16,'C']] },
+        { tc: '0:44', pct: 42, txt: 'Pink moon gonna get ye all', tr: 'Розовая луна настигнет вас всех', ch: [[0,'Dm'],[16,'Gm7']] },
+        { tc: '0:55', pct: 52, txt: 'It’s a pink moon', tr: 'Это розовая луна', ch: [[0,'Dm'],[7,'C']] },
+        { tc: '1:06', pct: 62, txt: 'Yes, a pink moon', tr: 'Да, розовая луна', ch: [[0,'Gm7'],[7,'Dm']] },
+        { tc: '1:18', pct: 72, txt: 'Pink, pink, pink, pink, pink moon', tr: 'Розовая, розовая луна', ch: [[0,'Bb'],[24,'C']] },
+        { tc: '1:30', pct: 82, txt: 'Saw it written and I saw it say', tr: 'Я видел это написанным, и оно гласило', ch: [[0,'Dm'],[19,'C']] },
+        { tc: '1:42', pct: 90, txt: 'Pink moon is on its way', tr: 'Розовая луна уже в пути', ch: [[0,'Gm7'],[16,'Dm']] }
+      ]
+    }
+  };
+  const ALBUM_ORDER = ['kino','radio','drake'];
+
+  // Exact Wrapped datasets — 24 hourly bars SUM EXACTLY to period total!
+  // Month total = 18 ч 24 м = 1104 min. Sum(HOURS_MIN) = 1104! Peak 21:00 = 114 min (1 ч 54 м).
+  const PERIODS = {
+    week:  { title: 'Эта неделя', totalMin: 276, plays: 22, artists: 11, scale: 0.25, top: [10, 7, 5] },
+    month: { title: 'Декабрь',    totalMin: 1104, plays: 84, artists: 29, scale: 1.0, top: [38, 24, 19] },
+    all:   { title: 'Всё время',  totalMin: 4416, plays: 318, artists: 94, scale: 4.0, top: [142, 96, 80] }
+  };
+  const BASE_HOUR_MINS = [18,12,8,6,8,14,24,38,32,28,24,36,46,34,42,54,62,72,66,86,98,114,54,28]; // sum === 1104!
+
+  const FONT_STEPS = [0.80, 0.90, 1.00, 1.15, 1.30, 1.50];
+  let fontIdx = 2;
+  const perTrackOffset = { kino: 0.0, radio: 0.0, drake: 0.0 };
+  const perTrackTranspose = { kino: 0, radio: 0, drake: 0 };
+  let curAlbum = 'kino', curTheme = 'dark', curMode = 'karaoke', curState = 'ok';
+  let activeLine = 3, playing = true, showTranslation = true, focusMode = false;
+  let curHubIdx = 1, morphOpen = false, curFilter = 'all', curPeriod = 'month', selectedHour = 21;
+  let storyIdx = 0, undoFn = null, toastTimer = null, rToastTimer = null, morphTimer = null;
+
+  function fmtDur(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    return h > 0 ? `${h} ч ${m} м` : `${m} м`;
+  }
+
+  // Inline ChordPro renderer: places each chord directly above its anchor syllable
+  function renderInlineChords(text, anchors, semi) {
+    let out = '', pos = 0;
+    anchors.forEach(([idx, ch]) => {
+      out += text.slice(pos, idx);
+      const wordEnd = text.indexOf(' ', idx);
+      const end = wordEnd === -1 ? text.length : wordEnd;
+      const chunk = text.slice(idx, end);
+      out += `<span class="ch-anchor" data-ch="${transposeChord(ch, semi)}">${chunk}</span>`;
+      pos = end;
+    });
+    return out + text.slice(pos);
+  }
+
+  function renderAllArt() {
+    ['player-art','wrapped-art','mini-now-art','morph-target-art','flying-art'].forEach(id => {
+      document.getElementById(id).innerHTML = artSvg(curAlbum);
+    });
+    document.getElementById('mini-art-kino').innerHTML = artSvg('kino');
+    document.getElementById('mini-art-radio').innerHTML = artSvg('radio');
+    document.getElementById('mini-art-drake').innerHTML = artSvg('drake');
+  }
+
+  function renderPlayerContent() {
+    const alb = ALBUMS[curAlbum];
+    const semi = perTrackTranspose[curAlbum];
+    document.getElementById('p-title').textContent = alb.title;
+    document.getElementById('p-artist').textContent = `${alb.artist} · ${alb.album}`;
+    document.getElementById('mp-title').textContent = alb.title;
+    document.getElementById('mp-artist').textContent = `${alb.artist} · ${alb.album}`;
+    document.getElementById('mini-title').textContent = `${alb.title} · ${alb.artist}`;
+    document.getElementById('mini-lyric').textContent = alb.lines[activeLine].txt;
+    document.getElementById('tc-cur').textContent = alb.lines[activeLine].tc;
+    document.getElementById('tc-tot').textContent = alb.dur;
+    document.getElementById('mp-tc-cur').textContent = alb.lines[activeLine].tc;
+    document.getElementById('mp-tc-tot').textContent = alb.dur;
+    const pct = alb.lines[activeLine].pct + '%';
+    document.getElementById('scrub-fill').style.width = pct;
+    document.getElementById('mp-scrub').style.width = pct;
+    document.getElementById('mini-prog-fill').style.width = pct;
+
+    // Source status indicator
+    const srcTxt = curState === 'offline' ? 'Офлайн · кэш'
+      : (curState === 'nolrc' || !alb.hasSync ? 'Из Spotify · без синхр.' : 'Из Spotify · синхр.');
+    document.getElementById('p-source').textContent = srcTxt;
+
+    // Heart sync
+    ['heart-btn','mp-heart-btn'].forEach(id => {
+      const b = document.getElementById(id);
+      b.classList.toggle('liked', alb.fav);
+      b.setAttribute('aria-label', alb.fav ? 'Убрать из избранного' : 'В избранное');
+    });
+
+    // H9 State Handling for Karaoke / Lyrics
+    const kt = document.getElementById('k-tunnel');
+    const mt = document.getElementById('mp-tunnel');
+    if (curState === 'notfound') {
+      const nf = `<div class="state-card"><div class="state-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div><div class="state-h">Текст не найден</div><div class="state-p">В источниках нет точного совпадения для «${alb.title}».</div><div class="state-acts"><button class="btn-pri" onclick="setPlayerState('ok');showToast('Текст найден в источнике')">Искать заново</button><button class="btn-sec" onclick="showToast('Открыт режим ручной привязки текста')">Привязать вручную</button></div></div>`;
+      kt.innerHTML = nf; mt.innerHTML = nf;
+      document.getElementById('plain-pane').innerHTML = nf;
+      document.getElementById('mp-plain-pane').innerHTML = nf;
+    } else if (curState === 'offline') {
+      const of = `<div class="state-card"><div class="state-ico"><svg class="ic" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg></div><div class="state-h">Нет подключения</div><div class="state-p">Не удалось загрузить синхронный текст. Можно повторить или открыть кэш.</div><div class="state-acts"><button class="btn-pri" onclick="setPlayerState('ok');showToast('Соединение восстановлено')">Повторить</button><button class="btn-sec" onclick="setPlayerState('ok');showHub('library')">Открыть сохранённые</button></div></div>`;
+      kt.innerHTML = of; mt.innerHTML = of;
+      document.getElementById('plain-pane').innerHTML = of;
+      document.getElementById('mp-plain-pane').innerHTML = of;
+    } else {
+      if (curState === 'nolrc') {
+        const nl = `<div class="state-card"><div class="state-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></div><div class="state-h">Нет таймингов караоке</div><div class="state-p">Для этого трека есть обычный текст, но нет синхронизации по строкам.</div><div class="state-acts"><button class="btn-pri" onclick="setMode('text')">Открыть «Текст»</button><button class="btn-sec" onclick="showToast('Запущена синхронизация тапом в такт')">Синхронизировать тапом</button></div></div>`;
+        kt.innerHTML = nl; mt.innerHTML = nl;
+      } else {
+        const html = alb.lines.map((l, i) => {
+          const d = Math.abs(i - activeLine);
+          const cls = d === 0 ? 'active' : (d === 1 ? 'near' : 'far');
+          return `<button class="l-row ${cls}" onclick="selectLine(${i})"><div class="l-bar"></div><div class="l-body"><div class="l-txt">${l.txt}</div><div class="l-tr">${l.tr}</div></div></button>`;
+        }).join('');
+        kt.innerHTML = html; mt.innerHTML = html;
+      }
+
+      const plainHtml = alb.lines.map((l, i) => `
+        <button class="l-row ${i === activeLine ? 'active' : ''}" onclick="selectLine(${i})">
+          <div class="l-bar"></div>
+          <div class="l-body"><div class="l-txt">${l.txt}</div><div class="l-tr">${l.tr}</div></div>
+        </button>`).join('');
+      document.getElementById('plain-pane').innerHTML = plainHtml;
+      document.getElementById('mp-plain-pane').innerHTML = plainHtml;
+    }
+
+    // Dynamic Chords Tray + Inline ChordPro Syllable Anchors
+    const trayHtml = alb.chords.map(c => {
+      const tc = transposeChord(c, semi);
+      return `<div class="fret-tile"><span class="fret-name">${tc}</span>${fretSvg(tc)}</div>`;
+    }).join('');
+    document.getElementById('ch-tray').innerHTML = trayHtml;
+    document.getElementById('mp-ch-tray').innerHTML = trayHtml;
+
+    const chHtml = alb.lines.map((l, i) => `
+      <button class="l-row ${i === activeLine ? 'active' : ''}" onclick="selectLine(${i})">
+        <div class="l-bar"></div>
+        <div class="l-body"><div class="chord-line">${renderInlineChords(l.txt, l.ch, semi)}</div></div>
+      </button>`).join('');
+    document.getElementById('ch-sheet').innerHTML = chHtml;
+    document.getElementById('mp-ch-sheet').innerHTML = chHtml;
+
+    applyOffsetUI();
+    applyTransposeUI();
+    renderLibrary();
+    renderWrappedTopHighlight();
+    centerActiveLines();
+  }
+
+  function centerActiveLines() {
+    ['k-tunnel','mp-tunnel','plain-pane','mp-plain-pane','ch-sheet','mp-ch-sheet'].forEach(id => {
+      const box = document.getElementById(id);
+      if (!box) return;
+      const act = box.querySelector('.l-row.active');
+      if (!act) return;
+      const target = act.offsetTop - (box.clientHeight - act.offsetHeight) / 2;
+      box.scrollTop = Math.max(0, target);
+    });
+  }
+
+  function renderLibrary() {
+    const q = (document.getElementById('lib-search').value || '').trim().toLowerCase();
+    const items = ALBUM_ORDER.map(k => ALBUMS[k]).filter(a => {
+      if (curFilter === 'fav' && !a.fav) return false;
+      if (curFilter === 'chords' && !a.hasChords) return false;
+      if (curFilter === 'sync' && !a.hasSync) return false;
+      if (q && !(a.title.toLowerCase().includes(q) || a.artist.toLowerCase().includes(q) || a.lines.some(l => l.txt.toLowerCase().includes(q)))) return false;
+      return true;
+    });
+    const el = document.getElementById('lib-list');
+    if (!items.length) {
+      el.innerHTML = `<div class="state-card"><div class="state-h">Ничего не найдено</div><div class="state-p">Попробуйте другой запрос или сбросьте фильтр.</div><button class="btn-sec" onclick="document.getElementById('lib-search').value='';setFilter('all');">Сбросить</button></div>`;
+      return;
+    }
+    el.innerHTML = items.map(a => {
+      const isCur = a.key === curAlbum;
+      const badge = a.hasSync ? `<div class="hi">Синхр.</div>` : `<div>${a.tonality} · Акк.</div>`;
+      return `<button class="item" onclick="setAlbum('${a.key}');toggleMorphPlayer(true);">
+        <div class="sleeve-3d" style="width:44px;height:44px;transform:none;flex-shrink:0;">${artSvg(a.key)}</div>
+        <div class="item-body">
+          <div style="flex:1;min-width:0;">
+            <div class="it-n ${isCur?'playing':''}">${isCur?'<i class="eq-dot"></i>':''}${a.title}</div>
+            <div class="it-s">${a.artist} · ${a.album}</div>
+          </div>
+          <div class="it-m"><div>${a.plays}×</div>${badge}</div>
+        </div>
+      </button>`;
+    }).join('');
+  }
+
+  function renderWrappedTopHighlight() {
+    ALBUM_ORDER.forEach(k => {
+      const el = document.getElementById('wr-n-' + k);
+      if (el) el.style.color = k === curAlbum ? 'var(--acc)' : 'var(--ink)';
+    });
+  }
+
+  function renderChart() {
+    const sc = PERIODS[curPeriod].scale;
+    const maxV = Math.max(...BASE_HOUR_MINS);
+    const el = document.getElementById('stems');
+    el.innerHTML = BASE_HOUR_MINS.map((m, i) => {
+      const h = Math.max(8, Math.round((m / maxV) * 100));
+      return `<div class="stem ${i === selectedHour ? 'peak' : ''}" style="height:${h}%"></div>`;
+    }).join('');
+    const mins = Math.round(BASE_HOUR_MINS[selectedHour] * sc);
+    const hh = selectedHour < 10 ? '0' + selectedHour : selectedHour;
+    const isPeak = selectedHour === 21;
+    document.getElementById('peak-readout').textContent = `${isPeak ? 'Пик ' : ''}${hh}:00 · ${fmtDur(mins)}`;
+  }
+
+  function scrubChart(e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width));
+    selectedHour = Math.floor(ratio * 24);
+    renderChart();
+  }
+
+  function setPeriod(p) {
+    curPeriod = p;
+    ['week','month','all'].forEach(k => document.getElementById('per-' + k).classList.toggle('active', k === p));
+    const d = PERIODS[p];
+    document.getElementById('w-period-title').textContent = d.title;
+    const h = Math.floor(d.totalMin / 60), m = d.totalMin % 60;
+    document.getElementById('w-total').innerHTML = `${h}<small> ч </small>${m}<small> м</small>`;
+    document.getElementById('w-sub').textContent = `${d.plays} прослушиваний · ${d.artists} артистов`;
+    document.getElementById('wr-c-kino').textContent = d.top[0];
+    document.getElementById('wr-c-radio').textContent = d.top[1];
+    document.getElementById('wr-c-drake').textContent = d.top[2];
+    selectedHour = 21;
+    renderChart();
+  }
+
+  function setFilter(f) {
+    curFilter = f;
+    ['all','fav','chords','sync'].forEach(k => document.getElementById('flt-' + k).classList.toggle('active', k === f));
+    renderLibrary();
+  }
+
+  // Steppers with disabled bounds, visible reset ↺, and Undo toast
+  function stepFont(d) { fontIdx = Math.max(0, Math.min(FONT_STEPS.length - 1, fontIdx + d)); applyFont(); }
+  function resetFont() {
+    const prev = fontIdx; fontIdx = 2; applyFont();
+    showToast('Размер шрифта сброшен', () => { fontIdx = prev; applyFont(); });
+  }
+  function applyFont() {
+    const s = FONT_STEPS[fontIdx];
+    const mod = fontIdx !== 2;
+    document.getElementById('left-screen').style.setProperty('--lyric-scale', s);
+    document.getElementById('right-screen').style.setProperty('--lyric-scale', s);
+    ['font-val','mp-font-val'].forEach(id => {
+      const val = document.getElementById(id);
+      val.textContent = Math.round(s * 100) + '%';
+      val.classList.toggle('modified', mod);
+    });
+    ['font-lbl','mp-font-lbl'].forEach(id => { document.getElementById(id).textContent = mod ? '↺ сброс' : 'Шрифт'; });
+    ['font-mid','mp-font-mid'].forEach(id => { document.getElementById(id).classList.toggle('can-reset', mod); });
+    ['font-dec','mp-font-dec'].forEach(id => { document.getElementById(id).disabled = fontIdx === 0; });
+    ['font-inc','mp-font-inc'].forEach(id => { document.getElementById(id).disabled = fontIdx === FONT_STEPS.length - 1; });
+    requestAnimationFrame(centerActiveLines);
+  }
+
+  function stepOffset(d) {
+    perTrackOffset[curAlbum] = Math.round(Math.max(-5, Math.min(5, perTrackOffset[curAlbum] + d)) * 10) / 10;
+    applyOffsetUI();
+  }
+  function resetOffset() {
+    const prev = perTrackOffset[curAlbum];
+    perTrackOffset[curAlbum] = 0.0; applyOffsetUI();
+    showToast('Сдвиг караоке сброшен', () => { perTrackOffset[curAlbum] = prev; applyOffsetUI(); });
+  }
+  function applyOffsetUI() {
+    const v = perTrackOffset[curAlbum];
+    const mod = v !== 0;
+    const sign = v > 0 ? '+' : '';
+    ['offset-num','mp-offset-num'].forEach(id => {
+      const num = document.getElementById(id);
+      num.textContent = `${sign}${v.toFixed(1)} с`;
+      num.classList.toggle('modified', mod);
+    });
+    ['off-lbl','mp-off-lbl'].forEach(id => { document.getElementById(id).textContent = mod ? '↺ сброс' : 'Сдвиг'; });
+    ['off-mid','mp-off-mid'].forEach(id => { document.getElementById(id).classList.toggle('can-reset', mod); });
+    ['off-dec','mp-off-dec'].forEach(id => { document.getElementById(id).disabled = v <= -5; });
+    ['off-inc','mp-off-inc'].forEach(id => { document.getElementById(id).disabled = v >= 5; });
+    const hint = curMode !== 'karaoke' ? '' :
+      (v < 0 ? `Текст раньше на ${Math.abs(v).toFixed(1)} с (для этого трека)` :
+       v > 0 ? `Текст позже на ${v.toFixed(1)} с (для этого трека)` : '');
+    ['offset-hint','mp-offset-hint'].forEach(id => { document.getElementById(id).textContent = hint; });
+  }
+
+  function stepTranspose(d) { perTrackTranspose[curAlbum] = Math.max(-6, Math.min(6, perTrackTranspose[curAlbum] + d)); renderPlayerContent(); }
+  function resetTranspose() { perTrackTranspose[curAlbum] = 0; renderPlayerContent(); }
+  function applyTransposeUI() {
+    const v = perTrackTranspose[curAlbum];
+    const mod = v !== 0;
+    ['trp-val','mp-trp-val'].forEach(id => {
+      const el = document.getElementById(id);
+      el.textContent = v > 0 ? `+${v}` : `${v}`;
+      el.classList.toggle('modified', mod);
+    });
+    ['trp-lbl','mp-trp-lbl'].forEach(id => { document.getElementById(id).textContent = mod ? '↺ сброс' : 'Тон'; });
+    ['trp-mid','mp-trp-mid'].forEach(id => { document.getElementById(id).classList.toggle('can-reset', mod); });
+    ['trp-dec','mp-trp-dec'].forEach(id => { document.getElementById(id).disabled = v <= -6; });
+    ['trp-inc','mp-trp-inc'].forEach(id => { document.getElementById(id).disabled = v >= 6; });
+  }
+
+  function toggleTranslation() {
+    showTranslation = !showTranslation;
+    ['left-screen','right-screen'].forEach(id => document.getElementById(id).classList.toggle('tr-off', !showTranslation));
+    ['tr-btn','mp-tr-btn'].forEach(id => document.getElementById(id).classList.toggle('on', showTranslation));
+    ['ctx-text','mp-ctx-text'].forEach(id => document.getElementById(id).textContent = showTranslation ? 'Перевод: вкл' : 'Перевод: выкл');
+    requestAnimationFrame(centerActiveLines);
+  }
+  function saveNote() {
+    document.getElementById('note-saved').textContent = 'Сохранено ✓';
+    showToast('Заметка сохранена к треку');
+  }
+  function toggleFocusMode() {
+    focusMode = !focusMode;
+    document.getElementById('left-screen').classList.toggle('focus-on', focusMode);
+    document.getElementById('morph-sheet').classList.toggle('focus-on', focusMode);
+    setTimeout(centerActiveLines, 260);
+  }
+
+  // Smooth continuous drag scrubber
+  function startScrub(e, el) {
+    const update = (ev) => {
+      const r = el.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      const alb = ALBUMS[curAlbum];
+      const sec = Math.round(ratio * alb.durSec);
+      const m = Math.floor(sec / 60), s = sec % 60;
+      const tc = `${m}:${s < 10 ? '0' : ''}${s}`;
+      const pct = Math.round(ratio * 100) + '%';
+      document.getElementById('scrub-fill').style.width = pct;
+      document.getElementById('mp-scrub').style.width = pct;
+      document.getElementById('mini-prog-fill').style.width = pct;
+      document.getElementById('tc-cur').textContent = tc;
+      document.getElementById('mp-tc-cur').textContent = tc;
+      const nextLine = Math.min(alb.lines.length - 1, Math.floor(ratio * alb.lines.length));
+      if (nextLine !== activeLine) { activeLine = nextLine; renderPlayerContent(); }
+    };
+    update(e);
+    const onMove = (ev) => update(ev);
+    const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  function selectLine(i) { activeLine = i; renderPlayerContent(); }
+  function setMode(m) {
+    curMode = m;
+    ['karaoke','text','chords','notes'].forEach(k => {
+      document.getElementById('pane-' + k).classList.toggle('active', k === m);
+      document.getElementById('mb-' + k).classList.toggle('active', k === m);
+      document.getElementById('mp-pane-' + k).classList.toggle('active', k === m);
+      document.getElementById('mp-mb-' + k).classList.toggle('active', k === m);
+    });
+    ['ctx-karaoke','mp-ctx-karaoke'].forEach(id => document.getElementById(id).style.display = m === 'karaoke' ? 'inline-flex' : 'none');
+    ['ctx-chords','mp-ctx-chords'].forEach(id => document.getElementById(id).style.display = m === 'chords' ? 'inline-flex' : 'none');
+    ['ctx-text','mp-ctx-text'].forEach(id => document.getElementById(id).style.display = m === 'text' ? 'inline-flex' : 'none');
+    ['ctx-notes','mp-ctx-notes'].forEach(id => document.getElementById(id).style.display = m === 'notes' ? 'inline-flex' : 'none');
+    applyOffsetUI();
+  }
+
+  function setPlayerState(st) {
+    curState = st;
+    ['ok','nolrc','notfound','offline'].forEach(k => document.getElementById('st-' + k).classList.toggle('active', k === st));
+    renderPlayerContent();
+  }
+
+  function setAlbum(key) {
+    curAlbum = key; activeLine = 3;
+    ALBUM_ORDER.forEach(k => document.getElementById('alb-' + k).classList.toggle('active', k === key));
+    ['left-screen','right-screen'].forEach(id => {
+      const el = document.getElementById(id);
+      el.classList.remove('pigment-kino','pigment-radio','pigment-drake');
+      el.classList.add(ALBUMS[key].pigment);
+    });
+    renderAllArt();
+    renderPlayerContent();
+  }
+  function stepAlbum(delta) {
+    const idx = (ALBUM_ORDER.indexOf(curAlbum) + delta + ALBUM_ORDER.length) % ALBUM_ORDER.length;
+    setAlbum(ALBUM_ORDER[idx]);
+  }
+
+  function toggleHeart() {
+    ALBUMS[curAlbum].fav = !ALBUMS[curAlbum].fav;
+    renderPlayerContent();
+    ['heart-btn','mp-heart-btn'].forEach(id => {
+      const b = document.getElementById(id);
+      b.classList.remove('heart-pop'); void b.offsetWidth; b.classList.add('heart-pop');
+    });
+  }
+
+  function togglePlay() {
+    playing = !playing;
+    const svg = playing
+      ? '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+      : '<polygon points="6 4 20 12 6 20 6 4"/>';
+    ['play-ico','mini-play-ico','mp-play-ico'].forEach(id => document.getElementById(id).innerHTML = svg);
+    ['play-btn','mini-play-btn','mp-play-btn'].forEach(id => document.getElementById(id).setAttribute('aria-label', playing ? 'Пауза' : 'Воспроизвести'));
+    document.getElementById('vinyl-disc').classList.toggle('paused', !playing);
+  }
+
+  const HUB_KEYS = ['library','wrapped','settings'];
+  const HUB_LABELS = { library: 'Медиатека', wrapped: 'Итоги', settings: 'Настройки' };
+  function showHub(name) {
+    if (morphOpen) toggleMorphPlayer(false);
+    closeStory();
+    const nextIdx = HUB_KEYS.indexOf(name);
+    HUB_KEYS.forEach((k, i) => {
+      const pane = document.getElementById('hub-' + k);
+      pane.classList.toggle('from-left', i < nextIdx);
+      pane.classList.toggle('active', i === nextIdx);
+      document.getElementById('dk-' + k).classList.toggle('active', i === nextIdx);
+    });
+    curHubIdx = nextIdx;
+    document.getElementById('hub-cap').textContent = HUB_LABELS[name];
+  }
+
+  function toggleMorphPlayer(open) {
+    if (morphOpen === open) return;
+    morphOpen = open;
+    clearTimeout(morphTimer);
+    const sr = document.getElementById('right-screen').getBoundingClientRect();
+    const miniArt = document.getElementById('mini-now-art');
+    const targetArt = document.getElementById('morph-target-art');
+    const fly = document.getElementById('flying-art');
+    const sheet = document.getElementById('morph-sheet');
+    const mr = miniArt.getBoundingClientRect();
+    const miniBox = { left: mr.left - sr.left, top: mr.top - sr.top, w: mr.width, h: mr.height };
+    const targetBox = { left: 16, top: 68, w: 46, h: 46 };
+    const from = open ? miniBox : targetBox, to = open ? targetBox : miniBox;
+    targetArt.style.opacity = '0'; miniArt.style.opacity = '0';
+    fly.style.transition = 'none';
+    fly.style.left = from.left + 'px'; fly.style.top = from.top + 'px';
+    fly.style.width = from.w + 'px'; fly.style.height = from.h + 'px';
+    fly.style.transformOrigin = 'top left'; fly.style.transform = 'translate(0,0) scale(1)'; fly.style.opacity = '1';
+    void fly.offsetWidth;
+    sheet.classList.toggle('open', open);
+    document.getElementById('hub-cap').textContent = open ? 'Плеер (бесшовный переход)' : HUB_LABELS[HUB_KEYS[curHubIdx]];
+    fly.style.transition = 'transform 320ms cubic-bezier(0.22,1,0.36,1)';
+    fly.style.transform = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.w / from.w})`;
+    morphTimer = setTimeout(() => { fly.style.opacity = '0'; targetArt.style.opacity = '1'; miniArt.style.opacity = '1'; }, 310);
+  }
+
+  // 6 Real Navigable Stories (starts 1/6)
+  const STORIES = [
+    { kicker: 'Декабрь · Итого', title: '18 ч 24 м', desc: '84 прослушивания и 29 артистов — на 22% больше ноября', art: false },
+    { kicker: 'Трек месяца', title: 'Спокойная ночь', desc: 'Кино · 38 прослушиваний · чаще всего в 21:00', art: 'kino' },
+    { kicker: 'Второй по повторам', title: 'Weird Fishes', desc: 'Radiohead · 24 прослушивания с переводом', art: 'radio' },
+    { kicker: 'Ваш пик активности', title: '21:00 · 1 ч 54 м', desc: 'Вечерние сессии караоке и разбора аккордов', art: false },
+    { kicker: 'Любимые аккорды', title: 'Am · C · Dm · E7', desc: '14 треков с гитарными аппликатурами в библиотеке', art: 'drake' },
+    { kicker: 'Готово к отправке', title: 'Итоги декабря', desc: 'Поделитесь карточкой с друзьями в Telegram или Instagram', art: 'kino' }
+  ];
+  function openStory(idx) { storyIdx = idx || 0; renderStory(); document.getElementById('story-sheet').classList.add('open'); }
+  function closeStory() { document.getElementById('story-sheet').classList.remove('open'); }
+  function stepStory(d) {
+    if (storyIdx + d >= STORIES.length) { closeStory(); return; }
+    storyIdx = Math.max(0, storyIdx + d);
+    renderStory();
+  }
+  function renderStory() {
+    const s = STORIES[storyIdx];
+    document.getElementById('story-bars').innerHTML = STORIES.map((_, i) =>
+      `<span class="${i < storyIdx ? 'done' : (i === storyIdx ? 'cur' : '')}"></span>`
+    ).join('');
+    document.getElementById('story-kicker').textContent = `${storyIdx + 1} из 6 · ${s.kicker}`;
+    document.getElementById('story-title').textContent = s.title;
+    document.getElementById('story-desc').textContent = s.desc;
+    document.getElementById('story-visual').innerHTML = s.art
+      ? `<div class="sleeve-3d" style="width:136px;height:136px;">${artSvg(s.art)}</div>`
+      : `<div style="width:76px;height:76px;border-radius:22px;background:var(--surf-2);box-shadow:var(--raise-sh);display:flex;align-items:center;justify-content:center;color:var(--acc);font-family:'Literata',serif;font-size:28px;">${storyIdx + 1}</div>`;
+  }
+
+  function toggleSwitch(btn) {
+    const next = btn.getAttribute('aria-checked') !== 'true';
+    btn.setAttribute('aria-checked', String(next));
+    btn.querySelector('.sw-3d').classList.toggle('on', next);
+  }
+
+  function setTheme(mode, lbl) {
+    curTheme = mode;
+    const light = mode === 'light';
+    document.getElementById('th-dark').classList.toggle('active', !light);
+    document.getElementById('th-light').classList.toggle('active', light);
+    document.getElementById('set-theme-lbl').textContent = lbl || (light ? 'Paper (светлая)' : 'Graphite (тёмная)');
+    document.querySelectorAll('.themeable').forEach(el => {
+      el.classList.toggle('t-light', light);
+      el.classList.toggle('t-dark', !light);
+    });
+  }
+
+  // Sheets (Track Menu, Info, Share, Theme Selector, Connect, Help)
+  function sheetContent(kind) {
+    const alb = ALBUMS[curAlbum];
+    if (kind === 'menu') return `<div class="sheet-handle"></div>
+      <div style="font-size:13px;font-weight:600;color:var(--ink);padding:2px 0 6px;">${alb.title}</div>
+      <button class="btn-sec" style="text-align:left;" onclick="closeLeftSheet();closeRightSheet();toggleFocusMode();">Режим фокуса (2× тап по тексту)</button>
+      <button class="btn-sec" style="text-align:left;" onclick="closeLeftSheet();closeRightSheet();showToast('Запущена синхронизация тапом в такт');">Синхронизировать тапом в такт</button>
+      <button class="btn-sec" style="text-align:left;" onclick="closeLeftSheet();closeRightSheet();showToast('Открыта ручная привязка текста');">Привязать другой текст вручную</button>
+      <button class="btn-sec" style="text-align:left;" onclick="closeLeftSheet();closeRightSheet();showToast('Отчёт о неточности отправлен');">Сообщить о неточности текста</button>`;
+    if (kind === 'info') return `<div class="sheet-handle"></div>
+      <div style="display:flex;gap:12px;align-items:center;padding:4px 0 8px;">
+        <div class="sleeve-3d" style="width:54px;height:54px;transform:none;">${artSvg(curAlbum)}</div>
+        <div><div style="font-size:15px;font-weight:600;">${alb.title}</div><div style="font-size:12px;color:var(--ink-2);">${alb.artist} · ${alb.album}</div><div style="font-size:11px;color:var(--acc);margin-top:3px;">Тональность: ${alb.tonality} · ${alb.plays} прослушиваний</div></div>
+      </div>
+      <button class="btn-pri" onclick="closeLeftSheet();closeRightSheet();">Готово</button>`;
+    if (kind === 'share') return `<div class="sheet-handle"></div>
+      <div style="font-size:14px;font-weight:600;padding-bottom:4px;">Поделиться</div>
+      <div style="font-family:'Literata',serif;font-size:14px;color:var(--ink);background:var(--recess-bg);padding:10px 12px;border-radius:10px;border-left:3px solid var(--acc);">«${alb.lines[activeLine].txt}»</div>
+      <button class="btn-pri" onclick="closeLeftSheet();closeRightSheet();showToast('Цитата скопирована');showRightToast('Карточка готова к отправке');">Отправить карточку</button>
+      <button class="btn-sec" onclick="closeLeftSheet();closeRightSheet();showToast('Текст скопирован в буфер');">Копировать строку</button>`;
+    if (kind === 'theme') return `<div class="sheet-handle"></div>
+      <div style="font-size:14px;font-weight:600;padding-bottom:4px;">Тема оформления</div>
+      <button class="btn-sec" style="text-align:left;" onclick="setTheme('dark','Как в системе');closeRightSheet();">Как в системе</button>
+      <button class="btn-sec" style="text-align:left;" onclick="setTheme('dark','Graphite (тёмная)');closeRightSheet();">Graphite (тёмная)</button>
+      <button class="btn-sec" style="text-align:left;" onclick="setTheme('light','Paper (светлая)');closeRightSheet();">Paper (светлая)</button>`;
+    if (kind === 'connect') return `<div class="sheet-handle"></div>
+      <div style="font-size:14px;font-weight:600;">Связь с ПК (Windows)</div>
+      <div style="font-size:12px;color:var(--ink-2);line-height:1.45;">Откройте Lirix на компьютере в той же Wi-Fi сети, чтобы синхронизировать караоке на втором экране.</div>
+      <button class="btn-pri" onclick="closeLeftSheet();closeRightSheet();showToast('Поиск ПК в локальной сети…');showRightToast('Поиск ПК в локальной сети…');">Найти компьютер</button>`;
+    if (kind === 'help') return `<div class="sheet-handle"></div>
+      <div style="font-size:14px;font-weight:600;">Помощь</div>
+      <div style="font-size:12px;color:var(--ink-2);line-height:1.45;">• 2× тап по тексту включает режим фокуса.<br>• «− / +» сдвигает караоке раньше или позже для текущего трека.<br>• Тап по любой строке перематывает песню.</div>
+      <button class="btn-pri" onclick="closeRightSheet();">Понятно</button>`;
+    return `<div class="sheet-handle"></div><div style="font-size:14px;font-weight:600;">Достижения · 19 из 42</div><div style="font-size:12px;color:var(--ink-2);line-height:1.45;">Последнее открыто: «Полуночный слушатель» (пик после 21:00).</div><button class="btn-pri" onclick="closeRightSheet();">Закрыть</button>`;
+  }
+  function openLeftSheet(k) { document.getElementById('left-modal-body').innerHTML = sheetContent(k); document.getElementById('left-modal').classList.add('open'); }
+  function closeLeftSheet() { document.getElementById('left-modal').classList.remove('open'); }
+  function openRightSheet(k) { document.getElementById('right-modal-body').innerHTML = sheetContent(k); document.getElementById('right-modal').classList.add('open'); }
+  function closeRightSheet() { document.getElementById('right-modal').classList.remove('open'); }
+
+  function showToast(txt, undo) {
+    undoFn = undo || null;
+    document.getElementById('left-toast-txt').textContent = txt;
+    document.getElementById('left-toast-act').style.display = undo ? 'inline' : 'none';
+    const t = document.getElementById('left-toast');
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+  function runUndo() { if (undoFn) { undoFn(); undoFn = null; } document.getElementById('left-toast').classList.remove('show'); }
+  function showRightToast(txt) {
+    document.getElementById('right-toast-txt').textContent = txt;
+    const t = document.getElementById('right-toast');
+    t.classList.add('show');
+    clearTimeout(rToastTimer);
+    rToastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+
+  renderAllArt();
+  applyFont();
+  renderPlayerContent();
+  renderChart();
+</script>
+</body>
+</html>

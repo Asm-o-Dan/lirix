@@ -79,7 +79,11 @@ data class WrappedStats(
     val timeOfDayDistribution: Map<TimeOfDaySlot, Float>,
     val weeklyActivity: List<DayOfWeekActivity> = emptyList(),
     val archetype: ListeningArchetype,
-    val hasLegacyListeningData: Boolean = false
+    val hasLegacyListeningData: Boolean = false,
+    /** Plays in the period, the figure behind every "N plays" label. */
+    val playCount: Int = 0,
+    /** Listened milliseconds per local hour, 24 values; empty when the period has no timed sessions. */
+    val hourlyListeningMs: List<Long> = emptyList()
 )
 
 /**
@@ -158,6 +162,7 @@ object WrappedStatsEngine {
         val trackMap = tracks.associateBy { it.trackKey }
 
         val totalListeningTimeMs: Long
+        val playCount: Int
         val uniqueTracksCount: Int
         val uniqueArtistsCount: Int
         val repeatRatio: Float
@@ -204,6 +209,7 @@ object WrappedStatsEngine {
             uniqueArtistsCount = uniqueArtists.size
 
             val totalPlays = filteredSessions.size
+            playCount = totalPlays
             repeatRatio = if (uniqueTracksCount > 0) totalPlays.toFloat() / uniqueTracksCount else 0f
 
             val tracksWithLyrics = sessionCountsByTrack.keys.count { key ->
@@ -274,6 +280,7 @@ object WrappedStatsEngine {
                 .distinct()
                 .size
             val totalPlays = tracks.sumOf { it.playCount }
+            playCount = totalPlays
             repeatRatio = if (uniqueTracksCount > 0) totalPlays.toFloat() / uniqueTracksCount else 0f
             val tracksWithLyrics = tracks.count { !it.syncedLyrics.isNullOrBlank() || !it.plainLyrics.isNullOrBlank() }
             lyricsCoverageRatio = if (uniqueTracksCount > 0) tracksWithLyrics.toFloat() / uniqueTracksCount else 0f
@@ -330,6 +337,7 @@ object WrappedStatsEngine {
             }
         } else {
             totalListeningTimeMs = 0L
+            playCount = 0
             uniqueTracksCount = 0
             uniqueArtistsCount = 0
             repeatRatio = 0f
@@ -420,7 +428,9 @@ object WrappedStatsEngine {
             weeklyActivity = weeklyActivity,
             archetype = archetype,
             hasLegacyListeningData = sessions.any { it.listeningIntervalsJson.isBlank() } ||
-                (sessions.isEmpty() && tracks.any { it.totalDurationMs > 0 })
+                (sessions.isEmpty() && tracks.any { it.totalDurationMs > 0 }),
+            playCount = playCount,
+            hourlyListeningMs = if (filteredSessions.isEmpty()) emptyList() else ListeningIntervals.hourlyDurations(filteredSessions)
         )
     }
 

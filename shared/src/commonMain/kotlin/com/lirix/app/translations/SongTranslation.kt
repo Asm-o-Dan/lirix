@@ -47,7 +47,8 @@ object TranslationDocuments {
     }
     fun decode(text: String): SongTranslation {
         require(text.length <= 2_000_000) { "Слишком большой перевод" }
-        return json.decodeFromString<SongTranslation>(text).also(::validate)
+        // Texts saved with both languages on one line are taken apart on reading; the saved row stays as it is.
+        return BilingualText.repair(json.decodeFromString<SongTranslation>(text).also(::validate))
     }
     private fun validate(document: SongTranslation) {
         require(document.language in setOf("ru", "en", "es", "pt", "zh") && document.title.isNotBlank()) { "Некорректные данные перевода" }

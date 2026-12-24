@@ -55,20 +55,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.Canvas
-import kotlin.math.roundToInt
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -99,6 +91,9 @@ import com.lirix.app.analytics.AnalyticsTimeframe
 import com.lirix.app.analytics.SoundSummary
 import com.lirix.app.analytics.WrappedStats
 import com.lirix.app.ui.components.rememberReducedMotion
+import com.lirix.app.ui.share.Mark
+import com.lirix.app.ui.share.ShareCapture
+import com.lirix.app.ui.share.ShareFormat
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlin.math.abs
@@ -177,55 +172,14 @@ private fun rememberTouchExplorationEnabled(): Boolean {
     return enabled
 }
 
-/** Size of an exported slide: a 9:16 story image, laid out on a 400 dp wide canvas. */
-private const val EXPORT_WIDTH_PX = 1080
-private const val EXPORT_HEIGHT_PX = 1920
-private const val EXPORT_WIDTH_DP = 400f
-
-/**
- * Renders [slide] off-screen (beneath the live deck) at story resolution, without chrome or
- * interactive controls, and hands the picture to [onCaptured] (null when rendering failed).
- */
+/** A story as a picture: without the chrome and the buttons of the deck, every entrance settled. */
 @Composable
-private fun StoryExportFrame(slide: WrappedStorySlide, content: WrappedStoryContent, onCaptured: (ImageBitmap?) -> Unit) {
-    val outer = LocalDensity.current
-    val exportDensity = Density(EXPORT_WIDTH_PX / EXPORT_WIDTH_DP, fontScale = 1f)
-    // Read in the draw phase: flipping it redraws the frame once more, this time also into a bitmap.
-    var grab by remember { mutableStateOf(false) }
-    val result = remember { arrayOfNulls<ImageBitmap>(1) }
-    Box(
-        Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
-            .requiredSize(with(outer) { EXPORT_WIDTH_PX.toDp() }, with(outer) { EXPORT_HEIGHT_PX.toDp() })
-            .drawWithContent {
-                drawContent()
-                if (grab && result[0] == null) {
-                    // A software canvas: Compose draws child layers straight into it, on devices and in tests alike.
-                    val image = ImageBitmap(size.width.roundToInt(), size.height.roundToInt())
-                    val screen = drawContext.canvas
-                    drawContext.canvas = Canvas(image)
-                    try { drawContent() } finally { drawContext.canvas = screen }
-                    result[0] = image
-                }
-            }
-            .clearAndSetSemantics { }
-    ) {
-        CompositionLocalProvider(LocalDensity provides exportDensity, LocalWrappedExport provides true) {
-            WrappedSlideStage(slide, content, animate = false) {
-                FitToScreen(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 40.dp)) {
-                    WrappedStorySlideContent(slide = slide, content = content, animate = false, onShare = {}, onReplay = {})
-                }
-            }
+internal fun WrappedStoryPicture(slide: WrappedStorySlide, content: WrappedStoryContent) {
+    WrappedSlideStage(slide, content, animate = false) {
+        FitToScreen(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 40.dp)) {
+            WrappedStorySlideContent(slide = slide, content = content, animate = false, onShare = {}, onReplay = {})
         }
-    }
-    val currentOnCaptured by rememberUpdatedState(onCaptured)
-    LaunchedEffect(Unit) {
-        // Give cover art ~400 ms (in frames, so tests run on the frame clock) to decode, then grab the settled frame.
-        val start = withFrameMillis { it }
-        while (withFrameMillis { it } - start < 400) { }
-        grab = true
-        var frames = 0
-        while (result[0] == null && frames++ < 30) withFrameMillis { }
-        currentOnCaptured(result[0])
+        Mark(LirixThemeTokens.colors.textSecondary, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 24.dp))
     }
 }
 
@@ -321,7 +275,7 @@ fun WrappedStoryDeck(
         // Drawn first, so the live deck covers it completely.
         exportQueue.firstOrNull()?.let { target ->
             key(target) {
-                StoryExportFrame(slides[target], content) { image ->
+                ShareCapture(ShareFormat.STORY, onCaptured = { image ->
                     if (image != null) exported += image
                     val rest = exportQueue.drop(1)
                     exportQueue = rest
@@ -329,7 +283,7 @@ fun WrappedStoryDeck(
                         if (exported.isNotEmpty()) currentShare(exported.toList())
                         else Toast.makeText(context, shareFailedLabel, Toast.LENGTH_SHORT).show()
                     }
-                }
+                }) { WrappedStoryPicture(slides[target], content) }
             }
         }
         // Gesture surface: tap zones, hold to pause, horizontal swipe, swipe down to close.

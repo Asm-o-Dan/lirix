@@ -2,7 +2,6 @@ package com.lirix.app.ui.wrapped
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,14 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.lirix.app.analytics.SoundRecord
+import com.lirix.app.analytics.SoundRecordKind
+import com.lirix.app.analytics.SoundSummary
+import com.lirix.app.analytics.WrappedStats
+import com.lirix.app.ui.label
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +36,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,79 +80,56 @@ internal data class AchievementsDigest(val closest: AchievementEntity?, val best
     }
 }
 
-/**
- * Compact achievements summary of «Итоги»: kicker, the unlocked share as a tabular figure over a
- * hairline, what is closest to completion and the strongest category, and a ≥ 48 dp way into the
- * full catalogue ([WrappedAchievementsSheet]).
- */
-@Composable
-internal fun WrappedAchievementsCard(
-    groups: Map<String, List<AchievementEntity>>,
-    unlocked: Int,
-    total: Int,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = LirixThemeTokens.colors
-    val shape = RoundedCornerShape(colors.cardCornerRadius)
-    val accent = WrappedPalette.displayAccent(colors)
-    val fraction = if (total > 0) (unlocked.toFloat() / total).coerceIn(0f, 1f) else 0f
-    val digest = AchievementsDigest.of(groups)
-    Column(
-        modifier.fillMaxWidth().clip(shape).background(colors.surfaceCard).border(1.dp, colors.borderSubtle, shape)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp).testTag("wrapped-achievements")
-    ) {
-        WrappedKicker(stringResource(R.string.wrapped_achievements_kicker))
-        Spacer(Modifier.height(10.dp))
-        val spoken = stringResource(R.string.wrapped_achievements_spoken, unlocked, total)
-        // The tag goes before the clearing semantics: anything after it on the node is cleared too.
-        Column(Modifier.fillMaxWidth().testTag("wrapped-achievements-figure").clearAndSetSemantics { contentDescription = spoken }) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("$unlocked", style = WrappedType.numeral(48.sp), color = accent, maxLines = 1)
-                Text(" / $total", style = WrappedType.numeral(24.sp), color = colors.textPrimary, maxLines = 1,
-                    modifier = Modifier.padding(bottom = 6.dp))
-            }
-            Text(stringResource(R.string.wrapped_achievements_unlocked_label).uppercase(), style = WrappedType.micro, color = colors.textPrimary)
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().height(3.dp).background(colors.textPrimary.copy(alpha = 0.12f))) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(accent))
-        }
-        if (digest.closest != null || digest.bestCategory != null) Spacer(Modifier.height(10.dp))
-        digest.closest?.let { next ->
-            val title = LirixStrings.message(next.title)
-            val value = stringResource(R.string.wrapped_achievements_progress_value, title, next.currentProgress, next.maxProgress)
-            EditorialLedgerRow(stringResource(R.string.wrapped_achievements_closest), value,
-                spoken = "${stringResource(R.string.wrapped_achievements_closest)}: $title, " +
-                    stringResource(R.string.wrapped_achievement_progress_cd, next.currentProgress, next.maxProgress),
-                maxValueLines = 2, modifier = Modifier.testTag("wrapped-achievements-closest"))
-        }
-        digest.bestCategory?.let { (category, list) ->
-            val label = achievementCategoryLabel(category)
-            val done = list.count { it.isUnlocked }
-            EditorialLedgerRow(stringResource(R.string.wrapped_achievements_best_category),
-                stringResource(R.string.wrapped_achievements_progress_value, label, done, list.size),
-                spoken = "${stringResource(R.string.wrapped_achievements_best_category)}: $label, " +
-                    stringResource(R.string.wrapped_achievement_progress_cd, done, list.size),
-                maxValueLines = 2, modifier = Modifier.testTag("wrapped-achievements-best"))
-        }
-        Spacer(Modifier.height(10.dp))
-        HairlineRule(color = colors.borderSubtle)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpen)
-                .testTag("wrapped-achievements-open"),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(stringResource(R.string.wrapped_achievements_open), style = EditorialType.label, color = colors.textPrimary,
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+/** Facts of the period that no other block shows; they open the achievements sheet. */
+internal data class AchievementFacts(val records: List<SoundRecord>, val tracksWithLyrics: Int, val tracks: Int) {
+    companion object {
+        fun of(stats: WrappedStats?, sound: SoundSummary?): AchievementFacts? {
+            if (stats == null || !stats.hasListening()) return null
+            val withLyrics = (stats.uniqueTracksCount * stats.lyricsCoverageRatio).roundToInt().coerceIn(0, stats.uniqueTracksCount)
+            return AchievementFacts(sound?.records.orEmpty(), withLyrics, stats.uniqueTracksCount)
         }
     }
 }
 
+/** What is closest to completion, the strongest category, saved lyrics and the sound records as a ledger. */
+@Composable
+private fun AchievementsLedger(groups: Map<String, List<AchievementEntity>>, facts: AchievementFacts?) {
+    val digest = remember(groups) { AchievementsDigest.of(groups) }
+    digest.closest?.let { next ->
+        val title = LirixStrings.message(next.title)
+        EditorialLedgerRow(stringResource(R.string.wrapped_achievements_closest),
+            stringResource(R.string.wrapped_achievements_progress_value, title, next.currentProgress, next.maxProgress),
+            spoken = "${stringResource(R.string.wrapped_achievements_closest)}: $title, " +
+                stringResource(R.string.wrapped_achievement_progress_cd, next.currentProgress, next.maxProgress),
+            maxValueLines = 2, modifier = Modifier.testTag("wrapped-achievements-closest"))
+    }
+    digest.bestCategory?.let { (category, list) ->
+        val label = achievementCategoryLabel(category)
+        val done = list.count { it.isUnlocked }
+        EditorialLedgerRow(stringResource(R.string.wrapped_achievements_best_category),
+            stringResource(R.string.wrapped_achievements_progress_value, label, done, list.size),
+            spoken = "${stringResource(R.string.wrapped_achievements_best_category)}: $label, " +
+                stringResource(R.string.wrapped_achievement_progress_cd, done, list.size),
+            maxValueLines = 2, modifier = Modifier.testTag("wrapped-achievements-best"))
+    }
+    if (facts == null) return
+    val saved = stringResource(R.string.wrapped_fact_saved_lyrics)
+    val share = stringResource(R.string.wrapped_saved_lyrics_share, facts.tracksWithLyrics, facts.tracks)
+    EditorialLedgerRow(saved, share, spoken = "$saved: $share", modifier = Modifier.testTag("wrapped-lyrics-coverage"))
+    if (facts.records.isEmpty()) return
+    EditorialLabel(stringResource(R.string.wrapped_records_title))
+    facts.records.forEach { record ->
+        val label = record.kind.label()
+        val figure = if (record.kind == SoundRecordKind.FASTEST) stringResource(R.string.wrapped_sound_tempo_value, record.value)
+        else stringResource(R.string.wrapped_percent, record.value)
+        EditorialLedgerRow(label, "${record.title} · $figure", spoken = "$label: ${record.title}, $figure", maxValueLines = 2)
+    }
+}
+
 /**
- * The full catalogue in an editorial sheet: every achievement by category with its status,
- * description and progress, and the note that sound achievements need track data.
+ * The full catalogue in an editorial sheet: the ledger of what is close and what the period broke,
+ * then every achievement by category with its status, description and progress, and the note that
+ * sound achievements need track data.
  */
 @Composable
 internal fun WrappedAchievementsSheet(
@@ -159,7 +137,8 @@ internal fun WrappedAchievementsSheet(
     unlocked: Int,
     total: Int,
     metadataEnabled: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    facts: AchievementFacts? = null
 ) {
     val colors = LirixThemeTokens.colors
     EditorialSheet(
@@ -171,6 +150,7 @@ internal fun WrappedAchievementsSheet(
             EditorialPrimaryButton(stringResource(R.string.action_close), onClick = onDismiss, modifier = Modifier.testTag("wrapped-achievements-close"))
         }
     ) {
+        AchievementsLedger(groups, facts)
         if (!metadataEnabled && groups.containsKey("SOUND")) {
             val rule = editorialAccent(colors)
             Text(stringResource(R.string.achievement_sound_needs_data), style = EditorialType.caption, color = colors.textSecondary,

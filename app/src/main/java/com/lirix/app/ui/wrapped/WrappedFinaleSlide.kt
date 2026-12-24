@@ -47,20 +47,23 @@ import com.lirix.app.R
 import com.lirix.app.feature.share.PosterThemeSnapshot
 import com.lirix.app.ui.displayArtist
 import com.lirix.app.ui.formatGroupedNumber
+import com.lirix.app.ui.share.LocalShareCanvas
 import com.lirix.app.ui.theme.LirixMobileTypography
 import com.lirix.app.ui.theme.LirixThemeTokens
 
 @Composable
 internal fun FinaleSlide(content: WrappedStoryContent, progress: () -> Float, onShare: () -> Unit, onReplay: () -> Unit) {
     val colors = LirixThemeTokens.colors
+    // An exported picture is the poster alone, in the middle of it; the actions belong to the live deck only.
+    val picture = LocalShareCanvas.current
     Column(verticalArrangement = Arrangement.SpaceBetween) {
+      if (picture) WrappedKicker(stringResource(R.string.wrapped_finale_title), Modifier.padding(bottom = 18.dp))
       Column {
-        WrappedKicker(stringResource(R.string.wrapped_finale_title))
-        Spacer(Modifier.height(18.dp))
+        if (!picture) WrappedKicker(stringResource(R.string.wrapped_finale_title), Modifier.padding(bottom = 18.dp))
         WrappedPosterPreview(content, Modifier.rise(progress, 0))
       }
-      // An exported image is the poster alone; the actions belong to the live deck only.
-      if (!LocalWrappedExport.current) Column(Modifier.padding(top = 16.dp)) {
+      if (picture) Spacer(Modifier.height(18.dp))
+      else Column(Modifier.padding(top = 16.dp)) {
         Text(stringResource(R.string.wrapped_finale_hint), style = LirixMobileTypography.bodyMedium, color = colors.textPrimary)
         Spacer(Modifier.height(16.dp))
         Row(

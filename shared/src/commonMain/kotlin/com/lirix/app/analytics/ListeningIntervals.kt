@@ -92,6 +92,23 @@ object ListeningIntervals {
         return result
     }
 
+    /** Listened time per local hour of day (24 values); an interval is split at every hour boundary. */
+    fun hourlyDurations(sessions: List<ListeningSessionEntity>): List<Long> {
+        val result = LongArray(24)
+        val zone = java.time.ZoneId.systemDefault()
+        for (session in sessions) for (interval in read(session)) {
+            var cursor = interval.startMs
+            while (cursor < interval.endMs) {
+                val moment = java.time.Instant.ofEpochMilli(cursor).atZone(zone)
+                val nextHour = moment.truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
+                val end = minOf(interval.endMs, nextHour.coerceAtLeast(cursor + 1L))
+                result[moment.hour] += end - cursor
+                cursor = end
+            }
+        }
+        return result.toList()
+    }
+
     fun overlapsLocalWindow(intervals: List<ListeningInterval>, startHour: Int, endHour: Int, endMinute: Int = 0): Boolean {
         val zone = java.time.ZoneId.systemDefault()
         for (interval in intervals) {

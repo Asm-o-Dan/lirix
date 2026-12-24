@@ -18,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lirix.app.R
-import com.lirix.app.ui.theme.AppColors
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.NowPlayingMode
 
@@ -186,7 +185,7 @@ fun TimingCalibrationDialog(
                     Text(
                         text = stringResource(R.string.timing_delay_value, formatLyricsDelay(currentDelayMs)),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = if (currentOffsetMs == 0L) tokens.accentSecondary else AppColors.AmberGold,
+                        color = if (currentOffsetMs == 0L) tokens.accentSecondary else tokens.accentPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -274,7 +273,7 @@ fun TimingCalibrationDialog(
 
                     TextButton(
                         onClick = onResetOffset,
-                        colors = ButtonDefaults.textButtonColors(contentColor = AppColors.ExpenseRed)
+                        colors = ButtonDefaults.textButtonColors(contentColor = tokens.clipIndicator)
                     ) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))

@@ -13,7 +13,6 @@ import com.lirix.app.domain.Event
 import com.lirix.app.domain.EventSource
 import com.lirix.app.domain.EventType
 import com.lirix.app.storage.AppDatabase
-import com.lirix.app.storage.toEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +39,11 @@ class MediaSessionCollector private constructor(private val context: Context) {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val activeControllers = ConcurrentHashMap<String, MediaController.Callback>()
+    /** The session a callback was registered on; it must be unregistered from that same controller. */
+    private class Registered(val controller: MediaController, val callback: MediaController.Callback) {
+        val token: android.media.session.MediaSession.Token = controller.sessionToken
+    }
+    private val activeControllers = ConcurrentHashMap<String, Registered>()
     private val lastTrackMap = ConcurrentHashMap<String, String>()
     private val albumArtStorage = com.lirix.app.storage.AlbumArtStorage(context)
     private var heartbeatJob: kotlinx.coroutines.Job? = null
@@ -168,9 +171,9 @@ class MediaSessionCollector private constructor(private val context: Context) {
                 heartbeatJob = null
             }
             // Все сессии закрыты: разрегистрируем колбэки и переходим в IDLE
-            for ((pkg, callback) in activeControllers) {
+            for ((pkg, registered) in activeControllers) {
                 try {
-                    activeMediaControllers[pkg]?.unregisterCallback(callback)
+                    registered.controller.unregisterCallback(registered.callback)
                 } catch (e: Exception) {
                     Timber.tag(TAG).w(e, "Error unregistering callback for %s", pkg)
                 }
@@ -185,10 +188,10 @@ class MediaSessionCollector private constructor(private val context: Context) {
         val currentPkgs = controllers.map { it.packageName }.toSet()
         val removedPkgs = activeMediaControllers.keys - currentPkgs
         for (pkg in removedPkgs) {
-            val cb = activeControllers.remove(pkg)
-            if (cb != null) {
+            val registered = activeControllers.remove(pkg)
+            if (registered != null) {
                 try {
-                    activeMediaControllers[pkg]?.unregisterCallback(cb)
+                    registered.controller.unregisterCallback(registered.callback)
                 } catch (e: Exception) {
                     Timber.tag(TAG).w(e, "Error unregistering removed session for %s", pkg)
                 }
@@ -196,10 +199,20 @@ class MediaSessionCollector private constructor(private val context: Context) {
             activeMediaControllers.remove(pkg)
         }
 
-        for (controller in controllers) {
-            val pkg = controller.packageName
+        for ((pkg, sessions) in controllers.groupBy { it.packageName }) {
+            // One package may hold several sessions; the one that plays is the one to follow.
+            val controller = resolveTargetController(sessions) ?: continue
             activeMediaControllers[pkg] = controller
-            if (activeControllers.containsKey(pkg)) continue
+            val registered = activeControllers[pkg]
+            if (registered != null) {
+                if (registered.token == controller.sessionToken) continue
+                // The player recreated its session: the old one will never report again.
+                try {
+                    registered.controller.unregisterCallback(registered.callback)
+                } catch (e: Exception) {
+                    Timber.tag(TAG).w(e, "Error unregistering replaced session for %s", pkg)
+                }
+            }
 
             val callback = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -216,7 +229,9 @@ class MediaSessionCollector private constructor(private val context: Context) {
             }
 
             controller.registerCallback(callback)
-            activeControllers[pkg] = callback
+            activeControllers[pkg] = Registered(controller, callback)
+            // What changed between the two sessions was never announced to the old callback.
+            if (registered != null && _livePlaybackFlow.value?.packageName == pkg) handleMetadataChange(controller, controller.metadata)
         }
 
         // Если текущий отображаемый трек принадлежал удаленному пакету, переключаем на живой
@@ -489,9 +504,9 @@ class MediaSessionCollector private constructor(private val context: Context) {
             }
             isSessionListenerRegistered = false
         }
-        for ((pkg, callback) in activeControllers) {
+        for ((pkg, registered) in activeControllers) {
             try {
-                activeMediaControllers[pkg]?.unregisterCallback(callback)
+                registered.controller.unregisterCallback(registered.callback)
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "Error unregistering callback for %s", pkg)
             }
@@ -502,6 +517,16 @@ class MediaSessionCollector private constructor(private val context: Context) {
         savedArtwork.clear()
         _livePlaybackFlow.value = null
         com.lirix.app.feature.MusicLyricsNotificationManager.cancelLyricsPrompt(context)
+    }
+
+    /** Shows the track the player switched to even if its session did not announce it. */
+    private suspend fun catchUp(controller: MediaController) = kotlinx.coroutines.withContext(Dispatchers.Main) {
+        val shown = _livePlaybackFlow.value
+        val metadata = controller.metadata ?: return@withContext
+        val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+        val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
+        if (shown == null || shown.packageName != controller.packageName || shown.title != title || shown.artist != artist)
+            handleMetadataChange(controller, metadata)
     }
 
     fun onNotificationDismissed(packageName: String) {
@@ -769,38 +794,74 @@ class MediaSessionCollector private constructor(private val context: Context) {
             }
         }
 
-        fun skipToNext(): Boolean {
-            val snapshot = _livePlaybackFlow.value
-            val targetPackage = snapshot?.packageName
-            val controllers = getControllers(targetPackage)
-            val controller = resolveSkipController(controllers, isNext = true) ?: resolveTargetController(controllers) ?: return false
+        fun skipToNext(): Boolean = skip(isNext = true)
 
-            return try {
-                controller.transportControls.skipToNext()
+        fun skipToPrevious(): Boolean = skip(isNext = false)
+
+        private val _skipRefusals = kotlinx.coroutines.flow.MutableSharedFlow<SkipRefusal>(extraBufferCapacity = 1)
+        /** Players that did not change the track after a press of ⏮ or ⏭. */
+        val skipRefusals: kotlinx.coroutines.flow.SharedFlow<SkipRefusal> = _skipRefusals
+
+        /** How long a player may stay silent before the command is repeated another way. */
+        private const val SKIP_REACTION_MS = 2_500L
+        private const val SKIP_POLL_MS = 120L
+        private var skipCheck: kotlinx.coroutines.Job? = null
+
+        /**
+         * Asks the player for another track and then watches that it happened. A silent player gets the
+         * button of its own notification (or a headset key) and, if even that changes nothing, a [SkipRefusal].
+         */
+        private fun skip(isNext: Boolean): Boolean {
+            val controllers = getControllers(_livePlaybackFlow.value?.packageName)
+            val controller = resolveSkipController(controllers, isNext) ?: resolveTargetController(controllers) ?: return false
+            val before = SessionMark.of(controller)
+            val sent = try {
+                controller.transportControls.run { if (isNext) skipToNext() else skipToPrevious() }
                 true
             } catch (e: Exception) {
-                Timber.tag(TAG).w(e, "transportControls.skipToNext failed, using fallback")
-                val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT)
-                val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT)
-                controller.dispatchMediaButtonEvent(down) || controller.dispatchMediaButtonEvent(up)
+                Timber.tag(TAG).w(e, "Transport command failed on %s", controller.packageName)
+                false
             }
+            val collector = instance ?: return sent || pressMediaKey(controller, isNext)
+            // Every new press starts its own check, so quick presses are never doubled.
+            skipCheck?.cancel()
+            skipCheck = collector.scope.launch {
+                var switched = if (sent) awaitReaction(controller, before) else null
+                if (switched == null) {
+                    val pressed = NotificationListener.pressSkip(controller.packageName, controller.sessionToken, isNext) ||
+                        pressMediaKey(controller, isNext)
+                    if (pressed) switched = awaitReaction(controller, before)
+                }
+                if (switched != null) collector.catchUp(switched)
+                else {
+                    Timber.tag(TAG).w("%s kept its track after skip (next=%s)", controller.packageName, isNext)
+                    _skipRefusals.tryEmit(SkipRefusal(controller.packageName, isNext))
+                }
+            }
+            return true
         }
 
-        fun skipToPrevious(): Boolean {
-            val snapshot = _livePlaybackFlow.value
-            val targetPackage = snapshot?.packageName
-            val controllers = getControllers(targetPackage)
-            val controller = resolveSkipController(controllers, isNext = false) ?: resolveTargetController(controllers) ?: return false
-
-            return try {
-                controller.transportControls.skipToPrevious()
-                true
-            } catch (e: Exception) {
-                Timber.tag(TAG).w(e, "transportControls.skipToPrevious failed, using fallback")
-                val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-                val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-                controller.dispatchMediaButtonEvent(down) || controller.dispatchMediaButtonEvent(up)
+        /** The session that shows the change (the player may have opened a new one), or null when nothing happened in time. */
+        private suspend fun awaitReaction(controller: MediaController, before: SessionMark): MediaController? =
+            kotlinx.coroutines.withTimeoutOrNull(SKIP_REACTION_MS) {
+                while (true) {
+                    val sessions = getControllers(controller.packageName)
+                    val same = sessions.firstOrNull { it.sessionToken == controller.sessionToken }
+                    if (same == null && sessions.isNotEmpty()) return@withTimeoutOrNull sessions.first()
+                    if (SessionMark.of(same ?: controller).reactedSince(before)) return@withTimeoutOrNull same ?: controller
+                    delay(SKIP_POLL_MS)
+                }
+                @Suppress("UNREACHABLE_CODE") null
             }
+
+        private fun pressMediaKey(controller: MediaController, isNext: Boolean): Boolean = try {
+            val code = if (isNext) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            val down = controller.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            val up = controller.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            down || up
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Media key failed on %s", controller.packageName)
+            false
         }
 
         fun seekTo(positionMs: Long): Boolean {

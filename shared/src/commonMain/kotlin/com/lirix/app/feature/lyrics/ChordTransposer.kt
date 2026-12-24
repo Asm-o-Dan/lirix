@@ -97,7 +97,7 @@ object ChordTransposer {
     private fun isControl(token: String): Boolean =
         token.isNotEmpty() && (token.all { it in "|:,-}" } || repeat.matches(token))
 
-    private fun isChordLine(line: String): Boolean {
+    internal fun isChordLine(line: String): Boolean {
         val content = line.substring(header.find(line)?.range?.last?.plus(1) ?: 0)
         var foundChord = false
         for (match in tokens.findAll(content)) {

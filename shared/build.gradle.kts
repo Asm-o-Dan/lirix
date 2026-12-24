@@ -82,6 +82,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Fonts of the interface; the desktop client carries its copies in desktopMain/resources.
+    sourceSets["main"].res.srcDirs("src/androidMain/res")
+
     // KMP does not put commonTest resources on the Android unit-test classpath.
     sourceSets["test"].resources.srcDir("src/commonTest/resources")
 }

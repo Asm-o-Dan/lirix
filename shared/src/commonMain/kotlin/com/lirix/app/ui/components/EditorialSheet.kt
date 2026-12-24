@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lirix.app.ui.theme.GolosTextFontFamily
+import com.lirix.app.ui.theme.LiterataFontFamily
 import com.lirix.app.ui.theme.ContrastClampHelper
 import com.lirix.app.ui.theme.LirixColors
 import com.lirix.app.ui.theme.LirixThemeTokens
@@ -69,10 +71,10 @@ import com.lirix.app.ui.theme.LirixThemeTokens
 
 /** Editorial type scale: heavy tabular numerals, uppercase micro labels, serif titles, sans body. */
 object EditorialType {
-    /** Literata in the shipped clients (the platform serif). */
-    val serifFamily: FontFamily = FontFamily.Serif
-    /** Golos Text in the shipped clients (the platform sans serif). */
-    val sansFamily: FontFamily = FontFamily.SansSerif
+    /** Literata. */
+    val serifFamily: FontFamily = LiterataFontFamily
+    /** Golos Text. */
+    val sansFamily: FontFamily = GolosTextFontFamily
 
     fun numeral(size: TextUnit): TextStyle = TextStyle(
         fontFamily = sansFamily, fontWeight = FontWeight.Black, fontSize = size,

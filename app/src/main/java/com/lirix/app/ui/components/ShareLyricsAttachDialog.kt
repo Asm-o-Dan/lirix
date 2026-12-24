@@ -44,7 +44,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.TrackEntity
-import com.lirix.app.ui.theme.AppColors
+import com.lirix.app.ui.theme.LirixThemeTokens
 
 /**
  * AMOLED modal dialog allowing the user to attach shared lyrics text
@@ -58,6 +58,7 @@ fun ShareLyricsAttachDialog(
     onDismissRequest: () -> Unit,
     onTrackSelected: (TrackEntity) -> Unit
 ) {
+    val tokens = LirixThemeTokens.colors
     val context = LocalContext.current
     val db = remember { AppDatabase.getInstance(context) }
     val recentTracks by db.musicDao().observeRecentTracks().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -67,8 +68,8 @@ fun ShareLyricsAttachDialog(
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = AppColors.SurfaceLevel2,
-            border = BorderStroke(1.dp, AppColors.BorderSubtle),
+            color = tokens.surfaceCard,
+            border = BorderStroke(1.dp, tokens.borderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -79,7 +80,7 @@ fun ShareLyricsAttachDialog(
                 Text(
                     text = stringResource(R.string.share_attach_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = AppColors.TextPrimary
+                    color = tokens.textPrimary
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -87,8 +88,8 @@ fun ShareLyricsAttachDialog(
                 // Текстовое превью
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = AppColors.SurfaceLevel1,
-                    border = BorderStroke(1.dp, AppColors.BorderSubtle.copy(alpha = 0.5f)),
+                    color = tokens.surfacePrimary,
+                    border = BorderStroke(1.dp, tokens.borderSubtle.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -98,7 +99,7 @@ fun ShareLyricsAttachDialog(
                             fontSize = 12.sp,
                             lineHeight = 16.sp
                         ),
-                        color = AppColors.TextSecondary,
+                        color = tokens.textSecondary,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(10.dp)
@@ -112,13 +113,13 @@ fun ShareLyricsAttachDialog(
                     Text(
                         text = stringResource(R.string.share_attach_current_track),
                         style = MaterialTheme.typography.labelMedium,
-                        color = AppColors.CyberCyan
+                        color = tokens.accentPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = AppColors.SurfaceLevel3,
-                        border = BorderStroke(1.dp, AppColors.HyperViolet.copy(alpha = 0.5f)),
+                        color = tokens.surfaceElevated,
+                        border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onTrackSelected(topTrack) }
@@ -132,21 +133,21 @@ fun ShareLyricsAttachDialog(
                             Icon(
                                 imageVector = Icons.Default.MusicNote,
                                 contentDescription = null,
-                                tint = AppColors.HyperViolet,
+                                tint = tokens.accentPrimary,
                                 modifier = Modifier.padding(end = 10.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = topTrack.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = AppColors.TextPrimary,
+                                    color = tokens.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = topTrack.artist,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = AppColors.TextSecondary,
+                                    color = tokens.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -154,10 +155,10 @@ fun ShareLyricsAttachDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = { onTrackSelected(topTrack) },
-                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.ElectricMint),
+                                colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text(stringResource(R.string.share_attach_action), color = AppColors.AmoledBlack, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(stringResource(R.string.share_attach_action), color = tokens.appBackground, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -169,7 +170,7 @@ fun ShareLyricsAttachDialog(
                     Text(
                         text = stringResource(R.string.share_attach_recent_tracks),
                         style = MaterialTheme.typography.labelSmall,
-                        color = AppColors.TextTertiary
+                        color = tokens.textMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyColumn(
@@ -181,7 +182,7 @@ fun ShareLyricsAttachDialog(
                         items(otherTracks) { track ->
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = AppColors.SurfaceLevel1,
+                                color = tokens.surfacePrimary,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
@@ -197,14 +198,14 @@ fun ShareLyricsAttachDialog(
                                         Text(
                                             text = track.title,
                                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                            color = AppColors.TextPrimary,
+                                            color = tokens.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = track.artist,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AppColors.TextSecondary,
+                                            color = tokens.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -222,7 +223,7 @@ fun ShareLyricsAttachDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismissRequest) {
-                        Text(stringResource(R.string.share_attach_cancel), color = AppColors.TextSecondary)
+                        Text(stringResource(R.string.share_attach_cancel), color = tokens.textSecondary)
                     }
                 }
             }

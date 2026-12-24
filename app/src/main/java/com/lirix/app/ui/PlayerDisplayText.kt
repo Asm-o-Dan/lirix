@@ -67,13 +67,17 @@ internal fun karaokeInlineLyricsActions(
     return InlineLyricsActions(edit = false, studio = !timed && !plain.isNullOrBlank())
 }
 
-/**
- * The single secondary line under the track title: `Artist, «Album» · status`.
- * The album and the status are omitted when blank.
- */
-internal fun formatPlayerMetadataLine(artist: String, album: String, status: String?): String {
-    val base = if (album.isNotBlank()) "$artist, «$album»" else artist
-    return if (!status.isNullOrBlank()) "$base · $status" else base
+/** The secondary line under the track title: `Artist · Album`; an album that only repeats the title is left out. */
+internal fun playerArtistLine(artist: String, title: String, album: String): String =
+    if (album.isBlank() || album.trim().equals(title.trim(), ignoreCase = true)) artist else "$artist · ${album.trim()}"
+
+/** Playback time as players write it: `2:14`, `12:05`, `1:03:20`. */
+internal fun formatPlayerTime(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    val hours = total / 3600
+    val minutes = total / 60 % 60
+    val seconds = (total % 60).toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$seconds" else "$minutes:$seconds"
 }
 
 /**

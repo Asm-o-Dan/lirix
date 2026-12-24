@@ -57,24 +57,24 @@ enum class AppThemeType(
     GRAPHITE_CHALK(
         id = "graphite_chalk",
         title = "Graphite & Chalk",
-        subtitle = "Суфлёрский монитор (Dark, #1B1E24)",
-        previewPrimary = Color(0xFFF2EFE9),
-        previewAccent = Color(0xFF7FA6F0),
-        previewBackground = Color(0xFF1B1E24),
+        subtitle = "Матовый графит (тёмная)",
+        previewPrimary = Color(0xFFF5F2EC),
+        previewAccent = Color(0xFFE08C58),
+        previewBackground = Color(0xFF111215),
         isDark = true
     ),
     PAPER_INK(
         id = "paper_ink",
         title = "Paper & Ink",
-        subtitle = "Книжный суфлёр (Light, #F5F2EB)",
-        previewPrimary = Color(0xFF181B20),
-        previewAccent = Color(0xFF3A68B8),
-        previewBackground = Color(0xFFF5F2EB),
+        subtitle = "Тёплая бумага (светлая)",
+        previewPrimary = Color(0xFF191817),
+        previewAccent = Color(0xFFA8371C),
+        previewBackground = Color(0xFFF4EFE6),
         isDark = false
     );
 
     companion object {
-        val DEFAULT = OBSIDIAN_PULSE
+        val DEFAULT = GRAPHITE_CHALK
 
         fun fromId(id: String?): AppThemeType {
             return entries.firstOrNull { it.id == id } ?: DEFAULT

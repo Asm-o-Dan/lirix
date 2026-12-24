@@ -6,7 +6,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.lirix.app.R
@@ -37,9 +35,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * «Итоги» after the declutter: no profile/avatar entry or facts card repeating the banner and
- * «Звучание», one saved-lyrics ledger row, and the 42 achievements as a compact summary whose
- * full catalogue (categories, progress, the sound-data note) opens in an editorial sheet.
+ * «Итоги» keep the 42 achievements as one line of the footer. The sheet behind it holds the ledger
+ * (what is closest, the strongest category, saved lyrics) and the full catalogue with categories,
+ * progress and the sound-data note.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,22 +72,21 @@ class WrappedCompactScreenUiTest {
     }
 
     private fun heading(text: String) = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(text))
-    private fun list() = rule.onNodeWithTag("wrapped-screen")
+    private fun openSheet() = rule.onNodeWithTag("wrapped-achievements-open").performScrollTo().performClick()
 
-    @Test fun achievementsAreACompactSummaryInsteadOfFortyTwoRows() {
+    @Test fun achievementsAreOneLineInsteadOfFortyTwoRows() {
         rule.setContent {
             LirixTheme(AppThemeType.OBSIDIAN_PULSE) { WrappedScreenContent(state(), {}, {}, reveal = { 1f }, motion = still) }
         }
         assertEquals(42, catalogue().size)
-        list().performScrollToNode(hasTestTag("wrapped-achievements"))
-        heading("ДОСТИЖЕНИЯ").assertExists()
-        rule.onNodeWithTag("wrapped-achievements-figure").assert(hasContentDescription("Достижения: открыто 5 из 42"))
+        // Not a single catalogue row and no ledger live on the main screen.
+        catalogue().forEach { rule.onNodeWithTag("achievement-${it.id}").assertDoesNotExist() }
+        rule.onNodeWithTag("wrapped-achievements-closest").assertDoesNotExist()
+        rule.onNodeWithTag("wrapped-achievements-open").assertHeightIsAtLeast(48.dp)
+            .assert(hasText("Достижения · 5 из 42")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
+        openSheet()
         rule.onNodeWithTag("wrapped-achievements-closest").assert(hasContentDescription("Ближе всего: На волне, 2 из 3"))
         rule.onNodeWithTag("wrapped-achievements-best").assert(hasContentDescription("Лучший раздел: Тексты, 2 из 4"))
-        // Not a single catalogue row lives on the main screen.
-        catalogue().forEach { rule.onNodeWithTag("achievement-${it.id}").assertDoesNotExist() }
-        rule.onNodeWithTag("wrapped-achievements-open").assertHeightIsAtLeast(48.dp)
-            .assert(hasText("Все достижения")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
     }
 
     @Test fun theSheetHoldsTheWholeCatalogueByCategoryWithProgressAndTheSoundNote() {
@@ -98,8 +95,7 @@ class WrappedCompactScreenUiTest {
                 WrappedScreenContent(state(metadataEnabled = false), {}, {}, reveal = { 1f }, motion = still)
             }
         }
-        list().performScrollToNode(hasTestTag("wrapped-achievements"))
-        rule.onNodeWithTag("wrapped-achievements-open").performClick()
+        openSheet()
         rule.onNodeWithTag("wrapped-achievements-sheet").assertExists()
         heading("Открыто 5 из 42").assertExists()
         rule.onNodeWithTag("wrapped-achievements-sound-hint").assert(hasText(str(R.string.achievement_sound_needs_data)))
@@ -115,7 +111,7 @@ class WrappedCompactScreenUiTest {
         rule.onNodeWithTag("wrapped-achievements-sheet").assertDoesNotExist()
     }
 
-    @Test fun profileAndFactsCardsAreAbsentWhileSavedLyricsLineStays() {
+    @Test fun profileAndFactsCardsAreAbsentWhileSavedLyricsStayInTheSheet() {
         rule.setContent {
             LirixTheme(AppThemeType.YANDEX_MUSIC) {
                 WrappedScreenContent(state(), {}, {}, reveal = { 1f }, motion = still)
@@ -127,7 +123,8 @@ class WrappedCompactScreenUiTest {
         rule.onNodeWithText(str(R.string.profile_title)).assertDoesNotExist()
         rule.onNodeWithText("Уникальных треков").assertDoesNotExist()
         // The one fact no other block shows: 42 tracks × 25 % with lyrics ≈ 11.
-        list().performScrollToNode(hasTestTag("wrapped-lyrics-coverage"))
+        rule.onNodeWithTag("wrapped-lyrics-coverage").assertDoesNotExist()
+        openSheet()
         rule.onNodeWithContentDescription("С сохранённым текстом: 11 из 42").assertExists()
     }
 
@@ -137,12 +134,10 @@ class WrappedCompactScreenUiTest {
         rule.setContent {
             LirixTheme(AppThemeType.SPOTIFY_MOOD) { WrappedScreenContent(state(), {}, {}, reveal = { 1f }, motion = still) }
         }
-        list().performScrollToNode(hasTestTag("wrapped-achievements"))
-        heading("ACHIEVEMENTS").assertExists()
-        rule.onNodeWithTag("wrapped-achievements-figure").assert(hasContentDescription("Achievements: 5 of 42 unlocked"))
+        rule.onNodeWithTag("wrapped-achievements-open").assert(hasText("Achievements · 5 of 42"))
+        openSheet()
         rule.onNodeWithTag("wrapped-achievements-closest").assert(hasContentDescription("Closest: On a roll, 2 of 3"))
         rule.onNodeWithTag("wrapped-achievements-best").assert(hasContentDescription("Best category: Lyrics, 2 of 4"))
-        rule.onNodeWithText("All achievements").performClick()
         heading("5 of 42 unlocked").assertExists()
         heading("LYRICS · 2 OF 4").performScrollTo().assertExists()
         rule.onNodeWithText("Close").assertHeightIsAtLeast(48.dp)

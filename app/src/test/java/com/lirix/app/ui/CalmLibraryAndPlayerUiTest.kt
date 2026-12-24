@@ -1,5 +1,7 @@
 package com.lirix.app.ui
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsSelected
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
@@ -164,7 +166,7 @@ class CalmLibraryAndPlayerUiTest {
     // ---- A2: library ---------------------------------------------------------------------------
 
     @Test @Config(qualifiers = RU_PORTRAIT)
-    fun libraryHeaderIsSearchPlusOneFilterRowWithToolsInTheMenu() = libraryHeaderChecks()
+    fun libraryHeaderIsTitleSearchAndFilterTabsWithToolsInTheMenu() = libraryHeaderChecks()
 
     @Test @Config(qualifiers = RU_LANDSCAPE)
     fun libraryHeaderStaysCalmInLandscape() = libraryHeaderChecks()
@@ -174,16 +176,14 @@ class CalmLibraryAndPlayerUiTest {
 
     private fun libraryHeaderChecks() {
         setLibrary()
-        rule.onNode(hasSetTextAction()).assertIsDisplayed().assertHeightIsAtLeast(56.dp)
+        val search = rule.onNode(hasSetTextAction()).assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
         val tools = rule.onNodeWithTag("library-tools-button").assertIsDisplayed().assertTouchTarget()
-        // Row 2: presentation · filter · count, on one line; filter values stay inside the menu.
-        val segment = rule.onNodeWithText(str(R.string.library_segment_tracks)).assertHeightIsAtLeast(48.dp)
-        val filter = rule.onNodeWithText(str(R.string.library_filter_all)).assertHeightIsAtLeast(48.dp)
-        val segmentBounds = segment.getUnclippedBoundsInRoot()
-        val filterBounds = filter.getUnclippedBoundsInRoot()
-        assertEquals(segmentBounds.top.value, filterBounds.top.value, 1f)
+        // Title row: the place, what is listed, how many and the tools; the filters are tabs under the search.
+        val segment = rule.onNodeWithText(str(R.string.library_segment_tracks)).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        val filter = rule.onNodeWithTag("library-filter-ALL").assertHeightIsAtLeast(48.dp).assertIsSelected().getUnclippedBoundsInRoot()
+        assertTrue(segment.bottom <= search.top + 1.dp && search.bottom <= filter.top + 1.dp)
+        assertEquals(filter.top.value, rule.onNodeWithTag("library-filter-FAVORITES").assertExists().getUnclippedBoundsInRoot().top.value, 1f)
         rule.onNodeWithContentDescription("${str(R.string.library_segment_tracks)}: 4").assertExists()
-        rule.onNodeWithText(str(R.string.library_filter_favorites)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.library_removed_title)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.library_blacklist_button)).assertDoesNotExist()
         // Excerpt of a lyrics match is shown only for a non-empty query.
@@ -213,8 +213,7 @@ class CalmLibraryAndPlayerUiTest {
         // Badges reflect the lyrics cache, not only the track row.
         rule.onNode(hasText(str(R.string.badge_lyrics))).assertExists()
         rule.onNode(hasText(str(R.string.badge_synced))).assertExists()
-        rule.onNodeWithText(str(R.string.library_filter_all)).performClick()
-        rule.onNodeWithText(str(R.string.library_filter_offline)).assertHeightIsAtLeast(48.dp).performClick()
+        rule.onNodeWithTag("library-filter-OFFLINE").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         waitForTrack(zvezda.title, present = false)
         rule.onNodeWithText(groupa.title).assertExists()
         rule.onNodeWithText(kukushka.title).assertExists()

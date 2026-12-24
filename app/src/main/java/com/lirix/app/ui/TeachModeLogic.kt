@@ -11,6 +11,7 @@ import com.lirix.app.storage.LyricsCacheEntity
 import com.lirix.app.storage.LyricsSourceAttribution
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.storage.libraryTransaction
+import com.lirix.app.translations.BilingualText
 import com.lirix.app.translations.SongTranslation
 import com.lirix.app.translations.SongTranslationEntity
 import com.lirix.app.translations.TranslationBlock
@@ -37,8 +38,9 @@ enum class TargetContentType {
 
 /**
  * Turns selected page text into a validated [SongTranslation] document (ROADMAP A1).
- * Tab-separated bilingual columns (common on two-column translation sites) are split into
- * aligned original/translated blocks; anything else stays standalone unaligned translation text.
+ * Tab-separated bilingual columns (common on two-column translation sites) and lines that carry both
+ * languages ([BilingualText]) are split into aligned original/translated blocks; anything else stays
+ * standalone unaligned translation text.
  */
 object TeachTranslationParser {
     private val SECTION_HEADER = Regex("""^\[[^\]]{1,60}]$""")
@@ -88,7 +90,7 @@ object TeachTranslationParser {
         }
         require(blocks.isNotEmpty() && blocks.any { it.translated.isNotBlank() }) { "В документе нет перевода" }
         val safeTitle = trackTitle.trim().ifBlank { "Track" }
-        return SongTranslation(
+        return BilingualText.repair(SongTranslation(
             sourceUrl = effectiveUrl,
             title = safeTitle,
             artist = trackArtist.trim(),
@@ -98,7 +100,7 @@ object TeachTranslationParser {
             language = language,
             sourceName = sourceName,
             aligned = isBilingualColumns
-        )
+        ))
     }
 
     private fun sanitizeSourceUrl(raw: String?): String? {

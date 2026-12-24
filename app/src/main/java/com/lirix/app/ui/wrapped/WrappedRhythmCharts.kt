@@ -2,7 +2,6 @@ package com.lirix.app.ui.wrapped
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -248,20 +246,5 @@ internal fun RhythmWeek(rhythm: ListeningRhythm, progress: () -> Float, modifier
         }
         Text(stringResource(if (rhythm.daysByDuration) R.string.wrapped_rhythm_basis_time else R.string.wrapped_rhythm_basis_plays),
             style = LirixMobileTypography.bodySmall, color = colors.textPrimary)
-    }
-}
-
-/** Screen card around [WrappedRhythmPanel]. */
-@Composable
-internal fun WrappedRhythmCard(rhythm: ListeningRhythm, progress: () -> Float, modifier: Modifier = Modifier) {
-    val colors = LirixThemeTokens.colors
-    val shape = RoundedCornerShape(colors.cardCornerRadius)
-    Column(
-        modifier.fillMaxWidth().clip(shape).background(colors.surfaceCard)
-            .border(1.dp, colors.borderSubtle, shape).padding(16.dp).testTag("wrapped-rhythm-card")
-    ) {
-        WrappedKicker(stringResource(R.string.wrapped_rhythm_title))
-        Spacer(Modifier.height(14.dp))
-        WrappedRhythmPanel(rhythm, progress, clockSize = 158.dp)
     }
 }

@@ -3,10 +3,11 @@ package com.lirix.app.desktop.ui.theme
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.sp
 import com.lirix.app.ui.theme.FontFeature
+import com.lirix.app.ui.theme.GolosTextFontFamily
 import com.lirix.app.ui.theme.LirixTypography
+import com.lirix.app.ui.theme.LiterataFontFamily
 
 /**
  * Desktop font loader providing physical Literata and Golos Text fonts
@@ -15,31 +16,9 @@ import com.lirix.app.ui.theme.LirixTypography
  */
 object DesktopFonts {
 
-    val Literata: FontFamily by lazy {
-        try {
-            FontFamily(
-                Font("fonts/Literata-Variable.ttf", weight = FontWeight.Normal),
-                Font("fonts/Literata-Variable.ttf", weight = FontWeight.Medium),
-                Font("fonts/Literata-Variable.ttf", weight = FontWeight.SemiBold),
-                Font("fonts/Literata-Variable.ttf", weight = FontWeight.Bold)
-            )
-        } catch (_: Throwable) {
-            FontFamily.Serif
-        }
-    }
+    val Literata: FontFamily get() = LiterataFontFamily
 
-    val GolosText: FontFamily by lazy {
-        try {
-            FontFamily(
-                Font("fonts/GolosText-Variable.ttf", weight = FontWeight.Normal),
-                Font("fonts/GolosText-Variable.ttf", weight = FontWeight.Medium),
-                Font("fonts/GolosText-Variable.ttf", weight = FontWeight.SemiBold),
-                Font("fonts/GolosText-Variable.ttf", weight = FontWeight.Bold)
-            )
-        } catch (_: Throwable) {
-            FontFamily.SansSerif
-        }
-    }
+    val GolosText: FontFamily get() = GolosTextFontFamily
 
     /**
      * Builds the concrete desktop typography with loaded font families and tnum tabular figures.

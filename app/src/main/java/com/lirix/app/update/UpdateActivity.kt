@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import com.lirix.app.R
 import com.lirix.app.ui.theme.LirixTheme
+import com.lirix.app.ui.theme.SystemBarsFor
 import com.lirix.app.ui.i18n.LocalizedAppContent
 import com.lirix.app.storage.ThemePreferencesRepository
 import kotlinx.coroutines.CancellationException
@@ -41,11 +41,7 @@ class UpdateActivity : ComponentActivity() {
         setContent {
             LocalizedAppContent {
                 val theme by ThemePreferencesRepository.getInstance(applicationContext).selectedTheme.collectAsState()
-                SideEffect {
-                    val bars = if (theme.isDark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                        else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-                }
+                SystemBarsFor(theme)
                 LirixTheme(themeType = theme) {
                     UpdateScreen(
                         state = UpdateScreenState(

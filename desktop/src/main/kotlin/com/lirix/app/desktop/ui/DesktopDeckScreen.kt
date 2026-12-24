@@ -73,6 +73,9 @@ import com.lirix.app.desktop.ui.components.DesktopSyncOffsetStore
 import com.lirix.app.desktop.ui.components.DesktopTeleprompterView
 import com.lirix.app.desktop.ui.components.DesktopTopBar
 import com.lirix.app.desktop.ui.components.DesktopTransportBar
+import com.lirix.app.desktop.ui.components.activeDesktopLyricIndex
+import com.lirix.app.feature.lyrics.KaraokeLineAnchor
+import com.lirix.app.feature.lyrics.KaraokeLineAnchorResolver
 import com.lirix.app.ingestion.LivePlaybackSnapshot
 import com.lirix.app.platform.MediaIngressProvider
 import com.lirix.app.ui.player.ChordsTabContent
@@ -81,7 +84,11 @@ import com.lirix.app.ui.theme.AppThemeType
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.LocalLirixTypography
 import com.lirix.app.ui.i18n.LirixStrings
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextLayoutResult
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * Lirix Studio Deck 2.0 (The Teleprompter Deck).
@@ -106,7 +113,7 @@ fun DesktopDeckScreen(
     connectRequestVersion: Int = 0,
     onOpenTapSync: () -> Unit = {},
     canTapSync: Boolean = false,
-    textContent: (@Composable () -> Unit)? = null,
+    textContent: (@Composable (KaraokeLineAnchor?) -> Unit)? = null,
     showTransport: Boolean = true
 ) {
     val colors = LirixThemeTokens.colors
@@ -133,6 +140,32 @@ fun DesktopDeckScreen(
     val durationMs = playback?.durationMs ?: 0L
     val syncOffsetMs by DesktopSyncOffsetStore.offsetMs.collectAsState()
     val effectiveLyricsPositionMs = currentPositionMs - syncOffsetMs
+
+    val trackIdentity = "${playback?.artist.orEmpty()}||${playback?.title.orEmpty()}"
+    var previousRightTab by remember(trackIdentity) { mutableStateOf(selectedRightTab) }
+    var karaokeAnchor by remember(trackIdentity) { mutableStateOf<KaraokeLineAnchor?>(null) }
+    var anchorRequestId by remember(trackIdentity) { mutableIntStateOf(0) }
+
+    LaunchedEffect(selectedRightTab, trackIdentity) {
+        val fromTab = previousRightTab
+        previousRightTab = selectedRightTab
+        when {
+            fromTab == DesktopLyricsMode.KARAOKE &&
+                (selectedRightTab == DesktopLyricsMode.TEXT || selectedRightTab == DesktopLyricsMode.CHORDS) -> {
+                if (lyricsState.lrcLines.isNotEmpty()) {
+                    val activeIdx = activeDesktopLyricIndex(lyricsState.lrcLines, effectiveLyricsPositionMs)
+                    KaraokeLineAnchor.fromLines(
+                        lines = lyricsState.lrcLines.map { it.text },
+                        activeIndex = activeIdx,
+                        requestId = ++anchorRequestId
+                    )?.let { karaokeAnchor = it }
+                }
+            }
+            selectedRightTab == DesktopLyricsMode.KARAOKE -> {
+                karaokeAnchor = null
+            }
+        }
+    }
 
     var isConnectDialogOpen by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(connectRequestVersion) {
@@ -238,11 +271,36 @@ fun DesktopDeckScreen(
                     ) {
                         when (selectedRightTab) {
                             DesktopLyricsMode.TEXT, DesktopLyricsMode.KARAOKE -> {
-                                if (selectedRightTab == DesktopLyricsMode.TEXT && textContent != null) textContent() else when (val content = resolveDesktopLyricsContent(selectedRightTab, playback != null, lyricsState)) {
-                                    DesktopLyricsContent.TEXT -> if (textContent != null) textContent() else SelectionContainer {
-                                        Text(desktopPlainLyrics(lyricsState), color = colors.textPrimary,
+                                if (selectedRightTab == DesktopLyricsMode.TEXT && textContent != null) textContent(karaokeAnchor) else when (val content = resolveDesktopLyricsContent(selectedRightTab, playback != null, lyricsState)) {
+                                    DesktopLyricsContent.TEXT -> if (textContent != null) textContent(karaokeAnchor) else SelectionContainer {
+                                        val plainText = desktopPlainLyrics(lyricsState)
+                                        val plainScrollState = rememberScrollState()
+                                        var plainLayout by remember(plainText) { mutableStateOf<TextLayoutResult?>(null) }
+                                        var plainViewportHeightPx by remember { mutableIntStateOf(0) }
+                                        var lastAppliedId by remember(plainText) { mutableIntStateOf(-1) }
+                                        LaunchedEffect(karaokeAnchor, plainLayout, plainScrollState.maxValue, plainViewportHeightPx) {
+                                            val anchor = karaokeAnchor ?: return@LaunchedEffect
+                                            val layout = plainLayout ?: return@LaunchedEffect
+                                            if (anchor.requestId == lastAppliedId) return@LaunchedEffect
+                                            if (layout.size.height > plainViewportHeightPx && plainScrollState.maxValue == 0) return@LaunchedEffect
+                                            val targetIdx = KaraokeLineAnchorResolver.resolveLineIndex(anchor, plainText.lines()) ?: return@LaunchedEffect
+                                            val charOffset = KaraokeLineAnchorResolver.lineStartCharOffset(plainText, targetIdx)
+                                                .coerceIn(0, plainText.length)
+                                            val visualLine = layout.getLineForOffset(charOffset)
+                                                .coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
+                                            val targetPx = (layout.getLineTop(visualLine) - plainViewportHeightPx * 0.2f)
+                                                .roundToInt()
+                                                .coerceIn(0, plainScrollState.maxValue)
+                                            lastAppliedId = anchor.requestId
+                                            plainScrollState.animateScrollTo(targetPx)
+                                        }
+                                        Text(plainText, color = colors.textPrimary,
                                             style = typography.lyricsNear,
-                                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp))
+                                            onTextLayout = { plainLayout = it },
+                                            modifier = Modifier.fillMaxSize()
+                                                .onSizeChanged { plainViewportHeightPx = it.height }
+                                                .verticalScroll(plainScrollState)
+                                                .padding(16.dp))
                                     }
                                     DesktopLyricsContent.KARAOKE -> DesktopTeleprompterView(
                                         lines = lyricsState.lrcLines,
@@ -385,6 +443,7 @@ fun DesktopDeckScreen(
                                         ChordsTabContent(
                                             chordsText = lyricsState.chords,
                                             durationMs = durationMs,
+                                            scrollAnchor = karaokeAnchor,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }

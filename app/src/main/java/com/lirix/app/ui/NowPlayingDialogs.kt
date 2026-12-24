@@ -1,12 +1,9 @@
 package com.lirix.app.ui
 
-import android.graphics.Bitmap
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -23,12 +20,6 @@ import com.lirix.app.feature.lyrics.romanization.RomanizationLanguage
 import com.lirix.app.lrchub.LrcHubError
 import com.lirix.app.lrchub.LrcHubResult
 import com.lirix.app.feature.metadata.TrackMetadataSettings
-import com.lirix.app.feature.share.PosterArtworkLoader
-import com.lirix.app.feature.share.PosterTextSnapshot
-import com.lirix.app.feature.share.PosterThemeSnapshot
-import com.lirix.app.feature.share.ShareCardGenerator
-import com.lirix.app.feature.share.animation.ThemeAnimationPalette
-import com.lirix.app.feature.share.animation.VinylSpinAnimator
 import com.lirix.app.service.FloatingLyricsService
 import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.LyricsCacheEntity
@@ -40,7 +31,6 @@ import com.lirix.app.ui.components.LrcHubReportDialog
 import com.lirix.app.ui.components.OverlayPermissionDialog
 import com.lirix.app.ui.components.PlaybackUiClock
 import com.lirix.app.ui.components.RomanizationModeDialog
-import com.lirix.app.ui.components.ShareFormatDialog
 import com.lirix.app.ui.components.TapSyncEditingTarget
 import com.lirix.app.ui.components.TimingCalibrationDialog
 import com.lirix.app.ui.components.TrackInfoDialog
@@ -49,7 +39,8 @@ import com.lirix.app.ui.components.saveTapSyncLyrics
 import com.lirix.app.ui.components.shouldDisplayTapSyncSave
 import com.lirix.app.ui.connect.DeviceConnectBottomSheet
 import com.lirix.app.ui.settings.lrcHubErrorText
-import com.lirix.app.ui.theme.LirixThemeTokens
+import com.lirix.app.ui.share.QuotableLyrics
+import com.lirix.app.ui.share.SongShareDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,6 +82,8 @@ internal fun NowPlayingDialogs(
     editLyricsTarget: EditLyricsTarget?,
     onDismissEditLyrics: () -> Unit,
     showShareDialog: Boolean,
+    shareQuoteFirst: Boolean,
+    trackDurationMs: Long,
     onDismissShare: () -> Unit,
     playbackClock: PlaybackUiClock,
     showConnectBottomSheet: Boolean,
@@ -105,7 +98,6 @@ internal fun NowPlayingDialogs(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val lirixColors = LirixThemeTokens.colors
 
     infoTrack?.let { track ->
         TrackInfoDialog(
@@ -255,51 +247,13 @@ internal fun NowPlayingDialogs(
     }
 
     if (showShareDialog && currentTrack != null) {
-        val track = remember { requireNotNull(currentTrack) }
-        val exportTheme = remember { PosterThemeSnapshot.fromColors(lirixColors) }
-        val exportLabels = remember { PosterTextSnapshot.from(context) }
-        val animationPalette = remember { ThemeAnimationPalette.fromColors(lirixColors) }
-        var shareArtBmp by remember(track.albumArtUri) { mutableStateOf<Bitmap?>(null) }
-        LaunchedEffect(track.albumArtUri) {
-            shareArtBmp = PosterArtworkLoader.load(context, track.albumArtUri)
+        // The song and the line of the moment "Share" was tapped, whatever plays meanwhile (AGENTS 7.2).
+        val track = remember { currentTrack }
+        val lyrics = remember {
+            QuotableLyrics.of(lyricsCache?.syncedLyricsLrc ?: track.syncedLyrics, lyricsCache?.plainLyrics ?: track.plainLyrics, playbackClock.positionMs())
         }
-        val activeLyricLine = remember {
-            val lrc = lyricsCache?.syncedLyricsLrc
-            if (!lrc.isNullOrBlank()) {
-                val parsed = parseLrcLinesStrict(lrc)
-                val positionMs = playbackClock.positionMs()
-                val idx = parsed.indexOfLast { it.timestampMs <= positionMs }
-                if (idx != -1) parsed[idx].text else parsed.firstOrNull()?.text
-            } else {
-                lyricsCache?.plainLyrics?.lineSequence()?.firstOrNull { it.isNotBlank() }
-            }
-        }
-        ShareFormatDialog(
-            onDismissRequest = onDismissShare,
-            animatorProvider = {
-                VinylSpinAnimator(
-                    palette = animationPalette,
-                    albumArt = shareArtBmp,
-                    trackTitle = track.title,
-                    artistName = track.artist,
-                    lyricLine = activeLyricLine
-                )
-            },
-            onFormatSelected = { format ->
-                val artBmp = shareArtBmp
-                withContext(Dispatchers.Default) {
-                    ShareCardGenerator.generateNowPlayingCard(
-                        context = context,
-                        track = track,
-                        currentLyricLine = activeLyricLine,
-                        format = format,
-                        albumArtBitmap = artBmp,
-                        theme = exportTheme,
-                        labels = exportLabels
-                    )
-                }
-            }
-        )
+        val length = remember { trackDurationMs }
+        SongShareDialog(track, length, lyrics, quoteFirst = shareQuoteFirst, onClose = onDismissShare)
     }
 
     if (showConnectBottomSheet) {

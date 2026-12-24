@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.lirix.app.ui.theme.AppColors
+import com.lirix.app.ui.theme.LirixThemeTokens
 
 @Composable
 fun GuitarChordDialog(
@@ -28,6 +28,7 @@ fun GuitarChordDialog(
     availableChords: List<String> = emptyList(),
     onDismissRequest: () -> Unit
 ) {
+    val tokens = LirixThemeTokens.colors
     var currentChordName by remember(initialChordName) { mutableStateOf(initialChordName) }
 
     val chord = remember(currentChordName) {
@@ -43,8 +44,8 @@ fun GuitarChordDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(AppColors.SurfaceLevel1)
-                .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(24.dp))
+                .background(tokens.surfacePrimary)
+                .border(1.dp, tokens.borderSubtle, RoundedCornerShape(24.dp))
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -57,7 +58,7 @@ fun GuitarChordDialog(
                 Text(
                     text = "Аппликатура аккорда",
                     style = MaterialTheme.typography.titleMedium,
-                    color = AppColors.TextPrimary
+                    color = tokens.textPrimary
                 )
 
                 IconButton(
@@ -65,12 +66,12 @@ fun GuitarChordDialog(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(AppColors.SurfaceLevel2)
+                        .background(tokens.surfaceCard)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Закрыть",
-                        tint = AppColors.TextSecondary,
+                        tint = tokens.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -89,13 +90,13 @@ fun GuitarChordDialog(
                         .fillMaxWidth()
                         .height(200.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(AppColors.SurfaceLevel2),
+                        .background(tokens.surfaceCard),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Аппликатура для '$currentChordName'\nпока не добавлена",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AppColors.TextSecondary,
+                        color = tokens.textSecondary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
@@ -113,7 +114,7 @@ fun GuitarChordDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (hasPrev) AppColors.SurfaceLevel3 else androidx.compose.ui.graphics.Color.Transparent)
+                            .background(if (hasPrev) tokens.surfaceElevated else androidx.compose.ui.graphics.Color.Transparent)
                             .clickable(enabled = hasPrev) {
                                 if (hasPrev) {
                                     currentChordName = availableChords[currentIndex - 1]
@@ -124,27 +125,27 @@ fun GuitarChordDialog(
                         Icon(
                             imageVector = Icons.Default.ChevronLeft,
                             contentDescription = "Пред.",
-                            tint = if (hasPrev) AppColors.TextPrimary else AppColors.TextTertiary,
+                            tint = if (hasPrev) tokens.textPrimary else tokens.textMuted,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = if (hasPrev) availableChords[currentIndex - 1] else "",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (hasPrev) AppColors.TextPrimary else AppColors.TextTertiary
+                            color = if (hasPrev) tokens.textPrimary else tokens.textMuted
                         )
                     }
 
                     Text(
                         text = "${currentIndex + 1} из ${availableChords.size}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AppColors.TextSecondary
+                        color = tokens.textSecondary
                     )
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (hasNext) AppColors.SurfaceLevel3 else androidx.compose.ui.graphics.Color.Transparent)
+                            .background(if (hasNext) tokens.surfaceElevated else androidx.compose.ui.graphics.Color.Transparent)
                             .clickable(enabled = hasNext) {
                                 if (hasNext) {
                                     currentChordName = availableChords[currentIndex + 1]
@@ -155,12 +156,12 @@ fun GuitarChordDialog(
                         Text(
                             text = if (hasNext) availableChords[currentIndex + 1] else "",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (hasNext) AppColors.TextPrimary else AppColors.TextTertiary
+                            color = if (hasNext) tokens.textPrimary else tokens.textMuted
                         )
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = "След.",
-                            tint = if (hasNext) AppColors.TextPrimary else AppColors.TextTertiary,
+                            tint = if (hasNext) tokens.textPrimary else tokens.textMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }

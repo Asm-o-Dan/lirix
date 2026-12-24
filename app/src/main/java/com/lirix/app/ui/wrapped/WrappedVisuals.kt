@@ -132,14 +132,6 @@ internal fun AnalyticsTimeframe.periodLabel(): String = stringResource(when (thi
 })
 
 @Composable
-internal fun AnalyticsTimeframe.shortLabel(): String = stringResource(when (this) {
-    AnalyticsTimeframe.TODAY -> R.string.wrapped_period_short_today
-    AnalyticsTimeframe.WEEK -> R.string.wrapped_period_short_week
-    AnalyticsTimeframe.MONTH -> R.string.wrapped_period_short_month
-    AnalyticsTimeframe.ALL_TIME -> R.string.wrapped_period_short_all_time
-})
-
-@Composable
 internal fun ListeningArchetype.title(): String = stringResource(when (this) {
     ListeningArchetype.NIGHT_OWL, ListeningArchetype.NIGHT_DREAMER -> R.string.wrapped_archetype_night
     ListeningArchetype.LOYAL_REPEATER -> R.string.wrapped_archetype_loyal

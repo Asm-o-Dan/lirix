@@ -38,7 +38,7 @@ class ThemeSystemTest {
         assertEquals(AppThemeType.PASTEL_SERENITY, AppThemeType.fromId("pastel_serenity"))
         assertEquals(AppThemeType.DEFAULT, AppThemeType.fromId(null))
         assertEquals(AppThemeType.DEFAULT, AppThemeType.fromId("invalid_theme_id"))
-        assertEquals(AppThemeType.OBSIDIAN_PULSE, AppThemeType.DEFAULT)
+        assertEquals(AppThemeType.GRAPHITE_CHALK, AppThemeType.DEFAULT)
     }
 
     @Test

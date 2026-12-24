@@ -45,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -75,6 +74,7 @@ import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.blacklist.BlacklistMatchMode
 import com.lirix.app.storage.blacklist.BlacklistRuleEntity
 import com.lirix.app.storage.blacklist.BlacklistRuleType
+import com.lirix.app.ui.components.MatteSnackbarHost
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -151,7 +151,7 @@ fun BlacklistSettingsScreen(
             .background(tokens.appBackground),
         containerColor = tokens.appBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { MatteSnackbarHost(snackbarHostState) },
         topBar = {
             Column(
                 modifier = Modifier

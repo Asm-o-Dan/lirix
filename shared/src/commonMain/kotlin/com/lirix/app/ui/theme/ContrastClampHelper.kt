@@ -7,14 +7,15 @@ import kotlin.math.pow
 /**
  * ContrastClampHelper implements WCAG 2.1 relative luminance and contrast ratio calculations,
  * and dynamically adapts dominant album cover colors to guarantee WCAG AA contrast (>= 4.5:1)
- * against the Lirix teleprompter backgrounds (Graphite #1B1E24 for Dark, Parchment #F5F2EB for Light).
+ * against the Lirix teleprompter backgrounds (Graphite for Dark, Parchment for Light).
  *
  * Spec: TASK-UI-PROMPTER-01 / ADR-022
  */
 object ContrastClampHelper {
 
-    val Graphite: Color = Color(0xFF1B1E24)
-    val Parchment: Color = Color(0xFFF5F2EB)
+    // Always the live theme backgrounds: a stale copy here silently breaks the 4.5:1 guarantee.
+    val Graphite: Color get() = LirixThemeTokens.Graphite
+    val Parchment: Color get() = LirixThemeTokens.Parchment
 
     const val MIN_WCAG_AA_CONTRAST = 4.5
 
@@ -110,10 +111,10 @@ object ContrastClampHelper {
     /**
      * Clamps an accent color extracted from album cover art to guarantee WCAG AA contrast (>= 4.5:1).
      *
-     * 1. Dark theme (Graphite #1B1E24):
+     * 1. Dark theme (Graphite):
      *    - If L < 0.55, lightness is lifted to at least 0.55.
      *    - Lightness is then adjusted upward until contrast ratio >= 4.5:1.
-     * 2. Light theme (Parchment #F5F2EB):
+     * 2. Light theme (Parchment):
      *    - If L > 0.45, lightness is lowered to at most 0.45.
      *    - Lightness is then adjusted downward until contrast ratio >= 4.5:1.
      */
@@ -125,7 +126,7 @@ object ContrastClampHelper {
         var l = hsl[2]
 
         if (isDark) {
-            // Target background is Graphite (#1B1E24)
+            // Target background is Graphite
             if (l < 0.55f) {
                 l = 0.55f
             }
@@ -149,7 +150,7 @@ object ContrastClampHelper {
             }
             return candidate
         } else {
-            // Target background is Parchment (#F5F2EB)
+            // Target background is Parchment
             if (l > 0.45f) {
                 l = 0.45f
             }

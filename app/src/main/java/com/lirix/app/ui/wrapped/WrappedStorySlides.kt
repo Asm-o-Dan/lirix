@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,8 +64,16 @@ internal fun WrappedSlideStage(
     }
 }
 
-/** True while a slide is rendered off-screen into a shareable image: interactive controls are left out. */
-internal val LocalWrappedExport = staticCompositionLocalOf { false }
+/** Name of a story where it stands outside the deck. */
+@Composable
+internal fun WrappedStorySlide.title(): String = stringResource(when (this) {
+    WrappedStorySlide.HERO -> R.string.wrapped_time_in_music
+    WrappedStorySlide.TOP_TRACK -> R.string.wrapped_top_track_kicker
+    WrappedStorySlide.LEADERBOARD -> R.string.wrapped_leaders_title
+    WrappedStorySlide.RHYTHM -> R.string.wrapped_rhythm_title
+    WrappedStorySlide.SOUND -> R.string.wrapped_sound_title
+    WrappedStorySlide.FINALE -> R.string.wrapped_finale_title
+})
 
 /** Renders one story slide. [animate] false settles every entrance immediately. */
 @Composable

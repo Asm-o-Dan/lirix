@@ -64,7 +64,7 @@ import com.lirix.app.storage.AppDatabase
 import com.lirix.app.storage.CustomLyricsRuleEntity
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.ui.TeachRuleFactory
-import com.lirix.app.ui.theme.AppColors
+import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,6 +80,7 @@ fun ExportRuleDialog(
     rule: CustomLyricsRuleEntity,
     onDismiss: () -> Unit
 ) {
+    val tokens = LirixThemeTokens.colors
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
@@ -101,8 +102,8 @@ fun ExportRuleDialog(
                 .fillMaxWidth(0.92f)
                 .padding(vertical = 16.dp),
             shape = RoundedCornerShape(20.dp),
-            color = AppColors.SurfaceLevel1,
-            border = BorderStroke(1.dp, AppColors.HyperViolet.copy(alpha = 0.5f))
+            color = tokens.surfacePrimary,
+            border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.5f))
         ) {
             Column(
                 modifier = Modifier
@@ -121,15 +122,15 @@ fun ExportRuleDialog(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = AppColors.HyperViolet.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, AppColors.HyperViolet.copy(alpha = 0.4f)),
+                            color = tokens.accentPrimary.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.4f)),
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Share,
                                     contentDescription = null,
-                                    tint = AppColors.HyperViolet,
+                                    tint = tokens.accentPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -139,12 +140,12 @@ fun ExportRuleDialog(
                             Text(
                                 text = "Экспорт правила",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = AppColors.TextPrimary
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = rule.name,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = AppColors.CyberCyan,
+                                color = tokens.accentPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -155,7 +156,7 @@ fun ExportRuleDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Закрыть",
-                            tint = AppColors.TextTertiary
+                            tint = tokens.textMuted
                         )
                     }
                 }
@@ -164,9 +165,9 @@ fun ExportRuleDialog(
 
                 // Metadata Chip Card
                 Surface(
-                    color = AppColors.SurfaceLevel2,
+                    color = tokens.surfaceCard,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AppColors.BorderSubtle),
+                    border = BorderStroke(1.dp, tokens.borderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -177,12 +178,12 @@ fun ExportRuleDialog(
                             Text(
                                 text = "Целевой домен:",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AppColors.TextSecondary
+                                color = tokens.textSecondary
                             )
                             Text(
                                 text = rule.domain,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace),
-                                color = AppColors.ElectricMint
+                                color = tokens.accentPrimary
                             )
                         }
 
@@ -195,12 +196,12 @@ fun ExportRuleDialog(
                                 Text(
                                     text = "Селектор:",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AppColors.TextSecondary
+                                    color = tokens.textSecondary
                                 )
                                 Text(
                                     text = bundlePreview.contentSelector,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = AppColors.CyberCyan,
+                                    color = tokens.accentPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -214,12 +215,12 @@ fun ExportRuleDialog(
                                 Text(
                                     text = "Подпись SHA-256:",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AppColors.TextSecondary
+                                    color = tokens.textSecondary
                                 )
                                 Text(
                                     text = "${bundlePreview.checksum.take(12)}... (v${bundlePreview.schemaVersion})",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = AppColors.AmberGold
+                                    color = tokens.accentPrimary
                                 )
                             }
                         }
@@ -235,16 +236,16 @@ fun ExportRuleDialog(
                         letterSpacing = 1.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = AppColors.TextTertiary
+                    color = tokens.textMuted
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Scrollable Monospace Code Block
                 Surface(
-                    color = AppColors.SurfaceLevel3,
+                    color = tokens.surfaceElevated,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, AppColors.BorderSubtle),
+                    border = BorderStroke(1.dp, tokens.borderSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(160.dp)
@@ -261,7 +262,7 @@ fun ExportRuleDialog(
                                 lineHeight = 14.sp,
                                 fontFamily = FontFamily.Monospace
                             ),
-                            color = AppColors.TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                 }
@@ -280,8 +281,8 @@ fun ExportRuleDialog(
                             Toast.makeText(context, "JSON правила скопирован в буфер обмена", Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AppColors.HyperViolet.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.HyperViolet),
+                        border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.accentPrimary),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -302,12 +303,12 @@ fun ExportRuleDialog(
                             context.startActivity(chooser)
                         },
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.HyperViolet),
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(imageVector = Icons.Default.Share, contentDescription = null, tint = AppColors.AmoledBlack, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Default.Share, contentDescription = null, tint = tokens.appBackground, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Поделиться", color = AppColors.AmoledBlack, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Поделиться", color = tokens.appBackground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -332,7 +333,7 @@ fun ExportRuleDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(androidx.compose.ui.res.stringResource(com.lirix.app.R.string.hub_publish), color = AppColors.HyperViolet)
+                    Text(androidx.compose.ui.res.stringResource(com.lirix.app.R.string.hub_publish), color = tokens.accentPrimary)
                 }
             }
         }
@@ -350,6 +351,7 @@ fun ImportRuleDialog(
     /** Track used to check the imported rule before it is turned on; without it the rule stays a draft. */
     validationTrack: TrackEntity? = null
 ) {
+    val tokens = LirixThemeTokens.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = remember { AppDatabase.getInstance(context) }
@@ -390,8 +392,8 @@ fun ImportRuleDialog(
                 .fillMaxWidth(0.92f)
                 .padding(vertical = 16.dp),
             shape = RoundedCornerShape(20.dp),
-            color = AppColors.SurfaceLevel1,
-            border = BorderStroke(1.dp, AppColors.CyberCyan.copy(alpha = 0.5f))
+            color = tokens.surfacePrimary,
+            border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.5f))
         ) {
             Column(
                 modifier = Modifier
@@ -410,15 +412,15 @@ fun ImportRuleDialog(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = AppColors.CyberCyan.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, AppColors.CyberCyan.copy(alpha = 0.4f)),
+                            color = tokens.accentPrimary.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.4f)),
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.FileDownload,
                                     contentDescription = null,
-                                    tint = AppColors.CyberCyan,
+                                    tint = tokens.accentPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -428,12 +430,12 @@ fun ImportRuleDialog(
                             Text(
                                 text = "Импорт правила",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = AppColors.TextPrimary
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = "Вставка LirixScraperRuleBundle JSON",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = AppColors.TextSecondary
+                                color = tokens.textSecondary
                             )
                         }
                     }
@@ -442,7 +444,7 @@ fun ImportRuleDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Закрыть",
-                            tint = AppColors.TextTertiary
+                            tint = tokens.textMuted
                         )
                     }
                 }
@@ -461,7 +463,7 @@ fun ImportRuleDialog(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = AppColors.TextTertiary
+                        color = tokens.textMuted
                     )
 
                     TextButton(
@@ -476,9 +478,9 @@ fun ImportRuleDialog(
                             }
                         }
                     ) {
-                        Icon(imageVector = Icons.Default.ContentPaste, contentDescription = null, tint = AppColors.CyberCyan, modifier = Modifier.size(14.dp))
+                        Icon(imageVector = Icons.Default.ContentPaste, contentDescription = null, tint = tokens.accentPrimary, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Из буфера", color = AppColors.CyberCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Из буфера", color = tokens.accentPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -489,7 +491,7 @@ fun ImportRuleDialog(
                     placeholder = {
                         Text(
                             text = "{\"schemaVersion\": 1, \"domain\": \"example.com\", ...}",
-                            color = AppColors.TextDisabled,
+                            color = tokens.textMuted,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace
                         )
@@ -504,12 +506,12 @@ fun ImportRuleDialog(
                         lineHeight = 14.sp
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = AppColors.SurfaceLevel2,
-                        unfocusedContainerColor = AppColors.SurfaceLevel2,
-                        focusedBorderColor = AppColors.CyberCyan,
-                        unfocusedBorderColor = AppColors.BorderSubtle,
-                        focusedTextColor = AppColors.TextPrimary,
-                        unfocusedTextColor = AppColors.TextPrimary
+                        focusedContainerColor = tokens.surfaceCard,
+                        unfocusedContainerColor = tokens.surfaceCard,
+                        focusedBorderColor = tokens.accentPrimary,
+                        unfocusedBorderColor = tokens.borderSubtle,
+                        focusedTextColor = tokens.textPrimary,
+                        unfocusedTextColor = tokens.textPrimary
                     )
                 )
 
@@ -518,9 +520,9 @@ fun ImportRuleDialog(
                 // Live Validation Preview
                 if (validBundle != null) {
                     Surface(
-                        color = AppColors.SurfaceLevel2,
+                        color = tokens.surfaceCard,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AppColors.ElectricMint.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.7f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -531,13 +533,13 @@ fun ImportRuleDialog(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = AppColors.ElectricMint,
+                                    tint = tokens.accentPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = "Пакет v${validBundle.schemaVersion} валиден • Подпись подтверждена",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = AppColors.ElectricMint
+                                    color = tokens.accentPrimary
                                 )
                             }
 
@@ -546,34 +548,34 @@ fun ImportRuleDialog(
                             Text(
                                 text = "Название: ${validBundle.name}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = AppColors.TextPrimary
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = "Домен: ${validBundle.domain}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = AppColors.CyberCyan
+                                color = tokens.accentPrimary
                             )
                             Text(
                                 text = "Селектор: ${validBundle.contentSelector}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = AppColors.TextSecondary,
+                                color = tokens.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Автор: ${validBundle.author} • Версия: v${validBundle.version}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AppColors.TextTertiary
+                                color = tokens.textMuted
                             )
 
                             if (existingRulesForDomainCount > 0) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = AppColors.AmberGold, modifier = Modifier.size(14.dp))
+                                    Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = tokens.accentPrimary, modifier = Modifier.size(14.dp))
                                     Text(
                                         text = "Правило для ${validBundle.domain} уже существует и будет обновлено",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = AppColors.AmberGold
+                                        color = tokens.accentPrimary
                                     )
                                 }
                             }
@@ -581,9 +583,9 @@ fun ImportRuleDialog(
                     }
                 } else if (parseError != null) {
                     Surface(
-                        color = AppColors.SurfaceLevel2,
+                        color = tokens.surfaceCard,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AppColors.ExpenseRed.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, tokens.clipIndicator.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -594,13 +596,13 @@ fun ImportRuleDialog(
                             Icon(
                                 imageVector = Icons.Default.Warning,
                                 contentDescription = null,
-                                tint = AppColors.ExpenseRed,
+                                tint = tokens.clipIndicator,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = parseError.message ?: "Ошибка валидации JSON",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = AppColors.ExpenseRed
+                                color = tokens.clipIndicator
                             )
                         }
                     }
@@ -616,8 +618,8 @@ fun ImportRuleDialog(
                     OutlinedButton(
                         onClick = onDismiss,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AppColors.BorderSubtle),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.TextSecondary),
+                        border = BorderStroke(1.dp, tokens.borderSubtle),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.textSecondary),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Отмена", fontSize = 12.sp)
@@ -672,16 +674,16 @@ fun ImportRuleDialog(
                         enabled = validBundle != null && !isImporting,
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.CyberCyan,
-                            disabledContainerColor = AppColors.SurfaceLevel3
+                            containerColor = tokens.accentPrimary,
+                            disabledContainerColor = tokens.surfaceElevated
                         ),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(imageVector = Icons.Default.FileDownload, contentDescription = null, tint = if (validBundle != null) AppColors.AmoledBlack else AppColors.TextDisabled, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Default.FileDownload, contentDescription = null, tint = if (validBundle != null) tokens.appBackground else tokens.textMuted, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Импортировать",
-                            color = if (validBundle != null) AppColors.AmoledBlack else AppColors.TextDisabled,
+                            color = if (validBundle != null) tokens.appBackground else tokens.textMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )

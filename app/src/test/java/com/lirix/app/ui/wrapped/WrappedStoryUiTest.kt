@@ -91,10 +91,11 @@ class WrappedStoryUiTest {
                 WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, {}, reveal = { 1f }, motion = still)
             }
         }
-        rule.onNodeWithTag("wrapped-hero-minutes").assertContentDescriptionContains("510", substring = true)
+        rule.onNodeWithTag("wrapped-hero-minutes").assertContentDescriptionContains(str(R.string.wrapped_duration_hm, 8, 30), substring = true)
         rule.onNodeWithTag("wrapped-story-deck").assertDoesNotExist()
 
-        rule.onNodeWithText(str(R.string.wrapped_stories_play)).assertHeightIsAtLeast(48.dp).performClick()
+        rule.onNodeWithText(str(R.string.wrapped_stories_count, 6)).assertExists()
+        rule.onNodeWithTag("wrapped-play-stories").assertHeightIsAtLeast(48.dp).performClick()
 
         rule.onNodeWithTag("wrapped-story-deck").assertIsDisplayed()
         assertSlide(WrappedStorySlide.HERO)
@@ -107,26 +108,29 @@ class WrappedStoryUiTest {
         rule.onNodeWithTag("wrapped-story-archetype").assertExists()
     }
 
-    @Test fun screenShowsTheBannerSpotlightLeadersAndRhythm() {
+    @Test fun screenShowsTheTotalThreeMainTracksAndTheDay() {
+        val opened = mutableListOf<String>()
         rule.setContent {
             LirixTheme(AppThemeType.PAPER_INK) {
-                WrappedScreenContent(screenState(WrappedFixtures.rich()), {}, {}, reveal = { 1f }, motion = still)
+                WrappedScreenContent(screenState(WrappedFixtures.rich()), {}, {}, reveal = { 1f }, motion = still, onOpenTrack = { opened += it })
             }
         }
         rule.onNodeWithTag("wrapped-hero").assertExists()
-        rule.onNodeWithTag("wrapped-hero-minutes")
-            .assertContentDescriptionContains("${str(R.string.wrapped_time_in_music)}: 510 ${str(R.string.wrapped_minutes_listening)}")
         // 510 minutes = 8 h 30 min.
-        rule.onNodeWithText(str(R.string.wrapped_duration_hm, 8, 30)).assertExists()
+        rule.onNodeWithTag("wrapped-hero-minutes")
+            .assertContentDescriptionContains("${str(R.string.wrapped_time_in_music)}: ${str(R.string.wrapped_duration_hm, 8, 30)}")
+        rule.onNodeWithTag("wrapped-totals").assertTextEquals(
+            context.resources.getQuantityString(R.plurals.wrapped_plays_count, 90, 90) + " · " +
+                context.resources.getQuantityString(R.plurals.wrapped_artists_count, 17, 17))
         rule.onNodeWithTag("wrapped-play-stories").assertHeightIsAtLeast(48.dp)
-        val list = rule.onNodeWithTag("wrapped-screen")
-        list.performScrollToNode(hasTestTag("wrapped-top-track"))
-        rule.onNodeWithContentDescription(str(R.string.wrapped_stat_plays, 12)).assertExists()
-        list.performScrollToNode(hasTestTag("wrapped-leaders"))
-        // The screen's leaderboard lists every artist it has; each row is one TalkBack phrase.
-        rule.onNodeWithContentDescription("03, Kiro, ${str(R.string.wrapped_stat_plays, 4)}").assertExists()
-        list.performScrollToNode(hasTestTag("wrapped-rhythm-card"))
-        rule.onNodeWithTag("wrapped-rhythm-dial").assertExists()
+        // Three songs, each one phrase for TalkBack and a way into the player; the rest lives in the stories.
+        rule.onNodeWithTag("wrapped-top-track-0").assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionContains("Glass Harbour, Nadia Velt, " + context.resources.getQuantityString(R.plurals.wrapped_plays_count, 12, 12))
+        rule.onNodeWithTag("wrapped-top-track-2").assertExists()
+        rule.onNodeWithTag("wrapped-top-track-3").assertDoesNotExist()
+        rule.onNodeWithTag("wrapped-top-track-1").performClick()
+        assertEquals(listOf("k2"), opened)
+        rule.onNodeWithTag("wrapped-hours").assertIsDisplayed()
     }
 
     @Test fun emptyPeriodExplainsItselfAndOffersNoStories() {
@@ -165,8 +169,8 @@ class WrappedStoryUiTest {
             }
         }
         rule.onNodeWithTag("wrapped-period-MONTH").assertIsSelected()
-        rule.onNodeWithTag("wrapped-period-TODAY").assertIsNotSelected().assertHeightIsAtLeast(48.dp)
-            .assertContentDescriptionContains(str(R.string.wrapped_period_today))
+        rule.onNodeWithTag("wrapped-period-ALL_TIME").assertIsNotSelected().assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionContains(str(R.string.wrapped_period_all_time))
 
         rule.onNodeWithTag("wrapped-period-WEEK").performClick()
         rule.onNodeWithTag("wrapped-period-WEEK").assertIsSelected()
@@ -174,14 +178,26 @@ class WrappedStoryUiTest {
         // Re-selecting the current period does not recalculate.
         rule.onNodeWithTag("wrapped-period-WEEK").performClick()
         assertEquals(listOf(AnalyticsTimeframe.WEEK), requested)
-        rule.onNodeWithText(str(R.string.wrapped_period_week)).assertExists() // Banner names the full period.
+        rule.onNodeWithText(str(R.string.wrapped_period_week)).assertExists() // The title names the full period.
     }
 
-    @Test fun finaleShareKeepsTheStoryOpenAndSkipsThePosterExport() {
-        var posterRequests = 0
+    @Test fun footerSharesExactlyTheStoriesOfThePeriod() {
+        val shared = mutableListOf<WrappedStoryContent>()
+        rule.setContent {
+            LirixTheme(AppThemeType.GRAPHITE_CHALK) {
+                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, { shared += it }, reveal = { 1f }, motion = still)
+            }
+        }
+        rule.onNodeWithTag("wrapped-share").performClick()
+        assertEquals(WrappedStorySlide.entries, shared.single().slides)
+        assertEquals(period, shared.single().periodLabel)
+    }
+
+    @Test fun finaleShareKeepsTheStoryOpenAndDoesNotOpenTheCarousel() {
+        var carouselRequests = 0
         rule.setContent {
             LirixTheme(AppThemeType.SPOTIFY_MOOD) {
-                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, { posterRequests++ },
+                WrappedScreenContent(screenState(WrappedFixtures.rich(), sound = WrappedFixtures.readySound()), {}, { carouselRequests++ },
                     reveal = { 1f }, motion = still, onShareStory = { })
             }
         }
@@ -193,8 +209,8 @@ class WrappedStoryUiTest {
 
         rule.onNodeWithText(str(R.string.wrapped_share_stories_cta)).assertHeightIsAtLeast(48.dp).performClick()
 
-        // The story shares its own slides (rendering is covered by WrappedStoryShareTest); the old poster export is not used.
-        assertEquals(0, posterRequests)
+        // The story shares its own slides (rendering is covered by ShareStudioUiTest); the carousel of the footer stays closed.
+        assertEquals(0, carouselRequests)
         rule.onNodeWithTag("wrapped-story-deck").assertExists()
     }
 

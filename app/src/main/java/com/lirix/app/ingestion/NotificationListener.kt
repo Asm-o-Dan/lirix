@@ -37,6 +37,7 @@ class NotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        connected = this
         Timber.tag(TAG).i("NotificationListener connected — starting MediaSessionCollector listening…")
         try {
             mediaSessionCollector = MediaSessionCollector.getInstance(this).apply {
@@ -49,6 +50,7 @@ class NotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        connected = null
         Timber.tag(TAG).w("onListenerDisconnected — requesting rebind…")
         mediaSessionCollector = null
         try {
@@ -201,6 +203,7 @@ class NotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        connected = null
         mediaSessionCollector = null
         serviceScope.cancel()
     }
@@ -208,6 +211,19 @@ class NotificationListener : NotificationListenerService() {
     companion object {
         private const val TAG = "NotificationListener"
         private const val DEDUP_WINDOW_MS = 1200L
+
+        @Volatile private var connected: NotificationListener? = null
+
+        /** Presses ⏮ or ⏭ in the media notification of the session [token]; false when it is not on screen. */
+        internal fun pressSkip(packageName: String, token: android.media.session.MediaSession.Token, isNext: Boolean): Boolean {
+            val listener = connected ?: return false
+            return try {
+                NotificationSkip.press(listener, listener.activeNotifications.orEmpty(), packageName, token, isNext)
+            } catch (e: Exception) {
+                Timber.tag(TAG).w(e, "Could not read the media notification of %s", packageName)
+                false
+            }
+        }
 
         fun isPermissionGranted(context: Context): Boolean {
             val enabled = NotificationManagerCompat.getEnabledListenerPackages(context)

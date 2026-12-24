@@ -27,8 +27,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Graphic signature of a backdrop; each slide and the two screen cards get their own. */
-enum class WrappedMotif { HERO, TOP_TRACK, LEADERBOARD, RHYTHM, SOUND, FINALE, BANNER, CARD }
+/** Graphic signature of a backdrop; each slide has its own. */
+enum class WrappedMotif { HERO, TOP_TRACK, LEADERBOARD, RHYTHM, SOUND, FINALE }
 
 internal fun WrappedStorySlide.motif(): WrappedMotif = when (this) {
     WrappedStorySlide.HERO -> WrappedMotif.HERO
@@ -59,8 +59,8 @@ internal fun WrappedBackdrop(
             0f, 1f, infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Restart), label = "wrapped-backdrop-phase"
         )
     } else null
-    val glow = WrappedPalette.blobAlpha(colors)
-    val decor = WrappedPalette.decorAlpha(colors)
+    val glow = WrappedPalette.blobAlpha(colors) * 0.45f
+    val decor = WrappedPalette.decorAlpha(colors) * 0.7f
     Box(
         modifier.drawBehind {
             drawRect(baseColor)
@@ -73,8 +73,6 @@ internal fun WrappedBackdrop(
                 WrappedMotif.RHYTHM -> rhythm(ink, t)
                 WrappedMotif.SOUND -> sound(ink, t)
                 WrappedMotif.FINALE -> finale(ink)
-                WrappedMotif.BANNER -> banner(ink, t)
-                WrappedMotif.CARD -> card(ink)
             }
         },
         content = content
@@ -220,27 +218,6 @@ private fun DrawScope.finale(ink: Ink) {
             x += 8.dp.toPx()
         }
     }
-}
-
-private fun DrawScope.banner(ink: Ink, t: Float) {
-    val w = size.width
-    val h = size.height
-    glow(ink.primary, ink.glow, w * 0.92f, h * 0.10f, w * 0.85f)
-    glow(ink.secondary, ink.glow, w * 0.02f, h * 1.0f, w * 0.85f)
-    // Record grooves from the top-end corner.
-    val origin = Offset(w * 1.02f, -h * 0.05f)
-    for (i in 1..22) {
-        drawCircle(ink.line(i % 3 != 0, 0.85f), 18.dp.toPx() * i + t * 18.dp.toPx(), origin, style = Stroke(if (i % 5 == 0) 1.4.dp.toPx() else 0.7.dp.toPx()))
-    }
-}
-
-private fun DrawScope.card(ink: Ink) {
-    val w = size.width
-    val h = size.height
-    glow(ink.primary, ink.glow, w * 0.18f, h * 0.30f, w * 0.85f)
-    glow(ink.secondary, ink.glow, w * 1.0f, h * 1.0f, w * 0.75f)
-    val origin = Offset(-w * 0.05f, h * 0.30f)
-    for (i in 1..12) drawCircle(ink.line(i % 2 == 0, 0.7f), 16.dp.toPx() * i, origin, style = Stroke(0.7.dp.toPx()))
 }
 
 /** Sine ribbon across the width at [centerY]; a filled band when [band] > 0, else a line. */

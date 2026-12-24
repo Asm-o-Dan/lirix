@@ -65,7 +65,8 @@ fun ThemeSelectionDialog(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(lirixColors.accentGlow),
+                        .background(lirixColors.surfaceCard)
+                        .border(1.dp, lirixColors.borderSubtle, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

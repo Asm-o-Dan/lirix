@@ -1,5 +1,7 @@
 package com.lirix.app.ui
 
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.hasAnyAncestor
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -147,7 +149,8 @@ class LibrarySearchUiTest {
         scopeSays(str(R.string.library_search_scope_all)).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         scope().performClick()
         rule.onNodeWithText(str(R.string.library_search_fields_select_all)).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        fun item(field: Int) = rule.onNode(hasText(str(field)) and hasClickAction())
+        // The filter tabs under the menu carry the same words («Аккорды»).
+        fun item(field: Int) = rule.onNode(hasText(str(field)) and hasClickAction() and hasAnyAncestor(isPopup()))
         item(R.string.library_search_field_text).assertHeightIsAtLeast(48.dp).performClick()
         item(R.string.library_search_field_chords).performClick()
         val title = str(R.string.library_search_field_title)

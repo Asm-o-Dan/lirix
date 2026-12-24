@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,13 +51,11 @@ import com.lirix.app.ui.theme.LirixThemeTokens
 @Composable
 internal fun SoundSlide(content: WrappedStoryContent, progress: () -> Float) {
     val summary = content.sound ?: return
-    Column(Modifier.testTag("wrapped-story-sound")) {
-        WrappedKicker(stringResource(R.string.wrapped_sound_title))
-        Spacer(Modifier.height(18.dp))
-        when (soundAvailability(summary, content.metadataEnabled)) {
-            SoundAvailability.READY -> SoundReady(summary, progress)
-            else -> SoundNotice(soundExplanation(summary, content.metadataEnabled))
-        }
+    // The blocks share the height of the slide, so a period with little data does not leave half of it empty.
+    val ready = soundAvailability(summary, content.metadataEnabled) == SoundAvailability.READY
+    Column(Modifier.testTag("wrapped-story-sound"), if (ready) Arrangement.SpaceBetween else Arrangement.Top) {
+        WrappedKicker(stringResource(R.string.wrapped_sound_title), Modifier.padding(bottom = 18.dp))
+        if (ready) SoundReady(summary, progress) else SoundNotice(soundExplanation(summary, content.metadataEnabled))
     }
 }
 
@@ -81,7 +80,7 @@ private fun SoundNotice(text: String) {
 }
 
 @Composable
-private fun SoundReady(summary: SoundSummary, progress: () -> Float) {
+private fun ColumnScope.SoundReady(summary: SoundSummary, progress: () -> Float) {
     val colors = LirixThemeTokens.colors
     val facts = buildList {
         summary.averageBpm?.let {
@@ -94,39 +93,39 @@ private fun SoundReady(summary: SoundSummary, progress: () -> Float) {
                 "${stringResource(R.string.wrapped_sound_major)}: ${stringResource(R.string.wrapped_percent, it)}"))
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        val mood = summary.mood
-        if (mood != null) {
-            // The aura beside the mood, with tempo and key as callouts under it.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.rise(progress, 0)) {
-                MoodAura(mood, Modifier.size(84.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.wrapped_mood_label).uppercase(), style = WrappedType.micro, color = colors.textPrimary)
-                    Text(mood.label(), style = WrappedType.serif(24.sp), color = colors.textPrimary)
-                    if (facts.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            facts.forEach { WrappedMetric(it, Modifier.weight(1f), valueSize = 24.sp, valueColor = colors.textPrimary) }
-                        }
+    val block = Modifier.padding(bottom = 16.dp)
+    val mood = summary.mood
+    if (mood != null) {
+        // The aura beside the mood, with tempo and key as callouts under it.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = block.rise(progress, 0)) {
+            MoodAura(mood, Modifier.size(84.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.wrapped_mood_label).uppercase(), style = WrappedType.micro, color = colors.textPrimary)
+                Text(mood.label(), style = WrappedType.serif(24.sp), color = colors.textPrimary)
+                if (facts.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        facts.forEach { WrappedMetric(it, Modifier.weight(1f), valueSize = 24.sp, valueColor = colors.textPrimary) }
                     }
                 }
             }
-        } else if (facts.isNotEmpty()) {
-            WrappedMetricStrip(facts, Modifier.rise(progress, 0), valueSize = 30.sp)
         }
-        val radar = WrappedGeometry.radarMeters(summary.meters)
-        if (radar != null) SonicRadar(radar, progress, Modifier.rise(progress, 1))
-        else if (summary.meters.isNotEmpty()) WrappedMetricStrip(summary.meters.map { meter ->
-            val label = meter.trait.label()
-            val value = stringResource(R.string.wrapped_percent, meter.percent)
-            WrappedMetricSpec(value, label, "$label, $value")
-        }, Modifier.rise(progress, 1), valueSize = 26.sp)
-        if (summary.genres.isNotEmpty()) GenrePoster(summary, Modifier.rise(progress, 2))
-        if (summary.decades.isNotEmpty()) DecadeSkyline(summary, progress, Modifier.rise(progress, 3))
-        Text(stringResource(R.string.wrapped_sound_note, summary.tracksWithData, summary.tracksListened),
-            style = LirixMobileTypography.bodySmall, color = colors.textPrimary)
+    } else if (facts.isNotEmpty()) {
+        // Alone on the slide, the tempo is its headline.
+        WrappedMetricStrip(facts, block.rise(progress, 0), valueSize = if (summary.meters.isEmpty()) 88.sp else 30.sp)
     }
+    val radar = WrappedGeometry.radarMeters(summary.meters)
+    if (radar != null) SonicRadar(radar, progress, block.rise(progress, 1))
+    else if (summary.meters.isNotEmpty()) WrappedMetricStrip(summary.meters.map { meter ->
+        val label = meter.trait.label()
+        val value = stringResource(R.string.wrapped_percent, meter.percent)
+        WrappedMetricSpec(value, label, "$label, $value")
+    }, block.rise(progress, 1), valueSize = 26.sp)
+    if (summary.genres.isNotEmpty()) GenrePoster(summary, block.rise(progress, 2))
+    if (summary.decades.isNotEmpty()) DecadeSkyline(summary, progress, block.rise(progress, 3))
+    Text(stringResource(R.string.wrapped_sound_note, summary.tracksWithData, summary.tracksListened),
+        style = LirixMobileTypography.bodySmall, color = colors.textPrimary)
 }
 
 /** Glowing sphere coloured by the period mood: drive moods burn hotter, calm ones are softer; dark ones sink. */

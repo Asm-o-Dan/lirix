@@ -6,17 +6,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/**
- * Mobile Typography standard for Lirix (SPEC-UI-MOBILE-2.0 / ADR-023).
- *
- * Pair:
- * - Literata (Serif): Screen-optimized serif for poetry and lyrics.
- * - Golos Text (SansSerif): Neutral high-legibility interface font with tabular figures (tnum)
- *   to eliminate layout jitter during high-precision timecode rendering.
- */
-val LiterataFontFamily = FontFamily.Serif
-val GolosTextFontFamily = FontFamily.SansSerif
+/** Literata (OFL serif): lyrics, song titles and large figures. */
+expect val LiterataFontFamily: FontFamily
 
+/** Golos Text (OFL sans): the whole interface, Cyrillic first, with tabular figures (tnum). */
+expect val GolosTextFontFamily: FontFamily
+
+/** Type scale of the interface (SPEC-REBRAND-01 / SPEC-UI-MOBILE-2.0); lyrics name their serif themselves. */
 val LirixMobileTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = GolosTextFontFamily,
@@ -29,6 +25,12 @@ val LirixMobileTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = GolosTextFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 24.sp,
+        lineHeight = 32.sp
     ),
     titleLarge = TextStyle(
         fontFamily = GolosTextFontFamily,
@@ -49,7 +51,7 @@ val LirixMobileTypography = Typography(
         lineHeight = 16.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = LiterataFontFamily,
+        fontFamily = GolosTextFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp

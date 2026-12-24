@@ -47,26 +47,26 @@ val LocalLirixColors = staticCompositionLocalOf<LirixColors> {
 object LirixThemeTokens {
 
     // =========================================================================
-    // Dark Theme: Graphite & Chalk (#1B1E24 / #F2EFE9)
+    // Dark Theme: Graphite & Chalk (#111215 / #F5F2EC) — Matte 3D + WCAG AA
     // =========================================================================
-    val Graphite: Color = Color(0xFF1B1E24)
-    val Slate: Color = Color(0xFF242830)
-    val Hairline: Color = Color(0xFF3A404B)
-    val Chalk: Color = Color(0xFFF2EFE9)
-    val Mist: Color = Color(0xFF8B93A1)
+    val Graphite: Color = Color(0xFF111215)
+    val Slate: Color = Color(0xFF181A1F)
+    val Hairline: Color = Color(0xFF2B2E37)
+    val Chalk: Color = Color(0xFFF5F2EC)
+    val Mist: Color = Color(0xFFB4B8C2)
     val Clip: Color = Color(0xFFE5484D)
-    val AccentFallbackDark: Color = Color(0xFF7FA6F0)
+    val AccentFallbackDark: Color = Color(0xFFE08C58)
 
     // =========================================================================
-    // Light Theme: Paper & Ink (#F5F2EB / #181B20)
+    // Light Theme: Paper & Ink (#F4EFE6 / #191817) — Matte 3D + WCAG AA
     // =========================================================================
-    val Parchment: Color = Color(0xFFF5F2EB)
-    val Vellum: Color = Color(0xFFEAE6DC)
-    val HairlineLight: Color = Color(0xFFD6D0C2)
-    val Ink: Color = Color(0xFF181B20)
-    val Pencil: Color = Color(0xFF5C6370)
+    val Parchment: Color = Color(0xFFF4EFE6)
+    val Vellum: Color = Color(0xFFEAE3D5)
+    val HairlineLight: Color = Color(0xFFD5CCB9)
+    val Ink: Color = Color(0xFF191817)
+    val Pencil: Color = Color(0xFF4E4A44)
     val ClipLight: Color = Color(0xFFC92A2A)
-    val AccentFallbackLight: Color = Color(0xFF29549E)
+    val AccentFallbackLight: Color = Color(0xFFA8371C)
 
     val colors: LirixColors
         @Composable

@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -230,53 +229,5 @@ private fun ArtistRow(rank: Int, artist: TopArtistItem, modifier: Modifier = Mod
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text("${artist.playCount}", style = WrappedType.numeral(17.sp), color = colors.textPrimary, maxLines = 1)
-    }
-}
-
-/**
- * Card with the #1 track: the sleeve and its record over the cover's own glow, the title block and
- * a metric strip (plays, share of time, repeat count when earned).
- */
-@Composable
-internal fun WrappedTopTrackSpotlight(stats: WrappedStats, animate: Boolean, modifier: Modifier = Modifier) {
-    val track = stats.topTracks.firstOrNull() ?: return
-    val cover = rememberCoverPalette(track.albumArtUri)
-    ProvideCoverColors(cover) {
-        val colors = LirixThemeTokens.colors
-        val shape = RoundedCornerShape(colors.cardCornerRadius)
-        WrappedBackdrop(
-            WrappedMotif.CARD, animate,
-            modifier.fillMaxWidth().clip(shape).border(1.dp, colors.borderSubtle, shape).testTag("wrapped-top-track"),
-            baseColor = colors.surfaceCard
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    VinylSleeve(track.albumArtUri, track.title, track.artist, 92.dp, describe = true, tilt = -3f)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        WrappedKicker(stringResource(R.string.wrapped_top_track_kicker))
-                        Text(track.title, style = WrappedType.serif(20.sp), color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(displayArtist(track.artist, stringResource(R.string.unknown_artist)), style = LirixMobileTypography.bodyMedium,
-                            color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                WrappedMetricStrip(topTrackMetrics(stats, track), valueSize = 28.sp)
-            }
-        }
-    }
-}
-
-/** Screen card holding the leaderboard; hidden by the caller when there is nothing ranked. */
-@Composable
-internal fun WrappedLeadersCard(stats: WrappedStats, progress: () -> Float, modifier: Modifier = Modifier) {
-    val colors = LirixThemeTokens.colors
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(colors.cardCornerRadius)).background(colors.surfaceCard)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(colors.cardCornerRadius)).padding(16.dp).testTag("wrapped-leaders"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        WrappedKicker(stringResource(R.string.wrapped_leaders_title))
-        WrappedLeaderboard(stats, progress)
     }
 }

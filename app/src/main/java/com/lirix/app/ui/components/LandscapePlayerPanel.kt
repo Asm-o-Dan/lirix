@@ -127,7 +127,7 @@ fun LandscapePlayerPanel(
                         }
                     }
                 }
-            } else PlayerModeSelector(selectedMode, onSelectMode)
+            } else PlayerModeSelector(selectedMode, onSelectMode, labelSize = 12.sp)
         }
     }
     // Without the full track sheet (no database here): the complete title and artist in the same editorial sheet.

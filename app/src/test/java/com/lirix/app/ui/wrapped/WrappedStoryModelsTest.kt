@@ -436,7 +436,12 @@ internal object WrappedFixtures {
         weeklyActivity = listOf(0L, 60L, 120L, 30L, 0L, 240L, 60L).mapIndexed { i, minutes ->
             DayOfWeekActivity("d$i", if (minutes > 0) 3 else 0, minutes * MINUTE)
         },
-        archetype = ListeningArchetype.CASUAL_LISTENER
+        archetype = ListeningArchetype.CASUAL_LISTENER,
+        playCount = 90,
+        // The evening is the loudest: 21:00 holds 1 h 20 min.
+        hourlyListeningMs = List(24) { hour ->
+            when (hour) { 21 -> 80L; in 18..23 -> 40L; in 12..17 -> 25L; in 6..11 -> 15L; else -> 5L } * MINUTE
+        }
     )
 
     fun readySound() = SoundSummary(

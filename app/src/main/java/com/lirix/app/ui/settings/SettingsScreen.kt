@@ -9,27 +9,28 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.lirix.app.ui.components.LirixIcons
+import com.lirix.app.ui.components.softLine
+import com.lirix.app.ui.theme.GolosTextFontFamily
 import com.lirix.app.R
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
@@ -44,9 +45,12 @@ import com.lirix.app.ui.i18n.LanguageManager
 import com.lirix.app.update.UpdateActivity
 import com.lirix.app.ui.theme.LirixThemeTokens
 
-/** Reuses the existing persisted preferences, dialogs and blacklist screen without a media engine. */
+/**
+ * Reuses the existing persisted preferences, dialogs and blacklist screen without a media engine.
+ * [onBack] is null for the hub tab, which has nothing to go back to.
+ */
 @Composable
-fun SettingsContent(onBack: () -> Unit) {
+fun SettingsContent(onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val repository = remember(context.applicationContext) { ThemePreferencesRepository.getInstance(context) }
     val theme by repository.selectedTheme.collectAsState()
@@ -119,83 +123,91 @@ fun SettingsContent(onBack: () -> Unit) {
     if (showLanguage) LanguageSelectionDialog(onDismiss = { showLanguage = false })
 }
 
+/**
+ * Settings of the mockup: a plain list under accent group titles, one hairline per row, the state
+ * of each setting under its name. No icons: the words are enough.
+ */
 @Composable
 fun SettingsScreen(themeName: String, languageName: String, version: String,
-    onTheme: () -> Unit, onLanguage: () -> Unit, onUpdates: () -> Unit, onBlacklist: () -> Unit, onBack: () -> Unit,
+    onTheme: () -> Unit, onLanguage: () -> Unit, onUpdates: () -> Unit, onBlacklist: () -> Unit, onBack: (() -> Unit)?,
     scrollState: ScrollState = rememberScrollState(),
     trackDataState: String? = null, onTrackData: (() -> Unit)? = null, onRulesHub: (() -> Unit)? = null,
     onSources: (() -> Unit)? = null,
     lrcHubState: String? = null, onLrcHub: (() -> Unit)? = null,
     onDiagnostics: (() -> Unit)? = null) {
-    val colors = MaterialTheme.colorScheme
-    Scaffold(containerColor = colors.background, contentColor = colors.onBackground,
+    val colors = LirixThemeTokens.colors
+    Scaffold(containerColor = colors.appBackground, contentColor = colors.textPrimary,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             Row(Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(start = 4.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+                .heightIn(min = 56.dp)
+                .padding(start = if (onBack == null) 18.dp else 4.dp, end = 18.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("settings-back")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("settings-back")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = colors.textSecondary)
                 }
-                Text(stringResource(R.string.settings_title), modifier = Modifier.weight(1f).testTag("settings-title"),
-                    style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.settings_title), modifier = Modifier.weight(1f).semantics { heading() }.testTag("settings-title"),
+                    style = HubTitleStyle, color = colors.textPrimary)
             }
         }) { insets ->
         Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).testTag("settings-viewport"), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scrollState)
-                .padding(vertical = 12.dp)) {
-                SettingsSection(stringResource(R.string.settings_appearance))
-                SettingsRow("theme", stringResource(R.string.menu_theme), themeName, Icons.Default.Palette, onTheme)
-                SettingsRow("language", stringResource(R.string.menu_language), languageName, Icons.Default.Language, onLanguage)
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
-                SettingsSection(stringResource(R.string.settings_application))
-                SettingsRow("updates", stringResource(R.string.settings_updates),
-                    stringResource(R.string.settings_version, version), Icons.Default.SystemUpdate, onUpdates)
-                SettingsRow("blacklist", stringResource(R.string.menu_blacklist), null, Icons.Default.Shield, onBlacklist)
-                onTrackData?.let {
-                    SettingsRow("track-data", stringResource(R.string.track_data_title), trackDataState, Icons.Default.Insights, it)
-                }
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scrollState).padding(bottom = 16.dp)) {
+                SettingsGroup(stringResource(R.string.settings_appearance))
+                SettingsRow("theme", stringResource(R.string.menu_theme), themeName, onTheme)
+                SettingsRow("language", stringResource(R.string.menu_language), languageName, onLanguage)
+                SettingsGroup(stringResource(R.string.settings_lyrics))
                 onSources?.let {
-                    SettingsRow("sources", stringResource(R.string.sources_title), stringResource(R.string.sources_settings_subtitle), Icons.Default.Tune, it)
+                    SettingsRow("sources", stringResource(R.string.sources_title), stringResource(R.string.sources_settings_subtitle), it)
                 }
+                onLrcHub?.let { SettingsRow("lrc-hub", stringResource(R.string.lrc_hub_title), lrcHubState, it) }
+                onTrackData?.let { SettingsRow("track-data", stringResource(R.string.track_data_title), trackDataState, it) }
                 onRulesHub?.let {
-                    SettingsRow("rules-hub", stringResource(R.string.hub_title), stringResource(R.string.hub_settings_subtitle), Icons.Default.Public, it)
+                    SettingsRow("rules-hub", stringResource(R.string.hub_title), stringResource(R.string.hub_settings_subtitle), it)
                 }
-                onLrcHub?.let {
-                    SettingsRow("lrc-hub", stringResource(R.string.lrc_hub_title), lrcHubState, Icons.Default.Subtitles, it)
-                }
+                SettingsRow("blacklist", stringResource(R.string.menu_blacklist), null, onBlacklist)
+                SettingsGroup(stringResource(R.string.settings_application))
+                SettingsRow("updates", stringResource(R.string.settings_updates), stringResource(R.string.settings_version, version), onUpdates)
                 onDiagnostics?.let {
-                    SettingsRow("diagnostics", stringResource(R.string.diagnostics_title), stringResource(R.string.diagnostics_settings_subtitle), Icons.Default.BugReport, it)
+                    SettingsRow("diagnostics", stringResource(R.string.diagnostics_title), stringResource(R.string.diagnostics_settings_subtitle), it)
                 }
             }
         }
     }
 }
 
+/** Title of a hub page: «Медиатека», «Настройки». */
+internal val HubTitleStyle = TextStyle(fontFamily = GolosTextFontFamily, fontSize = 25.sp, lineHeight = 30.sp,
+    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
+private val GroupStyle = TextStyle(fontFamily = GolosTextFontFamily, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+private val RowTitleStyle = TextStyle(fontFamily = GolosTextFontFamily, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+private val RowNoteStyle = TextStyle(fontFamily = GolosTextFontFamily, fontSize = 13.5.sp, lineHeight = 18.sp)
+
 @Composable
-private fun SettingsSection(title: String) {
-    Text(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SettingsGroup(title: String) {
+    Text(title, modifier = Modifier.fillMaxWidth().semantics { heading() }.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 4.dp),
+        style = GroupStyle, color = LirixThemeTokens.colors.accentPrimary)
 }
 
 @Composable
-private fun SettingsRow(id: String, title: String, subtitle: String?, icon: ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("settings-$id")
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp),
+private fun SettingsRow(id: String, title: String, subtitle: String?, onClick: () -> Unit) {
+    val colors = LirixThemeTokens.colors
+    Row(Modifier.fillMaxWidth().testTag("settings-$id")
+        .clickable(role = Role.Button, onClick = onClick)
+        .drawBehind {
+            val inset = 18.dp.toPx()
+            val y = size.height - 0.5.dp.toPx()
+            drawLine(colors.softLine, Offset(inset, y), Offset(size.width - inset, y), 1.dp.toPx())
+        }
+        .heightIn(min = 58.dp).padding(horizontal = 18.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, modifier = Modifier.fillMaxWidth().testTag("settings-$id-title"),
-                style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, modifier = Modifier.fillMaxWidth().testTag("settings-$id-title"), style = RowTitleStyle, color = colors.textPrimary)
             subtitle?.let {
-                Text(it, modifier = Modifier.fillMaxWidth().testTag("settings-$id-subtitle"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, modifier = Modifier.fillMaxWidth().testTag("settings-$id-subtitle"), style = RowNoteStyle, color = colors.textSecondary)
             }
         }
         Spacer(Modifier.width(12.dp))
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp))
+        Icon(LirixIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
     }
 }

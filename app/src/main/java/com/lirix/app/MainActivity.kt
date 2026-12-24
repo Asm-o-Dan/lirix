@@ -22,6 +22,7 @@ import com.lirix.app.feature.ParsedTrackInfo
 import com.lirix.app.storage.ThemePreferencesRepository
 import com.lirix.app.ui.AppScaffold
 import com.lirix.app.ui.LirixTheme
+import com.lirix.app.ui.theme.SystemBarsFor
 import com.lirix.app.ui.i18n.LocalizedAppContent
 import timber.log.Timber
 
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
             LocalizedAppContent {
             val themeRepo = remember { ThemePreferencesRepository.getInstance(applicationContext) }
             val currentTheme by themeRepo.selectedTheme.collectAsState()
+            SystemBarsFor(currentTheme)
             LirixTheme(themeType = currentTheme) {
                 AppScaffold(
                     initialLyricsTrack = initialLyricsTrack,

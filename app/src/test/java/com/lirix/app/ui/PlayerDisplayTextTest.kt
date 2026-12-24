@@ -86,14 +86,17 @@ class PlayerDisplayTextTest {
         }
     }
 
-    @Test fun metadataIsOneSecondaryLineWithOptionalAlbumAndStatus() {
-        assertEquals("Кино, «Группа крови» · Текст: синхронно",
-            formatPlayerMetadataLine("Кино", "Группа крови", "Текст: синхронно"))
-        assertEquals("Кино, «Группа крови»", formatPlayerMetadataLine("Кино", "Группа крови", null))
-        assertEquals("Кино, «Группа крови»", formatPlayerMetadataLine("Кино", "Группа крови", "  "))
-        assertEquals("Кино · Lyrics: static", formatPlayerMetadataLine("Кино", "", "Lyrics: static"))
-        assertEquals("Кино", formatPlayerMetadataLine("Кино", " ", null))
-        assertFalse(formatPlayerMetadataLine("A", "B", "C").contains('\n'))
+    @Test fun artistLineSkipsAnAlbumThatOnlyRepeatsTheTitle() {
+        assertEquals("Кино · Группа крови", playerArtistLine("Кино", "Спокойная ночь", "Группа крови"))
+        assertEquals("Кино", playerArtistLine("Кино", "Спокойная ночь", " "))
+        assertEquals("Кино", playerArtistLine("Кино", "Спокойная ночь", "спокойная НОЧЬ "))
+    }
+
+    @Test fun playerTimeHasNoLeadingZeroAndCountsHours() {
+        assertEquals("0:00", formatPlayerTime(-5))
+        assertEquals("2:14", formatPlayerTime(134_999))
+        assertEquals("12:05", formatPlayerTime(725_000))
+        assertEquals("1:03:20", formatPlayerTime(3_800_000))
     }
 
     @Test fun copyTakesTheTextOfTheActiveTab() {

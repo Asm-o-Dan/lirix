@@ -7,18 +7,38 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lirix.app.feature.lyrics.KaraokeLineAnchor
+import com.lirix.app.feature.lyrics.KaraokeLineAnchorResolver
 import com.lirix.app.platform.currentTimeMillis
 import com.lirix.app.ui.theme.LirixThemeTokens
 import kotlinx.coroutines.*
+import kotlin.math.roundToInt
 
-/** Static paired source text; never assigns timestamps or changes the player's lyrics. */
+/**
+ * Reading typography of the phone player: the words in [lyricFont], the translation under them as a
+ * smaller caption in [captionFont]. Null keeps the plain look of the desktop panel.
+ */
+data class TranslationReadingStyle(val lyricFont: FontFamily, val captionFont: FontFamily, val fontScale: Float = 1f)
+
+/**
+ * Static paired source text; never assigns timestamps or changes the player's lyrics.
+ *
+ * @param viewMode 0 — original, 1 — translation, 2 — both, owned by the caller together with
+ *   [onViewModeChange]; the panel then shows no mode header of its own. Null keeps the choice inside.
+ */
 @Composable
 fun TranslationPanel(trackKey: String, trackLabel: String, original: String, dao: SongTranslationDao,
                      load: suspend (String) -> SongTranslation, modifier: Modifier = Modifier,
@@ -26,11 +46,14 @@ fun TranslationPanel(trackKey: String, trackLabel: String, original: String, dao
                      compact: Boolean = false, settingsExpanded: Boolean = false, onDismissSettings: () -> Unit = {},
                      machineFallback: MachineTranslationFallback? = null,
                      machineAttribution: (@Composable () -> Unit)? = null,
-                     originalLineContent: (@Composable (String) -> Unit)? = null) {
+                     originalLineContent: (@Composable (String) -> Unit)? = null,
+                     scrollAnchor: KaraokeLineAnchor? = null,
+                     viewMode: Int? = null, onViewModeChange: (Int) -> Unit = {},
+                     readingStyle: TranslationReadingStyle? = null) {
     require(machineFallback == null || machineAttribution != null)
     var localSettings by remember(trackKey) { mutableStateOf(false) }
     val language = automatic?.language?.collectAsState()?.value ?: "ru"
-    key(trackKey, language) { TranslationPanelContent(trackKey, trackLabel, original, dao, load, modifier, automatic, title, artist, language, compact, settingsExpanded || localSettings, { localSettings = false; onDismissSettings() }, { localSettings = true }, machineFallback, machineAttribution, originalLineContent) }
+    key(trackKey, language) { TranslationPanelContent(trackKey, trackLabel, original, dao, load, modifier, automatic, title, artist, language, compact, settingsExpanded || localSettings, { localSettings = false; onDismissSettings() }, { localSettings = true }, machineFallback, machineAttribution, originalLineContent, scrollAnchor, viewMode, onViewModeChange, readingStyle) }
 }
 
 @Composable
@@ -40,14 +63,28 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                                     automatic: AutomaticSongTranslations?, title: String, artist: String, language: String,
                                     compact: Boolean, settingsExpanded: Boolean, onDismissSettings: () -> Unit, onOpenSettings: () -> Unit,
                                     machineFallback: MachineTranslationFallback?, machineAttribution: (@Composable () -> Unit)?,
-                                    originalLineContent: (@Composable (String) -> Unit)?) {
+                                    originalLineContent: (@Composable (String) -> Unit)?,
+                                    scrollAnchor: KaraokeLineAnchor? = null,
+                                    viewMode: Int?, onViewModeChange: (Int) -> Unit,
+                                    readingStyle: TranslationReadingStyle?) {
     val c = LirixThemeTokens.colors
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     var saved by remember { mutableStateOf<List<SongTranslationEntity>>(emptyList()) }
     var savedLoaded by remember { mutableStateOf(false) }
     var selectedUrl by remember { mutableStateOf<String?>(null) }
-    var mode by remember { mutableIntStateOf(if (automatic != null) 2 else 0) }
+    var ownMode by remember { mutableIntStateOf(if (automatic != null) 2 else 0) }
+    val mode = viewMode ?: ownMode
+    val setMode: (Int) -> Unit = { if (viewMode == null) ownMode = it else onViewModeChange(it) }
+    // One text style for the words and one for the lines under them.
+    val scale = readingStyle?.fontScale ?: 1f
+    val lyricStyle = if (readingStyle == null) LocalTextStyle.current.copy(fontSize = 18.sp)
+        else TextStyle(fontFamily = readingStyle.lyricFont, fontSize = (19 * scale).sp, lineHeight = (25.5f * scale).sp)
+    val captionStyle = if (readingStyle == null) lyricStyle
+        else TextStyle(fontFamily = readingStyle.captionFont, fontSize = (14 * scale).sp, lineHeight = (19 * scale).sp)
+    val originalStyle = if (readingStyle == null) lyricStyle.copy(fontSize = 17.sp) else lyricStyle
+    val originalColor = if (readingStyle == null) c.textSecondary else c.textPrimary
+    val pairedTranslationColor = if (readingStyle == null) c.textPrimary else c.textSecondary
     var importing by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<SongTranslation?>(null) }
@@ -111,7 +148,7 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
         scope.launch {
             try {
                 preview = withTimeout(25_000) { load(input) }
-                uncertainCandidate = null; mode = 2
+                uncertainCandidate = null; setMode(2)
                 if (compact) onDismissSettings()
             } catch (_: TimeoutCancellationException) {
                 error = com.lirix.app.ui.i18n.LirixStrings.message("Источник не ответил вовремя. Попробуйте ещё раз.")
@@ -171,7 +208,7 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                 } else {
                     uncertainCandidate = if (uncertainAlias && !sameIdentity(candidate.title, loaded.title)) candidate else null
                     preview = loaded
-                    input = candidate.sourceUrl; importing = true; confirmed = false; mode = 2
+                    input = candidate.sourceUrl; importing = true; confirmed = false; setMode(2)
                 }
             } catch (_: TimeoutCancellationException) { error = com.lirix.app.ui.i18n.LirixStrings.message("Источник не ответил вовремя") }
             catch (e: CancellationException) { throw e }
@@ -222,7 +259,7 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(com.lirix.app.ui.i18n.LirixStrings.message("Оригинал"), if (automatic != null) com.lirix.app.ui.i18n.LirixStrings.message("Перевод") else TranslationLanguages.labels[language] ?: language, com.lirix.app.ui.i18n.LirixStrings.message("Вместе")).forEachIndexed { index, label ->
-                FilterChip(mode == index, { mode = index }, label = { Text(label) })
+                FilterChip(mode == index, { setMode(index) }, label = { Text(label) })
             }
             if (automatic == null) TextButton(enabled = !busy, onClick = { importing = !importing; preview = null; confirmed = false }) {
                 Text(if (importing) com.lirix.app.ui.i18n.LirixStrings.message("Закрыть импорт") else if (automatic != null) com.lirix.app.ui.i18n.LirixStrings.message("Ссылка вручную") else com.lirix.app.ui.i18n.LirixStrings.message("Добавить перевод"))
@@ -308,9 +345,9 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
             dismissButton = { TextButton(onClick = { showAttribution = false }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Закрыть")) } })
     }
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SnackbarHost(snackbar)
+        com.lirix.app.ui.components.MatteSnackbarHost(snackbar)
         if (!compact) Controls()
-        else if (document != null) TextButton(onClick = onOpenSettings,
+        else if (document != null && viewMode == null) TextButton(onClick = onOpenSettings,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             val modeLabel = com.lirix.app.ui.i18n.LirixStrings.message(when (mode) {
                 0 -> "Оригинал"
@@ -324,8 +361,32 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
             Text(com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод"), color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
             machineAttribution?.invoke()
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val contentScrollState = rememberScrollState()
+        var containerRootY by remember { mutableFloatStateOf(Float.NaN) }
+        var containerHeightPx by remember { mutableIntStateOf(0) }
+        var anchorTargetContentY by remember(scrollAnchor?.requestId, mode, document) { mutableStateOf<Float?>(null) }
+        var lastAppliedAnchorId by remember(trackKey) { mutableIntStateOf(-1) }
+
+        LaunchedEffect(scrollAnchor, anchorTargetContentY, contentScrollState.maxValue, containerHeightPx) {
+            val anchor = scrollAnchor ?: return@LaunchedEffect
+            val targetY = anchorTargetContentY ?: return@LaunchedEffect
+            if (anchor.requestId == lastAppliedAnchorId) return@LaunchedEffect
+            if (targetY > containerHeightPx && contentScrollState.maxValue == 0) return@LaunchedEffect
+            val desiredScrollPx = (targetY - containerHeightPx * 0.2f)
+                .roundToInt()
+                .coerceIn(0, contentScrollState.maxValue)
+            lastAppliedAnchorId = anchor.requestId
+            contentScrollState.animateScrollTo(desiredScrollPx)
+        }
+
+        Column(
+            Modifier.weight(1f).fillMaxWidth()
+                .onGloballyPositioned { coords -> containerRootY = coords.positionInRoot().y }
+                .onSizeChanged { containerHeightPx = it.height }
+                .verticalScroll(contentScrollState)
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             if (document == null && automatic != null && error == null) {
                 when (autoState) {
                     AutomaticTranslationState.Searching -> {
@@ -414,10 +475,42 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
             if (mode == 0 || (automatic != null && document == null && original.isNotBlank())) {
                 SelectionContainer {
                     val sourceText = original.ifBlank { document?.blocks?.joinToString("\n") { it.original }.orEmpty() }
+                    val sourceLines = remember(sourceText) { sourceText.lines() }
+                    val targetLineIdx = remember(scrollAnchor, sourceLines) {
+                        scrollAnchor?.let { KaraokeLineAnchorResolver.resolveLineIndex(it, sourceLines) }
+                    }
                     if (sourceText.isBlank()) Text(com.lirix.app.ui.i18n.LirixStrings.message("Оригинал пока не сохранён"), color = c.textPrimary, fontSize = 18.sp)
-                    else if (originalLineContent == null) Text(sourceText, color = c.textPrimary, fontSize = 18.sp)
-                    else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        sourceText.lines().forEach { originalLineContent(it) }
+                    else if (originalLineContent == null) {
+                        var textRootY by remember(sourceText) { mutableFloatStateOf(Float.NaN) }
+                        var textLayout by remember(sourceText) { mutableStateOf<TextLayoutResult?>(null) }
+                        LaunchedEffect(targetLineIdx, textLayout, textRootY, containerRootY) {
+                            val idx = targetLineIdx ?: return@LaunchedEffect
+                            val layout = textLayout ?: return@LaunchedEffect
+                            if (textRootY.isNaN() || containerRootY.isNaN()) return@LaunchedEffect
+                            val charOffset = KaraokeLineAnchorResolver.lineStartCharOffset(sourceText, idx)
+                                .coerceIn(0, sourceText.length)
+                            val visualLine = layout.getLineForOffset(charOffset)
+                                .coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
+                            anchorTargetContentY = (textRootY - containerRootY) + contentScrollState.value + layout.getLineTop(visualLine)
+                        }
+                        Text(
+                            sourceText,
+                            color = c.textPrimary,
+                            style = lyricStyle,
+                            onTextLayout = { textLayout = it },
+                            modifier = Modifier.onGloballyPositioned { coords -> textRootY = coords.positionInRoot().y }
+                        )
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sourceLines.forEachIndexed { idx, line ->
+                            val lineModifier = if (idx == targetLineIdx) {
+                                Modifier.onGloballyPositioned { coords ->
+                                    if (!containerRootY.isNaN()) {
+                                        anchorTargetContentY = (coords.positionInRoot().y - containerRootY) + contentScrollState.value
+                                    }
+                                }
+                            } else Modifier
+                            Box(lineModifier) { originalLineContent(line) }
+                        }
                     }
                 }
             } else if (document == null) {
@@ -428,23 +521,79 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                 }
             } else if (!document.aligned) SelectionContainer {
                 val sourceText = original.ifBlank { document.blocks.joinToString("\n") { it.original } }
+                val sourceLines = remember(sourceText) { sourceText.lines() }
+                val targetOriginalIdx = remember(scrollAnchor, sourceLines) {
+                    scrollAnchor?.let { KaraokeLineAnchorResolver.resolveLineIndex(it, sourceLines) }
+                }
+                val translatedBlocks = remember(document) { document.blocks.filter { it.translated.isNotBlank() } }
+                val targetTranslatedIdx = remember(scrollAnchor, translatedBlocks) {
+                    scrollAnchor?.let { anchor ->
+                        if (translatedBlocks.isEmpty()) null
+                        else {
+                            val ratio = if (anchor.totalLines > 1) {
+                                (anchor.lineIndex.toDouble() / (anchor.totalLines - 1)).coerceIn(0.0, 1.0)
+                            } else 0.0
+                            (ratio * (translatedBlocks.size - 1)).roundToInt().coerceIn(0, translatedBlocks.lastIndex)
+                        }
+                    }
+                }
                 @Composable
                 fun OriginalSection() {
                     Text(com.lirix.app.ui.i18n.LirixStrings.message("Оригинал"), color = c.textSecondary, fontWeight = FontWeight.Bold)
                     if (sourceText.isBlank()) {
                         Text(com.lirix.app.ui.i18n.LirixStrings.message("Оригинал пока не сохранён"), color = c.textSecondary, fontSize = 17.sp)
                     } else if (originalLineContent != null) {
-                        sourceText.lines().forEach { originalLineContent(it) }
+                        sourceLines.forEachIndexed { idx, line ->
+                            val lineModifier = if (mode == 2 && idx == targetOriginalIdx) {
+                                Modifier.onGloballyPositioned { coords ->
+                                    if (!containerRootY.isNaN()) {
+                                        anchorTargetContentY = (coords.positionInRoot().y - containerRootY) + contentScrollState.value
+                                    }
+                                }
+                            } else Modifier
+                            Box(lineModifier) { originalLineContent(line) }
+                        }
                     } else {
-                        Text(sourceText, color = c.textSecondary, fontSize = 17.sp)
+                        var textRootY by remember(sourceText) { mutableFloatStateOf(Float.NaN) }
+                        var textLayout by remember(sourceText) { mutableStateOf<TextLayoutResult?>(null) }
+                        LaunchedEffect(mode, targetOriginalIdx, textLayout, textRootY, containerRootY) {
+                            if (mode != 2) return@LaunchedEffect
+                            val idx = targetOriginalIdx ?: return@LaunchedEffect
+                            val layout = textLayout ?: return@LaunchedEffect
+                            if (textRootY.isNaN() || containerRootY.isNaN()) return@LaunchedEffect
+                            val charOffset = KaraokeLineAnchorResolver.lineStartCharOffset(sourceText, idx)
+                                .coerceIn(0, sourceText.length)
+                            val visualLine = layout.getLineForOffset(charOffset)
+                                .coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
+                            anchorTargetContentY = (textRootY - containerRootY) + contentScrollState.value + layout.getLineTop(visualLine)
+                        }
+                        Text(
+                            sourceText,
+                            color = originalColor,
+                            style = originalStyle,
+                            onTextLayout = { textLayout = it },
+                            modifier = Modifier.onGloballyPositioned { coords -> textRootY = coords.positionInRoot().y }
+                        )
                     }
                 }
                 @Composable
                 fun TranslatedSection(showHeading: Boolean) {
                     if (showHeading) Text(com.lirix.app.ui.i18n.LirixStrings.message("Перевод"), color = c.textSecondary, fontWeight = FontWeight.Bold)
-                    document.blocks.filter { it.translated.isNotBlank() }.forEach { block ->
-                        Text(block.translated, color = c.textPrimary, fontSize = 18.sp,
-                            fontWeight = if (block.section) FontWeight.Bold else FontWeight.Normal)
+                    translatedBlocks.forEachIndexed { idx, block ->
+                        val blockModifier = if (mode == 1 && idx == targetTranslatedIdx) {
+                            Modifier.onGloballyPositioned { coords ->
+                                if (!containerRootY.isNaN()) {
+                                    anchorTargetContentY = (coords.positionInRoot().y - containerRootY) + contentScrollState.value
+                                }
+                            }
+                        } else Modifier
+                        Text(
+                            block.translated,
+                            color = c.textPrimary,
+                            style = lyricStyle,
+                            fontWeight = if (block.section) FontWeight.Bold else FontWeight.Normal,
+                            modifier = blockModifier
+                        )
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -459,25 +608,40 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                     }
                 }
             } else SelectionContainer {
+                val targetBlockIdx = remember(scrollAnchor, document) {
+                    scrollAnchor?.let { anchor ->
+                        KaraokeLineAnchorResolver.resolveLineIndex(
+                            anchor = anchor,
+                            targetLines = document.blocks.map { it.original }
+                        )
+                    }
+                }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = mode == 2 && maxWidth >= 600.dp
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    document.blocks.forEach { block ->
+                    document.blocks.forEachIndexed { idx, block ->
+                        val blockModifier = if (idx == targetBlockIdx) {
+                            Modifier.onGloballyPositioned { coords ->
+                                if (!containerRootY.isNaN()) {
+                                    anchorTargetContentY = (coords.positionInRoot().y - containerRootY) + contentScrollState.value
+                                }
+                            }
+                        } else Modifier
                         if (block.original.isBlank() && block.translated.isBlank()) Spacer(Modifier.height(12.dp))
-                        else if (columns) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        else if (columns) Row(blockModifier, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             Box(Modifier.weight(1f)) {
                                 if (originalLineContent != null) originalLineContent(block.original)
-                                else Text(block.original.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет строки оригинала]") }, color = c.textSecondary, fontSize = 17.sp)
+                                else Text(block.original.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет строки оригинала]") }, color = originalColor, style = originalStyle)
                             }
-                            Text(block.translated.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет перевода строки]") }, color = c.textPrimary, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                            Text(block.translated.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет перевода строки]") }, color = c.textPrimary, style = lyricStyle, modifier = Modifier.weight(1f))
                         } else
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(blockModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (mode == 2) {
                                 if (originalLineContent != null) originalLineContent(block.original)
-                                else Text(block.original.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет строки оригинала]") }, color = c.textSecondary, fontSize = 17.sp)
+                                else Text(block.original.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет строки оригинала]") }, color = originalColor, style = originalStyle)
                             }
-                            Text(block.translated.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет перевода строки]") }, color = c.textPrimary,
-                                fontSize = 18.sp, fontWeight = if (block.section) FontWeight.Bold else FontWeight.Normal)
+                            Text(block.translated.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет перевода строки]") }, color = if (mode == 2) pairedTranslationColor else c.textPrimary,
+                                style = if (mode == 2) captionStyle else lyricStyle, fontWeight = if (block.section) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }

@@ -41,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lirix.app.ingestion.NotificationListener
-import com.lirix.app.ui.theme.AppColors
+import com.lirix.app.ui.theme.LirixThemeTokens
 
 /**
  * AMOLED permission onboarding dialog guiding the user to grant
@@ -61,26 +60,16 @@ fun NotificationPermissionDialog(
     onPermissionGrantedCheck: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val tokens = LirixThemeTokens.colors
 
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .border(
-                    BorderStroke(
-                        1.5.dp,
-                        Brush.verticalGradient(
-                            listOf(
-                                AppColors.HyperViolet.copy(alpha = 0.8f),
-                                AppColors.CyberCyan.copy(alpha = 0.5f)
-                            )
-                        )
-                    ),
-                    RoundedCornerShape(28.dp)
-                ),
-            color = AppColors.SurfaceLevel1,
-            tonalElevation = 8.dp
+                .clip(RoundedCornerShape(20.dp))
+                .border(BorderStroke(1.dp, tokens.borderSubtle), RoundedCornerShape(20.dp)),
+            color = tokens.surfacePrimary,
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
@@ -91,24 +80,17 @@ fun NotificationPermissionDialog(
                 // Header Icon
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    AppColors.HyperViolet.copy(alpha = 0.25f),
-                                    AppColors.CyberCyan.copy(alpha = 0.25f)
-                                )
-                            )
-                        )
-                        .border(1.dp, AppColors.HyperViolet.copy(alpha = 0.5f), CircleShape),
+                        .background(tokens.surfaceElevated)
+                        .border(1.dp, tokens.borderSubtle, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = AppColors.CyberCyan,
-                        modifier = Modifier.size(32.dp)
+                        tint = tokens.accentPrimary,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
@@ -118,10 +100,10 @@ fun NotificationPermissionDialog(
                 Text(
                     text = "Доступ к музыке",
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 22.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp
                     ),
-                    color = AppColors.TextPrimary,
+                    color = tokens.textPrimary,
                     textAlign = TextAlign.Center
                 )
 
@@ -133,7 +115,7 @@ fun NotificationPermissionDialog(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         lineHeight = 20.sp
                     ),
-                    color = AppColors.TextSecondary,
+                    color = tokens.textSecondary,
                     textAlign = TextAlign.Center
                 )
 
@@ -144,21 +126,22 @@ fun NotificationPermissionDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(AppColors.SurfaceLevel2)
+                        .background(tokens.surfaceElevated)
+                        .border(1.dp, tokens.borderSubtle, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.Security,
                         contentDescription = null,
-                        tint = AppColors.ElectricMint,
+                        tint = tokens.accentPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "100% приватно: личные сообщения и аудио не считываются и не покидают телефон.",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = AppColors.TextSecondary
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = tokens.textSecondary
                     )
                 }
 
@@ -168,9 +151,9 @@ fun NotificationPermissionDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AppColors.AmberGold.copy(alpha = 0.12f))
-                        .border(1.dp, AppColors.AmberGold.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tokens.surfaceCard)
+                        .border(1.dp, tokens.borderSubtle, RoundedCornerShape(12.dp))
                         .padding(12.dp)
                 ) {
                     Column {
@@ -178,24 +161,24 @@ fun NotificationPermissionDialog(
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = null,
-                                tint = AppColors.AmberGold,
+                                tint = tokens.accentPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Если переключатель серый (Android 13+):",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = AppColors.AmberGold
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = tokens.accentPrimary
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "1. Нажмите «О приложении» ниже\n2. Нажмите меню ⋮ (3 точки) вверху справа\n3. Выберите «Разрешить ограниченные настройки»\n4. Вернитесь сюда и включите Lirix",
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
                             ),
-                            color = AppColors.TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                 }
@@ -210,21 +193,21 @@ fun NotificationPermissionDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.HyperViolet),
-                    shape = RoundedCornerShape(14.dp)
+                        .height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.textPrimary),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.LockOpen,
                         contentDescription = null,
-                        tint = AppColors.AmoledBlack,
+                        tint = tokens.appBackground,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Включить в настройках",
-                        color = AppColors.AmoledBlack,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        color = tokens.appBackground,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
 
@@ -235,20 +218,20 @@ fun NotificationPermissionDialog(
                     onClick = { openAppDetailsSettings(context) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
+                        .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AppColors.BorderSubtle)
+                    border = BorderStroke(1.dp, tokens.borderSubtle)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = null,
-                        tint = AppColors.TextSecondary,
+                        tint = tokens.textPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Открыть «О приложении»",
-                        color = AppColors.TextSecondary,
+                        color = tokens.textPrimary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -258,11 +241,13 @@ fun NotificationPermissionDialog(
                 // Dismiss Button
                 TextButton(
                     onClick = onDismissRequest,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
                     Text(
                         text = "Позже",
-                        color = AppColors.TextTertiary,
+                        color = tokens.textMuted,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }

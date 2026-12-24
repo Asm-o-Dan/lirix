@@ -14,7 +14,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -24,20 +23,21 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lirix.app.ui.theme.AppColors
+import com.lirix.app.ui.theme.LirixThemeTokens
 
 @Composable
 fun GuitarFretboardDiagram(
     chord: GuitarChord,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LirixThemeTokens.colors
     val textMeasurer = rememberTextMeasurer()
 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(AppColors.SurfaceLevel2)
-            .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(16.dp))
+            .background(tokens.surfaceCard)
+            .border(1.dp, tokens.borderSubtle, RoundedCornerShape(16.dp))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -45,11 +45,11 @@ fun GuitarFretboardDiagram(
         Text(
             text = chord.name,
             style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 fontFamily = FontFamily.Monospace
             ),
-            color = AppColors.HyperViolet
+            color = tokens.accentPrimary
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -60,17 +60,17 @@ fun GuitarFretboardDiagram(
 
         Box(
             modifier = Modifier
-                .width(170.dp)
-                .height(210.dp)
+                .width(208.dp)
+                .height(224.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val canvasWidth = size.width
                 val canvasHeight = size.height
 
-                val paddingLeft = 32f
-                val paddingRight = 18f
-                val paddingTop = 30f
-                val paddingBottom = 16f
+                val paddingLeft = 34.dp.toPx()
+                val paddingRight = 34.dp.toPx()
+                val paddingTop = 24.dp.toPx()
+                val paddingBottom = 6.dp.toPx()
 
                 val boardWidth = canvasWidth - paddingLeft - paddingRight
                 val boardHeight = canvasHeight - paddingTop - paddingBottom
@@ -82,18 +82,18 @@ fun GuitarFretboardDiagram(
                 if (chord.baseFret == 1) {
                     // Thick Nut Bar
                     drawRoundRect(
-                        color = Color(0xFFE2E8F0),
-                        topLeft = Offset(paddingLeft, paddingTop - 4f),
-                        size = Size(boardWidth, 6f),
+                        color = tokens.textPrimary,
+                        topLeft = Offset(paddingLeft, paddingTop - 2.dp.toPx()),
+                        size = Size(boardWidth, 3.dp.toPx()),
                         cornerRadius = CornerRadius(2f, 2f)
                     )
                 } else {
                     // Regular fret wire for top
                     drawLine(
-                        color = Color(0xFF475569),
+                        color = tokens.textMuted.copy(alpha = 0.55f),
                         start = Offset(paddingLeft, paddingTop),
                         end = Offset(paddingLeft + boardWidth, paddingTop),
-                        strokeWidth = 2f
+                        strokeWidth = 1.dp.toPx()
                     )
                 }
 
@@ -101,10 +101,10 @@ fun GuitarFretboardDiagram(
                 for (fret in 1..fretCount) {
                     val y = paddingTop + fret * fretSpacing
                     drawLine(
-                        color = Color(0xFF475569),
+                        color = tokens.textMuted.copy(alpha = 0.55f),
                         start = Offset(paddingLeft, y),
                         end = Offset(paddingLeft + boardWidth, y),
-                        strokeWidth = 2f
+                        strokeWidth = 1.dp.toPx()
                     )
                 }
 
@@ -112,9 +112,9 @@ fun GuitarFretboardDiagram(
                 for (s in 0 until stringCount) {
                     val x = paddingLeft + s * stringSpacing
                     // Low E (index 0) thicker, High e (index 5) thinner
-                    val strokeWidth = 3.2f - (s * 0.4f)
+                    val strokeWidth = (1.6f - s * 0.16f).dp.toPx()
                     drawLine(
-                        color = Color(0xFF94A3B8),
+                        color = tokens.textSecondary,
                         start = Offset(x, paddingTop),
                         end = Offset(x, paddingTop + boardHeight),
                         strokeWidth = strokeWidth
@@ -125,14 +125,14 @@ fun GuitarFretboardDiagram(
                 for (s in 0 until stringCount) {
                     val fretValue = chord.frets.getOrElse(s) { 0 }
                     val x = paddingLeft + s * stringSpacing
-                    val y = paddingTop - 12f
+                    val y = paddingTop - 12.dp.toPx()
 
                     when (fretValue) {
                         -1 -> {
                             val measured = textMeasurer.measure(
                                 text = "×",
                                 style = TextStyle(
-                                    color = Color(0xFFEF4444),
+                                    color = tokens.textMuted,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
@@ -144,7 +144,7 @@ fun GuitarFretboardDiagram(
                             val measured = textMeasurer.measure(
                                 text = "○",
                                 style = TextStyle(
-                                    color = Color(0xFF10B981),
+                                    color = tokens.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
@@ -160,14 +160,14 @@ fun GuitarFretboardDiagram(
                     val baseFretText = textMeasurer.measure(
                         text = "${chord.baseFret} fr",
                         style = TextStyle(
-                            color = Color(0xFFA78BFA),
+                            color = tokens.accentPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
                     drawText(
                         baseFretText,
-                        topLeft = Offset(paddingLeft - 8f - baseFretText.size.width, paddingTop + fretSpacing * 0.7f - baseFretText.size.height / 2f)
+                        topLeft = Offset(paddingLeft - 10.dp.toPx() - baseFretText.size.width, paddingTop + fretSpacing * 0.7f - baseFretText.size.height / 2f)
                     )
                 }
 
@@ -180,10 +180,10 @@ fun GuitarFretboardDiagram(
                         val startX = paddingLeft
                         val endX = paddingLeft + boardWidth
                         drawRoundRect(
-                            color = Color(0xFF7C3AED).copy(alpha = 0.85f),
-                            topLeft = Offset(startX - 6f, barreY - 11f),
-                            size = Size(endX - startX + 12f, 22f),
-                            cornerRadius = CornerRadius(11f, 11f)
+                            color = tokens.accentPrimary,
+                            topLeft = Offset(startX - 8.dp.toPx(), barreY - 8.dp.toPx()),
+                            size = Size(endX - startX + 16.dp.toPx(), 16.dp.toPx()),
+                            cornerRadius = CornerRadius(8.dp.toPx())
                         )
                     }
                 }
@@ -199,15 +199,15 @@ fun GuitarFretboardDiagram(
 
                             // Pressed dot
                             drawCircle(
-                                color = Color(0xFFA855F7),
-                                radius = 13f,
+                                color = tokens.accentPrimary,
+                                radius = 9.dp.toPx(),
                                 center = Offset(x, y)
                             )
                             drawCircle(
-                                color = Color.White,
-                                radius = 13f,
+                                color = tokens.appBackground,
+                                radius = 9.dp.toPx(),
                                 center = Offset(x, y),
-                                style = Stroke(width = 2f)
+                                style = Stroke(width = 1.dp.toPx())
                             )
 
                             // Finger number
@@ -216,7 +216,7 @@ fun GuitarFretboardDiagram(
                                 val fingerText = textMeasurer.measure(
                                     text = finger.toString(),
                                     style = TextStyle(
-                                        color = Color.White,
+                                        color = tokens.appBackground,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center
@@ -238,8 +238,8 @@ fun GuitarFretboardDiagram(
         // Finger Legend
         Text(
             text = "1: Указательный  2: Средний  3: Безымянный  4: Мизинец",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-            color = AppColors.TextTertiary
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, textAlign = TextAlign.Center),
+            color = tokens.textMuted
         )
     }
 }

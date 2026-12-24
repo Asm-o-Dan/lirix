@@ -23,9 +23,11 @@
 
     <!-- Navigation Tabs -->
     <string name="tab_now_playing">Сейчас играет</string>
-    <string name="tab_library">Библиотека</string>
+    <string name="tab_library">Медиатека</string>
     <string name="tab_history">История</string>
     <string name="tab_wrapped">Итоги</string>
+    <string name="tab_settings">Настройки</string>
+    <string name="mini_player_open">Развернуть плеер</string>
 
     <!-- Player Empty & Loading States -->
     <string name="player_empty_title">Ничего не играет</string>
@@ -33,10 +35,8 @@
     <string name="player_empty_connect_pc">Подключить ПК (Lirix Connect)</string>
     <string name="player_searching_lyrics">Ищем текст песни…</string>
     <string name="player_searching_lyrics_subtitle">Проверяем базу Lirix и онлайн-источники…</string>
-    <string name="player_lyrics_not_found">Не нашли текст для этого трека</string>
     <string name="player_lyrics_not_found_subtitle">Вы можете найти его в веб-поиске и привязать к песне в один клик</string>
-    <string name="player_search_manually">Искать вручную</string>
-    <string name="player_unsynced_lyrics_hint">Тайминги недоступны. Прокручивайте текст вручную</string>
+    <string name="player_search_manually">Привязать вручную</string>
 
     <!-- Player Modes -->
     <string name="karaoke_mode_karaoke">Караоке</string>
@@ -47,12 +47,11 @@
     <string name="karaoke_mode_translation">Перевод</string>
 
     <!-- Player Actions & Transport -->
-    <string name="player_in_source">В %1$s</string>
-    <string name="source_yandex">Яндекс Музыке</string>
-    <string name="source_vk">VK Музыке</string>
-    <string name="source_generic">плеере</string>
+    <string name="player_in_source">Из %1$s</string>
+    <string name="source_yandex">Яндекс Музыки</string>
+    <string name="source_vk">VK Музыки</string>
+    <string name="source_generic">плеера</string>
     <string name="action_back">Назад</string>
-    <string name="action_to_library">В медиатеку</string>
     <string name="action_play_on_device">Воспроизвести на устройстве</string>
     <string name="action_previous">Предыдущий</string>
     <string name="action_play">Играть</string>
@@ -68,18 +67,17 @@
     <string name="player_connect_device">Подключить устройство (ПК)</string>
 
     <!-- Hints, Badges & Snackbars -->
-    <string name="hint_double_tap_focus">Двойной тап по тексту — режим максимального фокуса</string>
+    <string name="hint_double_tap_focus">Двойной тап по тексту — режим фокуса</string>
     <string name="hint_hold_line_to_seek">Удерживайте строку для перемотки</string>
     <string name="overlay_enabled">Плавающий оверлей включён</string>
     <string name="overlay_disabled">Плавающий оверлей выключен</string>
     <string name="lyrics_status_searching">Поиск текста…</string>
-    <string name="lyrics_status_synced">Текст: синхронно</string>
-    <string name="lyrics_status_static">Текст: статично</string>
     <string name="lyrics_status_not_found">Текст не найден</string>
     <string name="lyrics_unsynced_badge">Текст песни без таймингов</string>
     <string name="snackbar_karaoke_synced">Караоке синхронизировано и сохранено!</string>
     <string name="snackbar_lyrics_saved">Текст песни сохранён</string>
-    <string name="notes_title">Личные заметки к песне</string>
+    <string name="player_skip_refused">Плеер не переключил трек. Возможно, в его списке больше нет песен.</string>
+    <string name="notes_title">Заметки к треку</string>
     <string name="notes_placeholder">Личные заметки к песне (тональность, каподастр, структура)…</string>
 
     <!-- Overflow Menu -->
@@ -137,7 +135,7 @@
     <string name="library_filter_offline">Офлайн</string>
     <string name="library_segment_tracks">Треки</string>
     <string name="library_segment_artists">Артисты</string>
-    <string name="library_search_placeholder">Поиск трека или текста</string>
+    <string name="library_search_placeholder">Поиск по трекам и строкам</string>
     <string name="library_blacklist_button">Чёрный список</string>
     <string name="library_empty">Медиатека пуста</string>
     <string name="library_no_results">Ничего не найдено</string>
@@ -202,7 +200,34 @@
     <string name="blacklist_builtin_purge_keep">Оставить</string>
 
     <!-- Wrapped Screen -->
-    <string name="wrapped_screen_title">Итоги прослушиваний</string>
+    <plurals name="wrapped_plays_count">
+        <item quantity="one">%d прослушивание</item>
+        <item quantity="few">%d прослушивания</item>
+        <item quantity="many">%d прослушиваний</item>
+        <item quantity="other">%d прослушивания</item>
+    </plurals>
+    <plurals name="wrapped_artists_count">
+        <item quantity="one">%d артист</item>
+        <item quantity="few">%d артиста</item>
+        <item quantity="many">%d артистов</item>
+        <item quantity="other">%d артиста</item>
+    </plurals>
+    <string name="wrapped_tab_week">Неделя</string>
+    <string name="wrapped_tab_month">Месяц</string>
+    <string name="wrapped_tab_all">Всё</string>
+    <string name="wrapped_unit_hour">ч</string>
+    <string name="wrapped_unit_minute">м</string>
+    <string name="wrapped_short_hm">%1$d ч %2$d м</string>
+    <string name="wrapped_short_m">%1$d м</string>
+    <string name="wrapped_stories_count">Истории (%1$d)</string>
+    <string name="wrapped_main_tracks">Главные треки</string>
+    <string name="wrapped_plays_caption">прослушиваний</string>
+    <string name="wrapped_day_rhythm">Ритм суток</string>
+    <string name="wrapped_day_rhythm_empty">Ритм появится после новых прослушиваний: в старой истории нет времени.</string>
+    <string name="wrapped_hour_peak">Пик %1$s · %2$s</string>
+    <string name="wrapped_hour_value">%1$s · %2$s</string>
+    <string name="wrapped_achievements_line">Достижения · %1$d из %2$d</string>
+    <string name="wrapped_share_short">Поделиться</string>
     <string name="wrapped_period_today">За сегодня</string>
     <string name="wrapped_period_week">За 7 дней</string>
     <string name="wrapped_period_month">За 30 дней</string>
@@ -212,15 +237,11 @@
     <string name="wrapped_empty_stats">В этом периоде пока нет прослушиваний. Включите музыку — здесь появятся ваши итоги.</string>
     <string name="wrapped_legacy_data_notice">В старой истории время приблизительное. Новые прослушивания учитываются по фактическому воспроизведению.</string>
     <string name="wrapped_fact_saved_lyrics">С сохранённым текстом</string>
-    <string name="wrapped_share_button">Поделиться карточкой итогов</string>
     <string name="wrapped_achievements_kicker">Достижения</string>
-    <string name="wrapped_achievements_unlocked_label">Открыто</string>
-    <string name="wrapped_achievements_spoken">Достижения: открыто %1$d из %2$d</string>
     <string name="wrapped_achievements_closest">Ближе всего</string>
     <string name="wrapped_achievements_best_category">Лучший раздел</string>
     <string name="wrapped_achievements_progress_value">%1$s · %2$d/%3$d</string>
     <string name="wrapped_achievement_progress_cd">%1$d из %2$d</string>
-    <string name="wrapped_achievements_open">Все достижения</string>
     <string name="wrapped_achievements_sheet_title">Открыто %1$d из %2$d</string>
     <string name="wrapped_saved_lyrics_share">%1$d из %2$d</string>
     <string name="wrapped_time_in_music">Время в музыке</string>
@@ -425,9 +446,8 @@
     <string name="library_clear_search">Очистить поиск</string>
     <string name="player_studio">Студия</string>
     <string name="player_open_sync_studio">Открыть студию синхронизации</string>
-    <string name="player_chords_available">Аккорды найдены</string>
     <string name="player_searching_chords_status">Ищем аккорды…</string>
-    <string name="player_chords_lookup_incomplete">Поиск аккордов не завершён</string>
+    <string name="player_chords_lookup_incomplete">Аккорды не найдены</string>
     <string name="player_saved_content">Сохранённый материал</string>
     <string name="player_searching_chords_subtitle">Ищем доступный разбор аккордов.</string>
     <string name="player_chords_saved_text">Доступен текст песни</string>
@@ -495,7 +515,6 @@
     <string name="profile_avatar_option">%1$s, вариант %2$d из %3$d</string>
     <string name="profile_avatar_from_stats">Собрать по моей статистике</string>
     <string name="profile_avatar_from_stats_hint">Цвет — основной жанр, узор — средняя энергия, символ — средняя позитивность, форма — число исполнителей. Где данных нет, выбор зависит только от самого прослушиваемого исполнителя. Ничего никуда не отправляется.</string>
-    <string name="profile_genre_coverage">Жанр известен для %1$d из %2$d треков</string>
     <string name="wrapped_sound_title">Как это звучало</string>
     <string name="wrapped_sound_disabled">Настроение, жанры и темп появятся, если включить «Данные о треках» в настройках.</string>
     <string name="wrapped_sound_no_listening">За этот период прослушиваний нет.</string>
@@ -530,11 +549,6 @@
     <string name="achievement_sound_needs_data">Достижения раздела «Звучание» считаются по данным о треках. Включите их в настройках.</string>
     <!-- Истории и экран «Итогов» (.sdd/intake/WRAPPED_STORIES_20261207.md) -->
     <string name="wrapped_period_short_today">Сегодня</string>
-    <string name="wrapped_period_short_week">7 дней</string>
-    <string name="wrapped_period_short_month">30 дней</string>
-    <string name="wrapped_period_short_all_time">Всё время</string>
-    <string name="wrapped_stories_ready">Ваши итоги готовы</string>
-    <string name="wrapped_stories_play">Смотреть историю</string>
     <string name="wrapped_story_close_cd">Закрыть истории</string>
     <string name="wrapped_story_pause_cd">Приостановить истории</string>
     <string name="wrapped_story_resume_cd">Продолжить истории</string>
@@ -623,4 +637,68 @@
     <string name="diagnostics_clear_cta">Очистить журнал</string>
     <string name="diagnostics_cleared_status">Журнал диагностики очищен.</string>
     <string name="diagnostics_share_failed">Не удалось подготовить файл отчёта.</string>
+    <!-- Матовый 3D плеер: быстрые степперы и режим фокуса -->
+    <string name="player_quick_font">Шрифт</string>
+    <string name="player_quick_shift">Сдвиг</string>
+    <string name="player_quick_tone">Тон</string>
+    <string name="player_quick_reset">↺ сброс</string>
+    <string name="player_quick_reset_font_cd">Сбросить размер шрифта</string>
+    <string name="player_quick_reset_shift_cd">Сбросить сдвиг караоке</string>
+    <string name="player_quick_reset_tone_cd">Сбросить тональность</string>
+    <string name="player_quick_tone_down_cd">Тональность на полутон ниже</string>
+    <string name="player_quick_tone_up_cd">Тональность на полутон выше</string>
+    <string name="player_quick_seconds">%1$s с</string>
+    <string name="player_quick_translate">Перевод</string>
+    <string name="player_focus_exit">Вернуть панель · 2× тап</string>
+    <string name="player_shift_earlier_hint">Текст раньше на %1$s с</string>
+    <string name="player_shift_later_hint">Текст позже на %1$s с</string>
+    <!-- Плеер по макету: шапка, перевод, статус источника -->
+    <string name="player_collapse">Свернуть плеер</string>
+    <string name="player_translation_key">Перевод</string>
+    <string name="player_translation_glyph">А/Я</string>
+    <string name="player_translation_shown">показан</string>
+    <string name="player_translation_hidden">скрыт</string>
+    <string name="player_translation_missing">Перевод этой песни пока не найден</string>
+    <string name="player_translation_missing_action">Настроить</string>
+    <string name="player_quick_translation_on">Перевод: вкл</string>
+    <string name="player_quick_translation_off">Перевод: выкл</string>
+    <string name="player_quick_save_notes">Сохранить</string>
+    <string name="player_status_synced">синхр.</string>
+    <string name="player_status_unsynced">без синхр.</string>
+    <string name="player_status_searching">ищем текст</string>
+    <string name="player_status_offline_cache">Офлайн · кэш</string>
+    <string name="player_status_offline">Офлайн</string>
+    <string name="karaoke_seek_to_line">Перейти к этой строке</string>
+    <string name="notes_status_saved">Сохранено</string>
+    <string name="notes_status_changed">Изменено</string>
+    <string name="state_access_title">Нет доступа к плееру</string>
+    <string name="state_access_text">Чтобы показывать слова играющей песни, Lirix должен видеть, что включено в плеере. Разрешите доступ к уведомлениям: он разбирает только уведомления плееров, остальные пропускает.</string>
+    <string name="state_access_open">Открыть настройки доступа</string>
+    <string name="state_offline_text">Не удалось загрузить текст. Повторите, когда появится сеть, или откройте уже сохранённые песни.</string>
+    <string name="state_not_found_text">В источниках нет точного совпадения для «%1$s».</string>
+    <string name="state_retry">Повторить</string>
+    <string name="state_search_again">Искать заново</string>
+    <string name="state_open_library">Открыть медиатеку</string>
+    <string name="state_no_timings_title">Нет таймингов караоке</string>
+    <string name="state_no_timings_text">Для этой песни есть обычный текст, но нет синхронизации по строкам.</string>
+    <string name="state_open_text">Открыть «Текст»</string>
+    <string name="state_sync_by_tap">Синхронизировать тапом</string>
+    <string name="share_style_cover">Обложка</string>
+    <string name="share_style_lines">Строки</string>
+    <string name="share_style_record">Пластинка</string>
+    <string name="share_style_poster">Плакат</string>
+    <string name="share_format_story">История</string>
+    <string name="share_format_card">Карточка</string>
+    <string name="share_format_story_cd">История, вертикальная картинка 9:16</string>
+    <string name="share_format_card_cd">Карточка для ленты и чатов, 4:5</string>
+    <string name="share_pick_lines">Выбрать строки</string>
+    <string name="share_pick_lines_hint">Нажимайте на соседние строки, до %1$d подряд.</string>
+    <string name="share_pick_lines_done">Готово</string>
+    <string name="share_all_stories">Отправить все %1$d</string>
+    <string name="share_stories_subtitle">Итоги · %1$s</string>
+    <string name="share_page_cd">%1$s, картинка %2$d из %3$d</string>
+    <string name="share_close_cd">Закрыть</string>
+    <string name="share_saved_to_gallery">Картинка сохранена</string>
+    <string name="share_save_failed">Не удалось сохранить картинку</string>
+    <string name="share_song_chooser">Поделиться песней</string>
 </resources>

@@ -1,73 +1,68 @@
 package com.lirix.app.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lirix.app.R
 import com.lirix.app.feature.lyrics.AmDmChordParser
+import com.lirix.app.feature.lyrics.KaraokeLineAnchor
+import com.lirix.app.feature.lyrics.KaraokeLineAnchorResolver
+import com.lirix.app.feature.lyrics.KaraokeTranslationAligner
 import com.lirix.app.feature.lyrics.LookupPhase
 import com.lirix.app.feature.lyrics.LrcSyncEngine
+import kotlin.math.roundToInt
 import com.lirix.app.feature.lyrics.romanization.ReadingResult
 import com.lirix.app.feature.lyrics.romanization.RomanizationDisplayMode
 import com.lirix.app.storage.AppDatabase
@@ -75,21 +70,27 @@ import com.lirix.app.storage.LyricsCacheEntity
 import com.lirix.app.storage.TrackEntity
 import com.lirix.app.storage.automaticLookupAcceptedTrackField
 import com.lirix.app.translations.AutomaticSongTranslations
+import com.lirix.app.translations.SongTranslation
 import com.lirix.app.translations.SongTranslationProviders
 import com.lirix.app.translations.TranslationPanel
+import com.lirix.app.translations.TranslationReadingStyle
 import com.lirix.app.translations.TranslationRuntime
 import com.lirix.app.ui.components.EmptyPlayerStateView
 import com.lirix.app.ui.components.LookupRetryStatus
+import com.lirix.app.ui.components.MatteEasing
 import com.lirix.app.ui.components.PlaybackClockContent
 import com.lirix.app.ui.components.PlaybackUiClock
 import com.lirix.app.ui.components.PlayerEmptyStateType
 import com.lirix.app.ui.components.RomanizedKaraokeLine
+import com.lirix.app.ui.components.fadingEdges
 import com.lirix.app.ui.components.karaokeActiveLineIndex
-import com.lirix.app.ui.components.karaokeOccurrenceKey
 import com.lirix.app.ui.player.ChordsTabContent
+import com.lirix.app.ui.theme.GolosTextFontFamily
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.LiterataFontFamily
 import com.lirix.app.ui.theme.toSentenceCase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Shared teleprompter content renderer across portrait and landscape decks.
@@ -118,91 +119,83 @@ internal fun RenderTeleprompterContent(
     notesText: String,
     onNotesChange: (String) -> Unit,
     onSaveNotes: () -> Unit = {},
+    notesDirty: Boolean = false,
     onNotesFocusChange: (Boolean) -> Unit = {},
     totalTrackDuration: Long = 0L,
     automaticTranslations: AutomaticSongTranslations? = null,
     showTranslationSettings: Boolean = false,
     onDismissTranslationSettings: () -> Unit = {},
     romanizationMode: RomanizationDisplayMode = RomanizationDisplayMode.ORIGINAL_ONLY,
-    readingResults: Map<String, ReadingResult> = emptyMap()
+    readingResults: Map<String, ReadingResult> = emptyMap(),
+    onToggleFocusMode: (() -> Unit)? = null,
+    /** Saved translation of this song in the reader's language; shown under the active karaoke line. */
+    translation: SongTranslation? = null,
+    /** 0 — original, 1 — translation, 2 — both; null leaves the choice to the text pane itself. */
+    translationView: Int? = null,
+    onTranslationViewChange: (Int) -> Unit = {},
+    /** Leads from the karaoke of an untimed song to its words. */
+    onOpenText: (() -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null
 ) {
-    Crossfade(
+    val validCache = if (lyricsCache?.trackKey == currentTrack.trackKey) lyricsCache else null
+    val effectivePlain = validCache?.plainLyrics?.takeUnless { validCache?.provider == "note:user" }?.takeIf { it.isNotBlank() }
+        ?: automaticLookupAcceptedTrackField(currentTrack.plainLyrics, currentTrack, validCache)
+    val effectiveSynced = validCache?.syncedLyricsLrc?.takeUnless { validCache?.provider == "note:user" }?.takeIf { it.isNotBlank() }
+        ?: automaticLookupAcceptedTrackField(currentTrack.syncedLyrics, currentTrack, validCache)
+
+    var previousMode by remember(currentTrack.trackKey) { mutableStateOf(selectedMode) }
+    var karaokeAnchor by remember(currentTrack.trackKey) { mutableStateOf<KaraokeLineAnchor?>(null) }
+    var anchorRequestId by remember(currentTrack.trackKey) { mutableIntStateOf(0) }
+
+    LaunchedEffect(selectedMode, currentTrack.trackKey) {
+        val fromMode = previousMode
+        previousMode = selectedMode
+        when {
+            fromMode == NowPlayingMode.KARAOKE &&
+                (selectedMode == NowPlayingMode.LYRICS || selectedMode == NowPlayingMode.CHORDS) -> {
+                val lrcLines = effectiveSynced?.takeIf { it.isNotBlank() }
+                    ?.let(::parseLrcLinesStrict)
+                    .orEmpty()
+                if (lrcLines.isNotEmpty()) {
+                    val activeIdx = karaokeActiveLineIndex(
+                        times = lrcLines.map { it.timestampMs },
+                        positionMs = playbackClock.positionMs()
+                    )
+                    KaraokeLineAnchor.fromLines(
+                        lines = lrcLines.map { it.text },
+                        activeIndex = activeIdx,
+                        requestId = ++anchorRequestId
+                    )?.let { karaokeAnchor = it }
+                }
+            }
+            selectedMode == NowPlayingMode.KARAOKE -> {
+                karaokeAnchor = null
+            }
+        }
+    }
+
+    val paneShift = with(LocalDensity.current) { 8.dp.roundToPx() }
+    AnimatedContent(
         targetState = selectedMode,
-        animationSpec = tween(if (isReducedMotion) 0 else 280),
         modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            if (isReducedMotion) EnterTransition.None togetherWith ExitTransition.None
+            else (fadeIn(tween(180)) + slideInVertically(tween(220, easing = MatteEasing)) { paneShift })
+                .togetherWith(fadeOut(tween(110)))
+                .using(null)
+        },
         label = "PlayerReadingMode"
     ) { presentedMode ->
-        val tokens = LirixThemeTokens.colors
-
         if (presentedMode == NowPlayingMode.NOTES) {
-            val keyboardController = LocalSoftwareKeyboardController.current
-            val focusManager = LocalFocusManager.current
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .padding(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.notes_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = tokens.textSecondary
-                    )
-                    // The only completion action of the notes editor (the field hint is not a second one).
-                    TextButton(
-                        onClick = {
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                            onNotesFocusChange(false)
-                            onSaveNotes()
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = stringResource(R.string.action_done),
-                            tint = tokens.accentPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.action_done),
-                            color = tokens.accentPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = notesText,
-                    onValueChange = onNotesChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .onFocusChanged { focusState ->
-                            onNotesFocusChange(focusState.isFocused)
-                        },
-                    placeholder = {
-                        Text(stringResource(R.string.notes_examples_hint))
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = tokens.surfacePrimary,
-                        unfocusedContainerColor = tokens.surfacePrimary,
-                        focusedTextColor = tokens.textPrimary,
-                        unfocusedTextColor = tokens.textPrimary,
-                        focusedBorderColor = tokens.accentPrimary,
-                        unfocusedBorderColor = tokens.borderSubtle
-                    )
-                )
-            }
-            return@Crossfade
+            NotesPane(
+                text = notesText,
+                onTextChange = onNotesChange,
+                dirty = notesDirty,
+                onSave = onSaveNotes,
+                onFocusChange = onNotesFocusChange,
+                fontScale = fontScale
+            )
+            return@AnimatedContent
         }
 
         if (isLoadingLyrics && presentedMode != NowPlayingMode.CHORDS) {
@@ -212,14 +205,8 @@ internal fun RenderTeleprompterContent(
                 trackArtist = currentTrack.artist,
                 modifier = Modifier.fillMaxSize()
             )
-            return@Crossfade
+            return@AnimatedContent
         }
-
-        val validCache = if (lyricsCache?.trackKey == currentTrack.trackKey) lyricsCache else null
-        val effectivePlain = validCache?.plainLyrics?.takeUnless { validCache?.provider == "note:user" }?.takeIf { it.isNotBlank() }
-            ?: automaticLookupAcceptedTrackField(currentTrack.plainLyrics, currentTrack, validCache)
-        val effectiveSynced = validCache?.syncedLyricsLrc?.takeUnless { validCache?.provider == "note:user" }?.takeIf { it.isNotBlank() }
-            ?: automaticLookupAcceptedTrackField(currentTrack.syncedLyrics, currentTrack, validCache)
 
         when (presentedMode) {
             NowPlayingMode.KARAOKE -> {
@@ -230,6 +217,8 @@ internal fun RenderTeleprompterContent(
                     val timestamps = remember(effectiveSynced) {
                         parseLrcLinesStrict(effectiveSynced.orEmpty()).map { it.timestampMs }
                     }
+                    val shownTranslation = translation.takeIf { translationView != 0 }
+                    val translations = rememberKaraokeTranslations(effectiveSynced.orEmpty(), shownTranslation)
                     PlaybackClockContent(playbackClock, lyricTimestamps = timestamps) { playbackPositionMs ->
                         HighFidelityKaraokePlayer(
                             lrcText = effectiveSynced,
@@ -244,9 +233,18 @@ internal fun RenderTeleprompterContent(
                             isReducedMotion = isReducedMotion,
                             romanizationMode = romanizationMode,
                             readingResults = readingResults,
+                            onDoubleTap = onToggleFocusMode,
+                            translations = translations,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
+                } else if (hasPlain && onOpenText != null) {
+                    EmptyPlayerStateView(
+                        stateType = PlayerEmptyStateType.NO_TIMINGS,
+                        onOpenText = onOpenText,
+                        onStartTapSync = onStartTapSync,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 } else if (hasPlain) {
                     PlainLyricsReadingView(
                         lyricsText = effectivePlain.orEmpty(),
@@ -264,6 +262,7 @@ internal fun RenderTeleprompterContent(
                         trackTitle = currentTrack.title,
                         trackArtist = currentTrack.artist,
                         onSearchManual = onOpenTeachMode,
+                        onOpenLibrary = onOpenLibrary,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -278,15 +277,16 @@ internal fun RenderTeleprompterContent(
                         trackTitle = currentTrack.title,
                         trackArtist = currentTrack.artist,
                         onSearchManual = onOpenTeachMode,
+                        onOpenLibrary = onOpenLibrary,
                         modifier = Modifier.fillMaxSize()
                     )
-                    return@Crossfade
+                    return@AnimatedContent
                 }
                 val context = LocalContext.current
                 val database = remember(context) { AppDatabase.getInstance(context) }
                 val provider = remember { SongTranslationProviders() }
                 val machineFallback = remember(context) { TranslationRuntime.create(context) }
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().fadingEdges(bottom = 0.08f)) {
                     TranslationPanel(
                         currentTrack.trackKey,
                         "${currentTrack.artist} — ${currentTrack.title}",
@@ -298,6 +298,9 @@ internal fun RenderTeleprompterContent(
                         currentTrack.title,
                         currentTrack.artist,
                         compact = true,
+                        viewMode = translationView,
+                        onViewModeChange = onTranslationViewChange,
+                        readingStyle = TranslationReadingStyle(LiterataFontFamily, GolosTextFontFamily, fontScale),
                         settingsExpanded = showTranslationSettings,
                         onDismissSettings = onDismissTranslationSettings,
                         machineFallback = machineFallback,
@@ -308,9 +311,10 @@ internal fun RenderTeleprompterContent(
                                 romanizationMode,
                                 reading = readingResults[raw],
                                 fontFamily = LiterataFontFamily,
-                                fontSize = (18 * fontScale).sp
+                                fontSize = (19 * fontScale).sp
                             )
-                        }
+                        },
+                        scrollAnchor = karaokeAnchor
                     )
                 }
             }
@@ -324,6 +328,11 @@ internal fun RenderTeleprompterContent(
                         durationMs = totalTrackDuration,
                         initialTransposeSemitones = transposeSemitones,
                         onTransposeChange = onTransposeChange,
+                        scrollAnchor = karaokeAnchor,
+                        fontScale = fontScale,
+                        lyricFontFamily = LiterataFontFamily,
+                        showTranspose = false,
+                        horizontalPadding = 0.dp,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -337,6 +346,7 @@ internal fun RenderTeleprompterContent(
                                 onStartTapSync = onStartTapSync,
                                 showUnsyncedBadge = false,
                                 fontScale = fontScale,
+                                scrollAnchor = karaokeAnchor,
                                 modifier = Modifier.weight(1f)
                             )
                         } else {
@@ -347,6 +357,7 @@ internal fun RenderTeleprompterContent(
                                 lookupPhase = lookupPhase,
                                 onRetry = onRetryLookup,
                                 onSearchManual = onOpenTeachMode,
+                                onOpenLibrary = onOpenLibrary,
                                 searchingChords = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -356,152 +367,6 @@ internal fun RenderTeleprompterContent(
             }
 
             NowPlayingMode.NOTES -> { /* Handled above */ }
-        }
-    }
-}
-
-/**
- * 120Hz Teleprompter Karaoke Player conforming to SPEC-UI-MOBILE-2.0.
- *
- * Characteristics:
- * - Golden ratio vertical anchor (~40% height)
- * - 3dp left accent bar on active block
- * - Literata Serif font with Sentence case
- * - Long-press for seekTo (blocked if canSeek == false)
- * - Instant transition on reduced motion
- */
-@Composable
-fun HighFidelityKaraokePlayer(
-    lrcText: String?,
-    plainText: String?,
-    playbackPositionMs: Long,
-    isPlaying: Boolean,
-    onSeekTo: (Long) -> Unit,
-    onStartTapSync: (() -> Unit)? = null,
-    fontScale: Float = 1.0f,
-    isLandscape: Boolean = false,
-    canSeek: Boolean = true,
-    isReducedMotion: Boolean = false,
-    romanizationMode: RomanizationDisplayMode = RomanizationDisplayMode.ORIGINAL_ONLY,
-    readingResults: Map<String, ReadingResult> = emptyMap(),
-    modifier: Modifier = Modifier
-) {
-    val tokens = LirixThemeTokens.colors
-    val lines = remember(lrcText) {
-        if (!lrcText.isNullOrBlank()) parseLrcLinesStrict(lrcText) else emptyList()
-    }
-
-    if (lines.isEmpty()) {
-        if (!plainText.isNullOrBlank()) {
-            PlainLyricsReadingView(
-                lyricsText = plainText,
-                onStartTapSync = onStartTapSync,
-                fontScale = fontScale,
-                romanizationMode = romanizationMode,
-                readingResults = readingResults,
-                modifier = modifier
-            )
-        }
-        return
-    }
-
-    val activeIndex = remember(lines, playbackPositionMs) {
-        karaokeActiveLineIndex(lines.map { it.timestampMs }, playbackPositionMs)
-    }
-
-    val lazyListState = rememberLazyListState()
-    val haptic = LocalHapticFeedback.current
-
-    // Auto-scroll anchor (~40% of viewport height)
-    LaunchedEffect(activeIndex, isPlaying) {
-        if (lines.isNotEmpty() && activeIndex in lines.indices) {
-            if (isReducedMotion) {
-                lazyListState.scrollToItem(index = activeIndex)
-            } else {
-                lazyListState.animateScrollToItem(
-                    index = activeIndex,
-                    scrollOffset = 0
-                )
-            }
-        }
-    }
-
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // Golden ratio ~40% anchor
-        // A tall wrapped row must be able to reach the viewport top and scroll fully past it.
-        val topPadding = (maxHeight * 0.15f).coerceAtMost(48.dp)
-        val bottomPadding = maxHeight.coerceAtLeast(48.dp)
-
-        val baseFontSize = if (isLandscape) 28.sp else 24.sp
-        val activeFontSize = (baseFontSize.value * fontScale).sp
-
-        LazyColumn(
-            state = lazyListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            itemsIndexed(lines, key = { index, line -> karaokeOccurrenceKey(index, line.timestampMs) }) { index, line ->
-                val distance = kotlin.math.abs(index - activeIndex)
-                val isActive = index == activeIndex
-
-                val lineAlpha by animateFloatAsState(
-                    targetValue = when (distance) {
-                        0 -> 1.0f
-                        1 -> 0.55f
-                        else -> 0.30f
-                    },
-                    animationSpec = if (isReducedMotion) tween(0) else tween(220, easing = FastOutSlowInEasing),
-                    label = "alpha"
-                )
-
-                // Stable wrapping and height prevent active-row changes from moving the scroll anchor.
-                val fontSize = activeFontSize
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(line.timestampMs, canSeek) {
-                            detectTapGestures(
-                                onLongPress = {
-                                    if (canSeek) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onSeekTo(line.timestampMs)
-                                    }
-                                }
-                            )
-                        }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 3dp left accent bar for active line
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .height(if (isActive) 28.dp else 0.dp)
-                            .background(
-                                color = if (isActive) tokens.accentPrimary else Color.Transparent,
-                                shape = RoundedCornerShape(1.5.dp)
-                            )
-                    )
-
-                    Spacer(modifier = Modifier.width(9.dp))
-
-                    RomanizedKaraokeLine(
-                        originalText = line.text,
-                        reading = readingResults[line.text],
-                        displayMode = romanizationMode,
-                        fontFamily = LiterataFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = fontSize,
-                        lineHeight = (fontSize.value * 1.35f).sp,
-                        textColor = tokens.textPrimary,
-                        alpha = lineAlpha,
-                        rubyColor = tokens.accentPrimary.copy(alpha = 0.9f * lineAlpha),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
         }
     }
 }
@@ -522,14 +387,34 @@ fun PlainLyricsReadingView(
     fontScale: Float = 1.0f,
     romanizationMode: RomanizationDisplayMode = RomanizationDisplayMode.ORIGINAL_ONLY,
     readingResults: Map<String, ReadingResult> = emptyMap(),
+    scrollAnchor: KaraokeLineAnchor? = null,
     modifier: Modifier = Modifier
 ) {
     val tokens = LirixThemeTokens.colors
+    val scrollState = rememberScrollState()
+    var containerRootY by remember { mutableFloatStateOf(Float.NaN) }
+    var containerHeightPx by remember { mutableIntStateOf(0) }
+    var anchorTargetContentY by remember(scrollAnchor?.requestId, lyricsText) { mutableStateOf<Float?>(null) }
+    var lastAppliedAnchorId by remember(lyricsText) { mutableIntStateOf(-1) }
+
+    LaunchedEffect(scrollAnchor, anchorTargetContentY, scrollState.maxValue, containerHeightPx) {
+        val anchor = scrollAnchor ?: return@LaunchedEffect
+        val targetY = anchorTargetContentY ?: return@LaunchedEffect
+        if (anchor.requestId == lastAppliedAnchorId) return@LaunchedEffect
+        if (targetY > containerHeightPx && scrollState.maxValue == 0) return@LaunchedEffect
+        val desiredScrollPx = (targetY - containerHeightPx * 0.2f)
+            .roundToInt()
+            .coerceIn(0, scrollState.maxValue)
+        lastAppliedAnchorId = anchor.requestId
+        scrollState.animateScrollTo(desiredScrollPx)
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .onGloballyPositioned { coords -> containerRootY = coords.positionInRoot().y }
+            .onSizeChanged { containerHeightPx = it.height }
+            .verticalScroll(scrollState)
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         if (showUnsyncedBadge) {
@@ -572,36 +457,81 @@ fun PlainLyricsReadingView(
         }
 
         val sanitizedLyrics = remember(lyricsText) { LrcSyncEngine.sanitizePlainText(lyricsText) }
+        val sanitizedLines = remember(sanitizedLyrics) { sanitizedLyrics.lines() }
+        val targetLineIdx = remember(scrollAnchor, sanitizedLines) {
+            scrollAnchor?.let { KaraokeLineAnchorResolver.resolveLineIndex(it, sanitizedLines) }
+        }
         if (romanizationMode == RomanizationDisplayMode.ORIGINAL_ONLY) {
+            val formattedText = remember(sanitizedLines) {
+                sanitizedLines.joinToString("\n") { it.toSentenceCase() }
+            }
+            var textRootY by remember(formattedText) { mutableFloatStateOf(Float.NaN) }
+            var textLayout by remember(formattedText) { mutableStateOf<TextLayoutResult?>(null) }
+            LaunchedEffect(targetLineIdx, textLayout, textRootY, containerRootY) {
+                val idx = targetLineIdx ?: return@LaunchedEffect
+                val layout = textLayout ?: return@LaunchedEffect
+                if (textRootY.isNaN() || containerRootY.isNaN()) return@LaunchedEffect
+                val charOffset = KaraokeLineAnchorResolver.lineStartCharOffset(formattedText, idx)
+                    .coerceIn(0, formattedText.length)
+                val visualLine = layout.getLineForOffset(charOffset)
+                    .coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
+                anchorTargetContentY = (textRootY - containerRootY) + scrollState.value + layout.getLineTop(visualLine)
+            }
             Text(
-                text = sanitizedLyrics.lines().joinToString("\n") { it.toSentenceCase() },
+                text = formattedText,
                 fontFamily = LiterataFontFamily,
                 fontWeight = FontWeight.Normal,
                 fontSize = (18 * fontScale).sp,
                 lineHeight = (26 * fontScale).sp,
                 color = tokens.textPrimary,
-                modifier = Modifier.fillMaxWidth()
+                onTextLayout = { textLayout = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords -> textRootY = coords.positionInRoot().y }
             )
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                sanitizedLyrics.lines().forEach { rawLine ->
-                    RomanizedKaraokeLine(
-                        originalText = rawLine,
-                        reading = readingResults[rawLine],
-                        displayMode = romanizationMode,
-                        fontFamily = LiterataFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = (18 * fontScale).sp,
-                        lineHeight = (26 * fontScale).sp,
-                        textColor = tokens.textPrimary,
-                        rubyColor = tokens.accentPrimary.copy(alpha = 0.85f),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                sanitizedLines.forEachIndexed { idx, rawLine ->
+                    val lineModifier = if (idx == targetLineIdx) {
+                        Modifier.onGloballyPositioned { coords ->
+                            if (!containerRootY.isNaN()) {
+                                anchorTargetContentY = (coords.positionInRoot().y - containerRootY) + scrollState.value
+                            }
+                        }
+                    } else Modifier
+                    Box(lineModifier) {
+                        RomanizedKaraokeLine(
+                            originalText = rawLine,
+                            reading = readingResults[rawLine],
+                            displayMode = romanizationMode,
+                            fontFamily = LiterataFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = (18 * fontScale).sp,
+                            lineHeight = (26 * fontScale).sp,
+                            textColor = tokens.textPrimary,
+                            rubyColor = tokens.accentPrimary.copy(alpha = 0.85f),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * The saved translation spread over the karaoke lines, computed off the main thread. The result is
+ * kept together with the lyrics it was made for, so it is never shown under another song's lines.
+ */
+@Composable
+private fun rememberKaraokeTranslations(lrc: String, translation: SongTranslation?): List<String?> {
+    val aligned by produceState<Pair<String, List<String?>>?>(null, lrc, translation) {
+        value = if (translation == null) null else withContext(Dispatchers.Default) {
+            lrc to KaraokeTranslationAligner.align(parseLrcLinesStrict(lrc).map { it.text }, translation)
+        }
+    }
+    return aligned?.takeIf { it.first == lrc }?.second.orEmpty()
 }

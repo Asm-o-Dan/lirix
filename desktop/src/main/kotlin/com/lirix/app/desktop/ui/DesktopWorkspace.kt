@@ -162,10 +162,11 @@ fun DesktopWorkspace(
                     DesktopDeckScreen(playback, ingress, selectedTheme, onTheme, lyrics, hudVisible, onToggleHud,
                         onToggleCompactMode = onMini, audioLevels = audioLevels, modifier = Modifier.weight(1f), connectRequestVersion = connectRequest,
                         onOpenTapSync = { syncTrack = currentTrack }, canTapSync = currentTrack != null, showTransport = false,
-                        textContent = currentTrack?.let { track -> @Composable {
+                        textContent = currentTrack?.let { track -> @Composable { scrollAnchor ->
                             com.lirix.app.translations.TranslationPanel(track.trackKey, "${track.artist} — ${track.title}",
                                 com.lirix.app.desktop.ui.components.desktopPlainLyrics(lyrics), repository.database.songTranslationDao(), translationProvider::load,
-                                automatic = automaticTranslations, title = track.title, artist = track.artist)
+                                automatic = automaticTranslations, title = track.title, artist = track.artist,
+                                scrollAnchor = scrollAnchor)
                         } })
                 }
                 1 -> DesktopLibraryPanel(tracks, sessions, selectedKey, query, { query = it }, searchFocus,

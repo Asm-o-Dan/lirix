@@ -7,6 +7,19 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.heading
+import com.lirix.app.ui.components.MatteSnackbarHost
+import com.lirix.app.ui.components.LirixIcons
+import com.lirix.app.ui.components.MatteTab
+import com.lirix.app.ui.components.MatteTextTabs
+import com.lirix.app.ui.components.SleeveCorner
+import com.lirix.app.ui.components.matteRecessed
+import com.lirix.app.ui.components.softLine
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,10 +53,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -189,9 +199,9 @@ internal fun libraryHighlighted(text: String, range: IntRange?, accent: Color): 
  * in the editorial type system of the sheets (`EditorialSheet`): hairline rules, sans body, serif
  * artist index, tabular figures, the accent only where a search matched.
  *
- * Calm first screen (ROADMAP A2): row 1 — search field with the scope pill + one "⋮" tools menu
- * (removed tracks, blacklist, settings); row 2 — Tracks/Artists · content filter · count, with a
- * hairline beneath. Every control is ≥ 48 dp.
+ * Calm first screen of the mockup: the title with the Tracks / Artists switch, the count and one
+ * "⋮" tools menu (removed tracks, blacklist, settings); a recessed search slot with the scope pill;
+ * content filters as text tabs over a hairline. Every control is ≥ 48 dp.
  *
  * Search (`.sdd/intake/LIRIX_LIBRARY_TEACH_20261107.md` §1): while the query is not blank a row that
  * matched outside its title and artist shows why (Album / Lyrics / Chords) and the matched words.
@@ -212,7 +222,12 @@ fun LibraryScreen(
     onTrackSelected: (TrackEntity) -> Unit = {},
     onOpenBlacklistSettings: () -> Unit = {},
     /** A track matched by its chords; null — such a tap is an ordinary [onTrackSelected]. */
-    onChordsMatchSelected: ((TrackEntity) -> Unit)? = null
+    onChordsMatchSelected: ((TrackEntity) -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
+    /** The song of the mini-player; its row is marked. */
+    currentTrackKey: String? = null,
+    /** Tracks the hub already has, so a return to the tab starts with the list and not with a blank. */
+    knownTracks: List<TrackEntity> = emptyList()
 ) {
     val colors = LirixThemeTokens.colors
     val accent = editorialAccent(colors)
@@ -221,8 +236,8 @@ fun LibraryScreen(
     val db = remember { AppDatabase.getInstance(context) }
     val haptic = LocalHapticFeedback.current
 
-    val recentTracks by db.musicDao().observeRecentTracks().collectAsStateWithLifecycle(initialValue = emptyList())
-    val cachedLyrics by db.lyricsDao().observeAllLyrics().collectAsStateWithLifecycle(initialValue = emptyList())
+    val recentTracks by remember(db) { db.musicDao().observeRecentTracks() }.collectAsStateWithLifecycle(initialValue = knownTracks)
+    val cachedLyrics by remember(db) { db.lyricsDao().observeAllLyrics() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val lyricsByKey = remember(cachedLyrics) { cachedLyrics.associateBy { it.trackKey } }
     var searchFieldMask by rememberSaveable { mutableStateOf(15) }
     val searchFields = remember(searchFieldMask) { LibrarySearchField.entries.filter { searchFieldMask and (1 shl it.ordinal) != 0 }.toSet() }
@@ -247,7 +262,9 @@ fun LibraryScreen(
 
     val unknownArtistLabel = stringResource(R.string.unknown_artist)
     val searchResults by produceState<List<Pair<TrackEntity, LibrarySearchMatch?>>>(
-        initialValue = emptyList(), visibleTracks, selectedFilter, searchQuery, unknownArtistLabel, lyricsByKey, searchFields
+        // An unfiltered list needs no search: it is there in the first frame.
+        initialValue = if (selectedFilter == LibraryFilterChip.ALL && searchQuery.isBlank()) visibleTracks.map { it to null } else emptyList(),
+        visibleTracks, selectedFilter, searchQuery, unknownArtistLabel, lyricsByKey, searchFields
     ) {
         value = withContext(Dispatchers.Default) {
             visibleTracks.asSequence().filter { track ->
@@ -311,63 +328,32 @@ fun LibraryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 8.dp)
         ) {
             if (exclusions.initializationFailed) {
                 Text(stringResource(R.string.library_remove_error), color = MaterialTheme.colorScheme.error,
                     style = EditorialType.body, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-            // Row 1: the search field (with its scope pill) and one "⋮" for the rare tools.
+            // Title of the place, the Tracks / Artists switch with its count, and one "⋮" for the rare tools.
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(start = 16.dp, end = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val searchDescription = stringResource(R.string.library_search_accessibility)
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 56.dp)
-                        .semantics { contentDescription = searchDescription },
-                    textStyle = EditorialText.field,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.library_search_placeholder),
-                            style = EditorialType.body,
-                            color = colors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.library_clear_search), tint = colors.textSecondary)
-                            }
-                        } else Icon(Icons.Default.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
-                    },
-                    trailingIcon = {
-                        LibrarySearchFields(searchFields) { fields ->
-                            searchFieldMask = fields.fold(0) { mask, field -> mask or (1 shl field.ordinal) }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(colors.cardCornerRadius.coerceIn(10.dp, 16.dp)),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceCard,
-                        unfocusedContainerColor = colors.surfaceCard,
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = colors.borderSubtle,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary,
-                        cursorColor = accent
-                    )
+                Text(stringResource(R.string.tab_library), Modifier.weight(1f).semantics { heading() },
+                    style = com.lirix.app.ui.settings.HubTitleStyle, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                LibraryChoiceMenu(
+                    labels = LibrarySegmentMode.entries.map { stringResource(it.titleRes) },
+                    selectedIndex = selectedSegment.ordinal,
+                    onSelect = { selectedSegment = LibrarySegmentMode.entries[it] }
                 )
-
+                val count = if (selectedSegment == LibrarySegmentMode.TRACKS) filteredTracks.size else artistRows.size
+                val countDescription = "${stringResource(selectedSegment.titleRes)}: $count"
+                Text(
+                    text = count.toString(),
+                    style = EditorialType.body.copy(fontFeatureSettings = "tnum"),
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 4.dp).semantics { contentDescription = countDescription }
+                )
                 Box {
                     IconButton(
                         onClick = { showLibraryTools = true },
@@ -390,51 +376,33 @@ fun LibraryScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.settings_title), style = EditorialText.control, color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, tint = colors.textSecondary) },
-                            onClick = { showLibraryTools = false; com.lirix.app.ui.settings.SettingsActivity.open(context) },
+                            onClick = { showLibraryTools = false; onOpenSettings?.invoke() ?: com.lirix.app.ui.settings.SettingsActivity.open(context) },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("library-menu-settings")
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            LibrarySearchSlot(
+                query = searchQuery, onQueryChange = { searchQuery = it },
+                fields = searchFields,
+                onFieldsChange = { fields -> searchFieldMask = fields.fold(0) { mask, field -> mask or (1 shl field.ordinal) } },
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
 
-            // Row 2: presentation · content filter · count — independent; both apply to the count.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .onGloballyPositioned { onFilterBoundsChanged(it.boundsInWindow()) },
-                verticalAlignment = Alignment.CenterVertically
+            // Content filters as text tabs; on a narrow screen they scroll sideways.
+            val filterTabs = LibraryFilterChip.entries.map { MatteTab(stringResource(it.titleRes), "library-filter-${it.name}") }
+            Box(
+                Modifier.fillMaxWidth().padding(top = 2.dp)
+                    .drawBehind { drawLine(colors.softLine, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+                    .onGloballyPositioned { onFilterBoundsChanged(it.boundsInWindow()) }
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)
             ) {
-                LibraryChoiceMenu(
-                    labels = LibrarySegmentMode.entries.map { stringResource(it.titleRes) },
-                    selectedIndex = selectedSegment.ordinal,
-                    onSelect = { selectedSegment = LibrarySegmentMode.entries[it] },
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                LibraryDot()
-                LibraryChoiceMenu(
-                    labels = LibraryFilterChip.entries.map { stringResource(it.titleRes) },
-                    selectedIndex = selectedFilter.ordinal,
-                    onSelect = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedFilter = LibraryFilterChip.entries[it]
-                    },
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                LibraryDot()
-                val count = if (selectedSegment == LibrarySegmentMode.TRACKS) filteredTracks.size else artistRows.size
-                val countDescription = "${stringResource(selectedSegment.titleRes)}: $count"
-                Text(
-                    text = count.toString(),
-                    style = EditorialType.label.copy(fontFeatureSettings = "tnum"),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    modifier = Modifier.semantics { contentDescription = countDescription }
-                )
+                MatteTextTabs(filterTabs, selectedFilter.ordinal, onSelect = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    selectedFilter = LibraryFilterChip.entries[it]
+                })
             }
-            EditorialHairline(Modifier.padding(horizontal = 16.dp), color = colors.borderSubtle)
 
             Crossfade(targetState = selectedSegment, label = "LibrarySegmentCrossfade", modifier = Modifier.weight(1f)) { segment ->
                 when (segment) {
@@ -456,7 +424,7 @@ fun LibraryScreen(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 8.dp)
+                                contentPadding = PaddingValues(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)
                             ) {
                                 itemsIndexed(filteredTracks, key = { _, track -> track.trackKey }) { index, track ->
                                     val lyricsAvailability = libraryLyricsAvailability(track, lyricsByKey[track.trackKey])
@@ -464,6 +432,7 @@ fun LibraryScreen(
                                     val match = matchByKey[track.trackKey]?.takeIf { searchQuery.isNotBlank() }
                                     LibraryTrackItemRow(
                                         track = track,
+                                        isCurrent = track.trackKey == currentTrackKey,
                                         hasSyncedLyrics = lyricsAvailability.synced,
                                         hasPlainLyrics = lyricsAvailability.plain,
                                         match = match,
@@ -482,7 +451,7 @@ fun LibraryScreen(
                                         onHideTrack = { hideTrack(track) }
                                     )
                                     if (index < filteredTracks.lastIndex) {
-                                        EditorialHairline(Modifier.padding(start = 56.dp, end = 8.dp), color = colors.borderSubtle)
+                                        EditorialHairline(Modifier.padding(start = 60.dp, end = 14.dp), color = colors.softLine)
                                     }
                                 }
                             }
@@ -492,7 +461,7 @@ fun LibraryScreen(
                     LibrarySegmentMode.ARTISTS -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
                         ) {
                             itemsIndexed(artistRows, key = { _, row -> row.name }) { index, artistRow ->
                                 LibraryArtistIndexRow(
@@ -503,7 +472,7 @@ fun LibraryScreen(
                                         selectedSegment = LibrarySegmentMode.TRACKS
                                     }
                                 )
-                                if (index < artistRows.lastIndex) EditorialHairline(color = colors.borderSubtle)
+                                if (index < artistRows.lastIndex) EditorialHairline(color = colors.softLine)
                             }
                         }
                     }
@@ -511,11 +480,11 @@ fun LibraryScreen(
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
+        MatteSnackbarHost(
+            snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 76.dp)
+                .padding(bottom = 4.dp)
         )
 
         if (showRemovedTracks) {
@@ -609,6 +578,7 @@ private fun LibraryRemovedTracksSheet(
 @Composable
 private fun LibraryTrackItemRow(
     track: TrackEntity,
+    isCurrent: Boolean,
     hasSyncedLyrics: Boolean,
     hasPlainLyrics: Boolean,
     match: LibrarySearchMatch?,
@@ -657,20 +627,20 @@ private fun LibraryTrackItemRow(
                     }
                 )
             }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AlbumArtImage(
             artUri = track.albumArtUri,
-            size = 44.dp,
-            shape = RoundedCornerShape(colors.cardCornerRadius.coerceIn(4.dp, 8.dp)),
-            borderColor = colors.borderSubtle,
+            size = 46.dp,
+            shape = RoundedCornerShape(SleeveCorner),
+            borderColor = Color.White.copy(alpha = if (colors.isDark) 0.1f else 0.3f),
             contentDescription = track.title,
             fallbackBackground = SolidColor(colors.surfaceCard),
             fallbackTint = colors.textMuted
         )
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         // Large system fonts give the title and artist a second line instead of cutting them short.
         val lines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1
@@ -679,15 +649,15 @@ private fun LibraryTrackItemRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = libraryHighlighted(track.title, titleRange, accent),
-                        style = EditorialType.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                        color = colors.textPrimary,
+                        style = EditorialType.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium),
+                        color = if (isCurrent) colors.accentPrimary else colors.textPrimary,
                         maxLines = lines,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = libraryHighlighted(secondary, artistRange, accent),
-                        style = EditorialType.body.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                        style = EditorialType.body.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                         color = colors.textSecondary,
                         maxLines = lines,
                         overflow = TextOverflow.Ellipsis
@@ -836,10 +806,39 @@ private fun LibraryArtistIndexRow(name: String, count: String, onClick: () -> Un
     }
 }
 
+/** The pressed-in search slot: one field for titles, artists, albums, lyrics and chords, with its scope pill. */
 @Composable
-private fun LibraryDot() {
-    // The ▾ glyph carries ~6 dp of its own space, so the dot sits 2 dp after it and 8 dp before the next label.
-    Text("·", style = EditorialType.label, color = LirixThemeTokens.colors.textMuted, modifier = Modifier.padding(start = 2.dp, end = 8.dp))
+private fun LibrarySearchSlot(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    fields: Set<LibrarySearchField>,
+    onFieldsChange: (Set<LibrarySearchField>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LirixThemeTokens.colors
+    val description = stringResource(R.string.library_search_accessibility)
+    val shape = remember { RoundedCornerShape(13.dp) }
+    val style = EditorialText.field.copy(color = colors.textPrimary)
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).matteRecessed(colors, shape), verticalAlignment = Alignment.CenterVertically) {
+        if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.library_clear_search), tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+        } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(LirixIcons.Search, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(19.dp))
+        }
+        BasicTextField(
+            value = query, onValueChange = onQueryChange, singleLine = true, textStyle = style,
+            cursorBrush = SolidColor(colors.accentPrimary),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = description },
+            decorationBox = { field ->
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text(stringResource(R.string.library_search_placeholder), style = EditorialType.body.copy(fontSize = 15.sp),
+                        color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    field()
+                }
+            }
+        )
+        LibrarySearchFields(fields, onFieldsChange)
+    }
 }
 
 /** A menu stays anchored to its own control; labels can wrap with system font scaling. */
