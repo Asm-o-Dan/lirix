@@ -39,16 +39,16 @@ Both APKs share the application ID and signing configuration. Choose a variant o
 | | Private (recommended) | Compact |
 |---|---|---|
 | Asset | `lirix-vVERSION-private.apk` | `lirix-vVERSION-compact.apk` |
-| Translation engine | OPUS-MT, pinned ONNX Runtime Android 1.23.2 | Google Translate through ML Kit |
-| Model storage, separate from APK | About 234 MB per EN→RU or RU→EN direction | About 30 MB per required language |
-| SDK diagnostics | No engine telemetry in this pinned Android runtime | ML Kit may send Google performance/usage diagnostics at app startup, even with the translation toggle off |
-| Lyrics processing | On device | On device; input/output text is not sent to Google for translation |
+| Translation engine | Firefox Translations models, run by Lirix itself | Google Translate through ML Kit |
+| Language download, separate from APK | 12–34 MB per language, two for pairs without English | About 30 MB per required language |
+| SDK diagnostics | None | ML Kit may send Google performance/usage diagnostics at app startup, even with automatic translation off |
+| Lyrics processing | On device | On device; lyrics are not sent to Google for translation |
 
-Machine translation is optional and follows published-source search. Model downloads require an explicit action and Wi-Fi. Model hosts receive ordinary download requests; private mode does not mean those requests are anonymous. Machine output is approximate and does not replace a human translation. Private machine pairs initially cover EN↔RU; published-source language support is unchanged.
+When no published translation is found, Lirix detects the language of the song and translates it by itself into any of 58 languages. A language is downloaded once: by itself on an unmetered network, after a question on mobile data. The download server receives an ordinary file request and never the lyrics. The result is marked as automatic, is kept apart from human translations and never replaces them; automatic translation can be switched off in “Translation and language”. The Windows app uses the same engine as the private build.
 
 Updates retain the current variant and reject opposite/unknown variant metadata. To switch variants, explicitly install the other correctly signed APK over the existing app; do not uninstall. The same package/signature preserves the data directory by design, but physical replacement acceptance is still pending. Older app updaters that expect a single APK will skip dual-APK releases; the first transition requires manual installation.
 
-Google Translate powers translation in the compact build: [ML Kit privacy](https://developers.google.com/ml-kit/terms#privacy), [translation usage guidelines](https://developers.google.com/ml-kit/language/translation/translation-terms), [full translation disclaimer](https://docs.cloud.google.com/translate/attribution#disclaimer). The private build uses [OPUS-MT](https://opus.nlpl.eu/Opus-MT/) and follows the [version-specific ORT privacy contract](https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/docs/Privacy.md). Upgrading that runtime requires a new privacy review.
+Google Translate powers translation in the compact build: [ML Kit privacy](https://developers.google.com/ml-kit/terms#privacy), [translation usage guidelines](https://developers.google.com/ml-kit/language/translation/translation-terms), [full translation disclaimer](https://docs.cloud.google.com/translate/attribution#disclaimer). The private and Windows builds use [Firefox Translations](https://github.com/mozilla/translations) models (MPL-2.0) and the [fastText language identification model](https://fasttext.cc/docs/en/language-identification.html) (CC BY-SA 3.0).
 
 ---
 
@@ -131,7 +131,7 @@ Lirix is licensed under the [GNU General Public License v3.0](LICENSE).
 
 ## Song translations / Переводы песен
 
-Automatic translation discovery supports Russian, English, Spanish, Portuguese and Chinese through Amalgama and LyricsTranslate. Saved translations remain available offline.
+Published translations are looked up for the chosen language: Amalgama and Lyrsense for Russian, Rustoeng for English, LyricsTranslate for these and other languages. Saved translations remain available offline. Without a published translation Lirix translates the song itself.
 
 Additional public sources extend the existing LRCLIB, AmDm and MyChords fallbacks on Android and desktop:
 

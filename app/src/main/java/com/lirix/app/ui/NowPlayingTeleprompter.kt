@@ -30,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +76,8 @@ import com.lirix.app.translations.SongTranslationProviders
 import com.lirix.app.translations.TranslationPanel
 import com.lirix.app.translations.TranslationReadingStyle
 import com.lirix.app.translations.TranslationRuntime
+import com.lirix.app.translations.rememberQuietMachineTranslation
+import com.lirix.app.ui.i18n.LirixStrings
 import com.lirix.app.ui.components.EmptyPlayerStateView
 import com.lirix.app.ui.components.LookupRetryStatus
 import com.lirix.app.ui.components.MatteEasing
@@ -217,26 +220,40 @@ internal fun RenderTeleprompterContent(
                     val timestamps = remember(effectiveSynced) {
                         parseLrcLinesStrict(effectiveSynced.orEmpty()).map { it.timestampMs }
                     }
-                    val shownTranslation = translation.takeIf { translationView != 0 }
-                    val translations = rememberKaraokeTranslations(effectiveSynced.orEmpty(), shownTranslation)
-                    PlaybackClockContent(playbackClock, lyricTimestamps = timestamps) { playbackPositionMs ->
-                        HighFidelityKaraokePlayer(
-                            lrcText = effectiveSynced,
-                            plainText = effectivePlain,
-                            playbackPositionMs = playbackPositionMs,
-                            isPlaying = isPlaying,
-                            onSeekTo = onSeekTo,
-                            onStartTapSync = onStartTapSync,
-                            fontScale = fontScale,
-                            isLandscape = isLandscape,
-                            canSeek = canSeek,
-                            isReducedMotion = isReducedMotion,
-                            romanizationMode = romanizationMode,
-                            readingResults = readingResults,
-                            onDoubleTap = onToggleFocusMode,
-                            translations = translations,
-                            modifier = Modifier.fillMaxSize()
+                    val machine = automaticTranslations?.let { automatic ->
+                        rememberQuietMachineTranslation(
+                            TranslationRuntime.get(LocalContext.current), automatic, currentTrack.trackKey, currentTrack.title, currentTrack.artist,
+                            original = effectivePlain ?: remember(effectiveSynced) { parseLrcLinesStrict(effectiveSynced.orEmpty()).joinToString("\n") { it.text } },
+                            hasHumanDocument = translation != null, visible = translationView != 0
                         )
+                    }
+                    val shownTranslation = (translation ?: machine?.document).takeIf { translationView != 0 }
+                    val translations = rememberKaraokeTranslations(effectiveSynced.orEmpty(), shownTranslation)
+                    Column(Modifier.fillMaxSize()) {
+                        if (onOpenText != null && machine?.needsReader == true) TextButton(onClick = onOpenText, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(LirixStrings.message("Чтобы перевести песню, Lirix нужно ваше решение"))
+                        }
+                        Box(Modifier.weight(1f)) {
+                            PlaybackClockContent(playbackClock, lyricTimestamps = timestamps) { playbackPositionMs ->
+                                HighFidelityKaraokePlayer(
+                                    lrcText = effectiveSynced,
+                                    plainText = effectivePlain,
+                                    playbackPositionMs = playbackPositionMs,
+                                    isPlaying = isPlaying,
+                                    onSeekTo = onSeekTo,
+                                    onStartTapSync = onStartTapSync,
+                                    fontScale = fontScale,
+                                    isLandscape = isLandscape,
+                                    canSeek = canSeek,
+                                    isReducedMotion = isReducedMotion,
+                                    romanizationMode = romanizationMode,
+                                    readingResults = readingResults,
+                                    onDoubleTap = onToggleFocusMode,
+                                    translations = translations,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                     }
                 } else if (hasPlain && onOpenText != null) {
                     EmptyPlayerStateView(
@@ -285,7 +302,7 @@ internal fun RenderTeleprompterContent(
                 val context = LocalContext.current
                 val database = remember(context) { AppDatabase.getInstance(context) }
                 val provider = remember { SongTranslationProviders() }
-                val machineFallback = remember(context) { TranslationRuntime.create(context) }
+                val machineFallback = remember(context) { TranslationRuntime.get(context) }
                 Column(Modifier.fillMaxSize().fadingEdges(bottom = 0.08f)) {
                     TranslationPanel(
                         currentTrack.trackKey,
@@ -304,7 +321,7 @@ internal fun RenderTeleprompterContent(
                         settingsExpanded = showTranslationSettings,
                         onDismissSettings = onDismissTranslationSettings,
                         machineFallback = machineFallback,
-                        machineAttribution = { TranslationRuntime.Attribution() },
+                        machineAttribution = { TranslationRuntime.Attribution(it) },
                         originalLineContent = if (romanizationMode == RomanizationDisplayMode.ORIGINAL_ONLY) null else { raw ->
                             RomanizedKaraokeLine(
                                 raw,

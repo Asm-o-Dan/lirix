@@ -1,48 +1,139 @@
 package com.lirix.app.translations
 
+import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 data class MachineDownloadProgress(val received: Long, val total: Long)
 
 data class MachineTranslationRequest(
-    val trackKey: String, val title: String, val artist: String,
-    val original: String, val targetLanguage: String
+    val title: String, val artist: String, val original: String, val targetLanguage: String,
+    /** Chosen by the user for this song; null leaves it to be detected. */
+    val sourceLanguage: String? = null
 )
 
 sealed interface MachineTranslationResult {
-    data class Translated(val document: SongTranslation) : MachineTranslationResult
-    data class ModelRequired(val sourceLanguage: String) : MachineTranslationResult
-    data class UnsupportedPair(val source: String, val target: String) : MachineTranslationResult
+    data class Translated(val document: SongTranslation, val sourceLanguage: String?) : MachineTranslationResult
+    /** The language is not on the device yet and the network is metered: the user decides. */
+    data class DownloadNeeded(val sourceLanguage: String, val bytes: Long) : MachineTranslationResult
+    /** Only the online service can do it, and the user has not allowed sending the words yet. */
+    data class OnlineConsentNeeded(val sourceLanguage: String?) : MachineTranslationResult
+    data class Unsupported(val sourceLanguage: String) : MachineTranslationResult
     data object SameLanguage : MachineTranslationResult
     data object UnknownLanguage : MachineTranslationResult
+    data object NoConnection : MachineTranslationResult
+    data object NoSpace : MachineTranslationResult
 }
 
-data class MachineTranslationEngineInfo(
-    val name: String, val version: String, val downloadHint: String, val notice: String,
-    val helpUrl: String, val diagnostics: Boolean
-) {
-    companion object {
-        val Compact = MachineTranslationEngineInfo("Google Translate", "mlkit-translate-17.0.3/lines-v1",
-            "Нужны языковые модели: около 30 МБ на язык. Загрузка только по Wi-Fi.",
-            "Компактная сборка содержит ML Kit. SDK может отправлять Google диагностику при запуске приложения, даже если машинный перевод выключен. Тексты и результаты обрабатываются на устройстве.",
-            "https://developers.google.com/ml-kit/terms#privacy", true)
-        val Private = MachineTranslationEngineInfo("OPUS-MT", "opus-mt-32a5add3/spm-0.2.0/ort-1.23.2/v1",
-            "Пакет EN→RU или RU→EN: около 234 МБ на направление. Загрузка только по Wi-Fi.",
-            "Приватная сборка: локальный движок без SDK-телеметрии. После загрузки пакета текст переводится без сети. Пока доступны EN→RU и RU→EN.",
-            "https://opus.nlpl.eu/Opus-MT/", false)
-    }
-}
+/** Texts a third-party engine obliges the app to show. Null when nothing is required. */
+data class MachineTranslationNotice(val text: String, val links: List<Pair<String, String>>)
 
 /** Optional platform capability; results never enter the published/manual translation DAO. */
 interface MachineTranslationFallback {
-    val engineInfo: MachineTranslationEngineInfo get() = MachineTranslationEngineInfo.Compact
-    val downloadProgress: StateFlow<MachineDownloadProgress?>? get() = null
     val enabled: StateFlow<Boolean>
     fun setEnabled(value: Boolean)
-    suspend fun translate(request: MachineTranslationRequest, downloadModels: Boolean = false): MachineTranslationResult
+    suspend fun translate(request: MachineTranslationRequest, allowDownload: Boolean = false): MachineTranslationResult
+
+    val downloadProgress: StateFlow<MachineDownloadProgress?>? get() = null
+    val notice: MachineTranslationNotice? get() = null
+
+    /** Null when this build has no online service. */
+    val onlineAllowed: StateFlow<Boolean>? get() = null
+    fun setOnlineAllowed(value: Boolean) = Unit
+
+    /** Track key to the language chosen by the user. */
+    val sourceLanguages: StateFlow<Map<String, String>> get() = NoSourceLanguages
+    fun setSourceLanguage(trackKey: String, language: String?) = Unit
+    fun languageName(language: String): String = TranslationLanguages.labels[language] ?: language
+
+    suspend fun storedBytes(): Long = 0
+    suspend fun clearStorage() = Unit
 }
 
+private val NoSourceLanguages: StateFlow<Map<String, String>> = MutableStateFlow(emptyMap())
+
+/** A person's translation always wins; possible matches are replaced only when the user asks. */
 internal fun machineFallbackAllowed(
     state: AutomaticTranslationState?, enabled: Boolean, hasHumanDocument: Boolean,
-    hasPreview: Boolean, original: String
-): Boolean = enabled && state == AutomaticTranslationState.Missing && !hasHumanDocument && !hasPreview && original.isNotBlank()
+    hasPreview: Boolean, insteadOfCandidates: Boolean = false
+): Boolean = enabled && !hasHumanDocument && !hasPreview && when (state) {
+    AutomaticTranslationState.Missing, is AutomaticTranslationState.Failed -> true
+    is AutomaticTranslationState.Candidates -> insteadOfCandidates
+    else -> false
+}
+
+/** Runs the fallback while it is allowed and forgets the result as soon as the request changes. */
+@Stable
+class MachineTranslationState internal constructor() {
+    var result by mutableStateOf<MachineTranslationResult?>(null)
+        internal set
+    var busy by mutableStateOf(false)
+        internal set
+    var failed by mutableStateOf(false)
+        internal set
+    internal var attempt by mutableIntStateOf(0)
+    internal var downloadRequested = false
+
+    val document: SongTranslation? get() = (result as? MachineTranslationResult.Translated)?.document
+
+    /** The language found for the song, once known. */
+    val sourceLanguage: String? get() = when (val known = result) {
+        is MachineTranslationResult.Translated -> known.sourceLanguage
+        is MachineTranslationResult.DownloadNeeded -> known.sourceLanguage
+        is MachineTranslationResult.OnlineConsentNeeded -> known.sourceLanguage
+        is MachineTranslationResult.Unsupported -> known.sourceLanguage
+        else -> null
+    }
+
+    /** Nothing happens until the user answers a question. */
+    val needsReader: Boolean get() = result is MachineTranslationResult.DownloadNeeded || result is MachineTranslationResult.OnlineConsentNeeded
+
+    fun retry(download: Boolean = false) {
+        downloadRequested = download
+        attempt++
+    }
+}
+
+@Composable
+fun rememberMachineTranslation(fallback: MachineTranslationFallback?, request: MachineTranslationRequest, allowed: Boolean): MachineTranslationState {
+    val state = remember(fallback, request) { MachineTranslationState() }
+    LaunchedEffect(state, allowed, state.attempt) {
+        state.result = null
+        state.failed = false
+        if (!allowed || fallback == null) return@LaunchedEffect
+        state.busy = true
+        val download = state.downloadRequested
+        state.downloadRequested = false
+        try {
+            val result = fallback.translate(request, download)
+            currentCoroutineContext().ensureActive()
+            state.result = result
+        } catch (_: TimeoutCancellationException) { state.failed = true }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { state.failed = true }
+        finally { state.busy = false }
+    }
+    return state
+}
+
+/** The automatic translation for a view without controls of its own, such as the karaoke. */
+@Composable
+fun rememberQuietMachineTranslation(
+    fallback: MachineTranslationFallback, automatic: AutomaticSongTranslations, trackKey: String,
+    title: String, artist: String, original: String, hasHumanDocument: Boolean, visible: Boolean
+): MachineTranslationState {
+    val language by automatic.language.collectAsState()
+    val states by automatic.states.collectAsState()
+    val enabled by fallback.enabled.collectAsState()
+    val sources by fallback.sourceLanguages.collectAsState()
+    val request = remember(title, artist, original, language, sources[trackKey]) {
+        MachineTranslationRequest(title, artist, original, language, sources[trackKey])
+    }
+    val allowed = visible && title.isNotBlank() && original.isNotBlank() &&
+        machineFallbackAllowed(states[automatic.stateKey(trackKey, language)], enabled, hasHumanDocument, hasPreview = false)
+    return rememberMachineTranslation(fallback, request, allowed)
+}

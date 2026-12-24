@@ -54,6 +54,7 @@ fun main() = application {
     val lyricsService = remember { DesktopLyricsService(coroutineScope, repository) }
     val translationProvider = remember { com.lirix.app.translations.SongTranslationProviders() }
     val automaticTranslations = remember { com.lirix.app.translations.AutomaticSongTranslations(database.songTranslationDao(), translationProvider::find, preferences = com.lirix.app.platform.JvmTranslationLanguagePreferences(), searchLanguage = translationProvider::findLanguage) }
+    val machineTranslations = remember { com.lirix.app.desktop.translations.DesktopTranslationRuntime.create() }
     val metadataSettings = remember { com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings() }
     val metadataCoordinator = remember { com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator.create(database.trackMetadataDao(), metadataSettings) }
 
@@ -227,7 +228,7 @@ fun main() = application {
                             selectedTheme, themeStore::setTheme, isHudVisible, { isHudVisible = !isHudVisible },
                             hudSettings, hudStore::update, { hudStore.update(hudSettings.copy(locked = false)); isHudVisible = true },
                             { isCompactMode = true }, audioLevels, helpVisible, { helpVisible = it }, hotkeyFailures, drafts, automaticTranslations,
-                            metadataSettings, metadataCoordinator)
+                            metadataSettings, metadataCoordinator, machineTranslations = machineTranslations)
                     }
                 }
             }

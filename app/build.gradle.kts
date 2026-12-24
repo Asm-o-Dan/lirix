@@ -17,7 +17,7 @@ android {
             manifestPlaceholders["translationVariant"] = "private"
             externalNativeBuild.cmake {
                 arguments += "-DLIRIX_PRIVATE=ON"
-                targets += "lirix_sentencepiece"
+                targets += "lirix_translate"
             }
         }
         create("compact") {
@@ -160,18 +160,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
-    // On-device translation; language models are downloaded separately after opt-in.
+    // On-device translation; languages are downloaded separately, when a song needs them.
     "compactImplementation"("com.google.mlkit:translate:17.0.3")
-    "compactImplementation"("com.google.mlkit:language-id:17.0.6")
-
-    "privateImplementation"("com.microsoft.onnxruntime:onnxruntime-android:1.23.2") {
-        version { strictly("1.23.2") }
-    }
-    "privateImplementation"("com.optimaize.languagedetector:language-detector:0.6") {
-        exclude(group = "com.intellij", module = "annotations")
-    }
-    // Full Guava supplies the same interface; keep AndroidX's extraction artifact empty.
-    "privateImplementation"("com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava")
+    // Language packs are served zstd-compressed.
+    "privateImplementation"("com.github.luben:zstd-jni:1.5.7-6@aar")
 
     // Logging
     implementation(libs.timber)

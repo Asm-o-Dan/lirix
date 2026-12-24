@@ -19,7 +19,7 @@ class LyricsTranslateProvider(private val openConnection: (URI) -> HttpURLConnec
     companion object {
         const val MAX_BYTES = 2_000_000
         private const val SEARCH = "https://lyricstranslate.com/en/songs"
-        private val names = mapOf("ru" to "Russian", "en" to "English", "es" to "Spanish", "pt" to "Portuguese", "zh" to "Chinese")
+        private val names = LyricsTranslateParser.languages.entries.associate { (name, code) -> code to name }
         private fun validateUrl(input: String): String {
             val uri = URI(input)
             require(uri.scheme == "https" && uri.host in setOf("lyricstranslate.com", "www.lyricstranslate.com") && uri.port == -1 && uri.rawUserInfo == null && uri.rawFragment == null) { "Недопустимый адрес LyricsTranslate" }
@@ -96,8 +96,7 @@ class LyricsTranslateProvider(private val openConnection: (URI) -> HttpURLConnec
         return LyricsTranslateParser.parse(page.bytes, page.url, language)
     }
     suspend fun find(title: String, artist: String, language: String, refresh: Boolean = false): TranslationSearchResult = gate.withLock {
-        require(language in names)
-        if (title.isBlank() || artist.isBlank()) return@withLock TranslationSearchResult.Missing
+        if (language !in names || title.isBlank() || artist.isBlank()) return@withLock TranslationSearchResult.Missing
         check(System.currentTimeMillis() >= blockedUntil) { "LyricsTranslate временно ограничил запросы. Повторите позже." }
         try {
             val page = readPage(SEARCH)
@@ -105,8 +104,9 @@ class LyricsTranslateProvider(private val openConnection: (URI) -> HttpURLConnec
             val form = dom.selectFirst("#lyricstranslatesearch-searchsong-form") ?: error("Изменился формат поиска LyricsTranslate")
             require(form.attr("method").equals("post", true) && URI(page.url).resolve(form.attr("action")).toString() == SEARCH) { "Изменился адрес формы поиска" }
             // Brackets in the actual HTML field name must not be interpreted as CSS syntax.
-            val option = form.select("select").firstOrNull { it.attr("name") == "formtree[ltsearchtranslationlanguage][]" }
-                ?.select("option")?.firstOrNull { it.text().trim() == names[language] } ?: error("Источник не поддерживает выбранный язык")
+            val options = form.select("select").firstOrNull { it.attr("name") == "formtree[ltsearchtranslationlanguage][]" }
+                ?.select("option") ?: error("Изменился формат поиска LyricsTranslate")
+            val option = options.firstOrNull { it.text().trim() == names[language] } ?: return@withLock TranslationSearchResult.Missing
             val values = linkedMapOf<String, String>()
             form.select("input[type=hidden]").filter { it.attr("name") in setOf("form_build_id", "form_id", "order") }.forEach { values[it.attr("name")] = it.attr("value") }
             values["formtree[ltsearchtextsong]"] = TranslationMetadata.title(title, artist)

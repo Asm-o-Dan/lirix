@@ -132,7 +132,7 @@ class MultilingualTranslationTest {
     @Test fun liveMetadataOnlySearchAndLoadAllTargetLanguages() = runBlocking {
         assumeTrue(System.getenv("LIRIX_TRANSLATIONS_LIVE") == "1")
         val provider = LyricsTranslateProvider()
-        for (language in TranslationLanguages.labels.keys) {
+        for (language in TranslationLanguages.published) {
             val result = provider.find("Dernière danse", "Indila", language)
             val document = when (result) {
                 is TranslationSearchResult.Found -> result.document

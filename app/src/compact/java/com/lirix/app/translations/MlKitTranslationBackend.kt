@@ -3,59 +3,77 @@ package com.lirix.app.translations
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
-import com.google.mlkit.nl.languageid.LanguageIdentification
-import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Only this adapter knows ML Kit. SDK tasks can outlive coroutine cancellation. */
-internal class MlKitTranslationBackend : MachineTranslationBackend {
-    override suspend fun identify(text: String): String? {
-        val client = LanguageIdentification.getClient(LanguageIdentificationOptions.Builder().setConfidenceThreshold(.5f).build())
-        val task = client.identifyLanguage(text.take(8_000))
-        return try {
-            val code = task.awaitResult()
-            if (code == "und") null else TranslateLanguage.fromLanguageTag(code)
-        } finally {
-            if (task.isComplete) client.close() else task.addOnCompleteListener { client.close() }
-        }
+internal class MlKitTranslationBackend : OnDeviceTranslator {
+    private val manager get() = RemoteModelManager.getInstance()
+
+    /** ML Kit reports no progress. */
+    override val downloadProgress: StateFlow<MachineDownloadProgress?>? = null
+
+    override fun version(source: String, target: String): String? {
+        // The models write simplified characters only, yet read both kinds.
+        if (target == "zh-Hant") return null
+        val from = code(source) ?: return null
+        val to = code(target) ?: return null
+        return "mlkit-translate-17.0.3/lines-v2:$from-$to".takeIf { from != to }
     }
-    override suspend fun modelsAvailable(source: String, target: String): Boolean {
-        val installed = RemoteModelManager.getInstance().getDownloadedModels(TranslateRemoteModel::class.java).awaitResult().map { it.language }.toSet()
-        return (setOf(source, target) - "en").all { it in installed }
-    }
-    override suspend fun download(source: String, target: String) {
-        val manager = RemoteModelManager.getInstance()
-        for (language in setOf(source, target) - "en") {
+
+    override suspend fun missingBytes(source: String, target: String): Long =
+        missing(source, target).size * MODEL_BYTES
+
+    override suspend fun download(source: String, target: String, allowMetered: Boolean) {
+        val conditions = DownloadConditions.Builder().apply { if (!allowMetered) requireWifi() }.build()
+        for (language in missing(source, target)) {
             currentCoroutineContext().ensureActive()
-            manager.download(TranslateRemoteModel.Builder(language).build(), DownloadConditions.Builder().requireWifi().build()).awaitResult()
+            manager.download(TranslateRemoteModel.Builder(language).build(), conditions).awaitResult()
         }
     }
-    override suspend fun translate(lines: List<String>, source: String, target: String): List<String> {
-        val client = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build())
+
+    override suspend fun translate(lines: List<String>, source: String, target: String): List<String?> {
+        val client = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(code(source)!!).setTargetLanguage(code(target)!!).build())
         var pending: Task<String>? = null
         val repeated = mutableMapOf<String, String>()
         return try {
             lines.map { line ->
                 currentCoroutineContext().ensureActive()
-                if (line.isBlank()) "" else repeated[line] ?: run {
-                    val task = client.translate(line)
-                    pending = task
-                    task.awaitResult().also { require(it.isNotBlank()); repeated[line] = it }
-                }
+                repeated.getOrPut(line) { client.translate(line).also { pending = it }.awaitResult() }.ifBlank { null }
             }
         } finally {
             val task = pending
             if (task == null || task.isComplete) client.close() else task.addOnCompleteListener { client.close() }
         }
     }
+
+    override suspend fun storedBytes(): Long = (installed() - TranslateLanguage.ENGLISH).size * MODEL_BYTES
+
+    override suspend fun clear() {
+        for (language in installed() - TranslateLanguage.ENGLISH) manager.deleteDownloadedModel(TranslateRemoteModel.Builder(language).build()).awaitResult()
+    }
+
+    private suspend fun installed(): Set<String> =
+        manager.getDownloadedModels(TranslateRemoteModel::class.java).awaitResult().map { it.language }.toSet()
+
+    private suspend fun missing(source: String, target: String): Set<String> =
+        setOf(code(source)!!, code(target)!!) - TranslateLanguage.ENGLISH - installed()
+
+    private fun code(language: String): String? = TranslateLanguage.fromLanguageTag(when (language) {
+        "nb" -> "no"
+        "zh-Hant" -> "zh"
+        else -> language
+    })
+
+    private companion object { const val MODEL_BYTES = 30_000_000L }
 }
 
 private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->

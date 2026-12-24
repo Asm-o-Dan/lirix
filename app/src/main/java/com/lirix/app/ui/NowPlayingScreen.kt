@@ -538,7 +538,7 @@ fun NowPlayingScreen(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val show = translationView == 0
         showTranslation(if (show) prefs.getInt("translation_view_shown", 2) else 0)
-        if (show && translation == null) scope.launch {
+        if (show && translation == null && !com.lirix.app.translations.TranslationRuntime.get(context).enabled.value) scope.launch {
             // Nothing to show yet: say so and lead to the place where a translation can be chosen.
             val result = snackbarHostState.showSnackbar(
                 context.getString(R.string.player_translation_missing),

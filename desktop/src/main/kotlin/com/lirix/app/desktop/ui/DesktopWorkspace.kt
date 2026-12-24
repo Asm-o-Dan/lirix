@@ -50,7 +50,8 @@ fun DesktopWorkspace(
     automaticTranslations: com.lirix.app.translations.AutomaticSongTranslations? = null,
     metadataSettings: com.lirix.app.desktop.metadata.DesktopTrackMetadataSettings? = null,
     metadataCoordinator: com.lirix.app.desktop.metadata.DesktopTrackMetadataCoordinator? = null,
-    rulesHubControllerFactory: ((CoroutineScope) -> com.lirix.app.desktop.hub.DesktopRulesHubController)? = null
+    rulesHubControllerFactory: ((CoroutineScope) -> com.lirix.app.desktop.hub.DesktopRulesHubController)? = null,
+    machineTranslations: com.lirix.app.translations.MachineTranslationFallback? = null
 ) {
     val languagePreferences = remember { com.lirix.app.desktop.i18n.DesktopLanguageSettings.preferences }
     var languageDialog by remember { mutableStateOf(false) }
@@ -166,6 +167,7 @@ fun DesktopWorkspace(
                             com.lirix.app.translations.TranslationPanel(track.trackKey, "${track.artist} — ${track.title}",
                                 com.lirix.app.desktop.ui.components.desktopPlainLyrics(lyrics), repository.database.songTranslationDao(), translationProvider::load,
                                 automatic = automaticTranslations, title = track.title, artist = track.artist,
+                                machineFallback = machineTranslations,
                                 scrollAnchor = scrollAnchor)
                         } })
                 }
@@ -218,7 +220,8 @@ fun DesktopWorkspace(
     translationTrack?.let { track -> DesktopFeatureDialog(com.lirix.app.ui.i18n.LirixStrings.message("Перевод — {0}", track.title), { translationTrack = null }) {
         com.lirix.app.translations.TranslationPanel(track.trackKey, "${track.artist} — ${track.title}",
             track.plainLyrics ?: track.syncedLyrics?.let { com.lirix.app.feature.lyrics.LrcSyncEngine.parseLrcLinesStrict(it).joinToString("\n") { line -> line.text } }.orEmpty(),
-            repository.database.songTranslationDao(), translationProvider::load, Modifier.weight(1f), automaticTranslations, track.title, track.artist)
+            repository.database.songTranslationDao(), translationProvider::load, Modifier.weight(1f), automaticTranslations, track.title, track.artist,
+            machineFallback = machineTranslations)
         TextButton(onClick = { translationTrack = null }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Закрыть")) }
     } }
     if (helpVisible) DesktopHotkeyHelp(hotkeyFailures) { onHelp(false) }

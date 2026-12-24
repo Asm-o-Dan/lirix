@@ -230,7 +230,7 @@ internal fun TeachAutoDetectPreviewSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val activeLang = TranslationLanguages.validated(targetLanguage)
-                    TranslationLanguages.labels.forEach { (code, label) ->
+                    TranslationLanguages.shortList(activeLang).forEach { (code, label) ->
                         FilterChip(
                             selected = code == activeLang,
                             onClick = { if (!isSaving) onTargetLanguageSelected(code) },

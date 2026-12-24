@@ -1,0 +1,7 @@
+lid.176.ftz — language identification model of fastText, © Facebook, Inc., CC BY-SA 3.0
+https://fasttext.cc/docs/en/language-identification.html
+Unmodified, SHA-256 8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83
+
+language_packs.json — addresses and checksums of Firefox Translations models, © Mozilla and contributors, MPL-2.0
+https://github.com/mozilla/translations
+The models are downloaded on demand and are not part of the application.

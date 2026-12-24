@@ -18,6 +18,8 @@ dependencies {
     implementation(libs.sqlite.bundled)
     implementation("org.jsoup:jsoup:1.23.2")
     implementation("com.google.zxing:core:3.5.3")
+    // Language packs are served zstd-compressed.
+    implementation("com.github.luben:zstd-jni:1.5.7-6:win_amd64")
     testImplementation(libs.junit)
 }
 

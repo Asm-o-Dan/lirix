@@ -82,6 +82,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Language detection and the pack catalogue; the desktop target takes them from the source set itself.
+    sourceSets["main"].resources.srcDir("src/jvmShared/resources")
+
     // Fonts of the interface; the desktop client carries its copies in desktopMain/resources.
     sourceSets["main"].res.srcDirs("src/androidMain/res")
 

@@ -16,8 +16,9 @@ class AndroidBackupPolicyTest {
     // Track-data consent and the personal Last.fm key stay on this device: a restore must not switch network lookups on.
     // LRC Hub opt-in, address and signing key likewise: a restore must not opt in or copy the pseudonymous key.
     // Rules Hub anti-rollback watermark stays on this device: restoring an old backup must not lower generatedAt.
+    // Consent to send the words of a song for translation: a restore must not give it.
     private val devicePrefs = setOf("lirix_trusted_devices", "lirix_device_addrs", "updates", "lirix_track_metadata",
-        "lirix_lrc_hub", "lirix_lrc_hub_identity", "lirix_rules_hub")
+        "lirix_lrc_hub", "lirix_lrc_hub_identity", "lirix_rules_hub", "lirix_translation_device")
 
     private fun xml(path: String): Element = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true

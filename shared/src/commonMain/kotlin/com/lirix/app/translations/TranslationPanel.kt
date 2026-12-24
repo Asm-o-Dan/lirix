@@ -45,12 +45,11 @@ fun TranslationPanel(trackKey: String, trackLabel: String, original: String, dao
                      automatic: AutomaticSongTranslations? = null, title: String = "", artist: String = "",
                      compact: Boolean = false, settingsExpanded: Boolean = false, onDismissSettings: () -> Unit = {},
                      machineFallback: MachineTranslationFallback? = null,
-                     machineAttribution: (@Composable () -> Unit)? = null,
+                     machineAttribution: (@Composable (SongTranslation) -> Unit)? = null,
                      originalLineContent: (@Composable (String) -> Unit)? = null,
                      scrollAnchor: KaraokeLineAnchor? = null,
                      viewMode: Int? = null, onViewModeChange: (Int) -> Unit = {},
                      readingStyle: TranslationReadingStyle? = null) {
-    require(machineFallback == null || machineAttribution != null)
     var localSettings by remember(trackKey) { mutableStateOf(false) }
     val language = automatic?.language?.collectAsState()?.value ?: "ru"
     key(trackKey, language) { TranslationPanelContent(trackKey, trackLabel, original, dao, load, modifier, automatic, title, artist, language, compact, settingsExpanded || localSettings, { localSettings = false; onDismissSettings() }, { localSettings = true }, machineFallback, machineAttribution, originalLineContent, scrollAnchor, viewMode, onViewModeChange, readingStyle) }
@@ -62,7 +61,7 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                                     load: suspend (String) -> SongTranslation, modifier: Modifier,
                                     automatic: AutomaticSongTranslations?, title: String, artist: String, language: String,
                                     compact: Boolean, settingsExpanded: Boolean, onDismissSettings: () -> Unit, onOpenSettings: () -> Unit,
-                                    machineFallback: MachineTranslationFallback?, machineAttribution: (@Composable () -> Unit)?,
+                                    machineFallback: MachineTranslationFallback?, machineAttribution: (@Composable (SongTranslation) -> Unit)?,
                                     originalLineContent: (@Composable (String) -> Unit)?,
                                     scrollAnchor: KaraokeLineAnchor? = null,
                                     viewMode: Int?, onViewModeChange: (Int) -> Unit,
@@ -96,6 +95,9 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
     var retryAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val snackbar = remember { SnackbarHostState() }
     var languageMenu by remember { mutableStateOf(false) }
+    var sourceLanguageMenu by remember { mutableStateOf(false) }
+    var machineSettings by remember { mutableStateOf(false) }
+    var insteadOfCandidates by remember { mutableStateOf(false) }
     var showAttribution by remember { mutableStateOf(false) }
     val autoState = automatic?.states?.collectAsState()?.value?.get(automatic.stateKey(trackKey, language))
     LaunchedEffect(automatic, trackKey, title, artist) { automatic?.resolve(trackKey, title, artist, language = language) }
@@ -111,35 +113,17 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
     }
     val entity = saved.firstOrNull { it.sourceUrl == selectedUrl } ?: saved.firstOrNull()
     val cached = remember(entity) { entity?.let { runCatching { TranslationDocuments.decode(it.documentJson) }.getOrNull() } }
-    val modelDownload = machineFallback?.downloadProgress?.collectAsState()?.value
     val machineEnabled = machineFallback?.enabled?.collectAsState()?.value ?: false
-    val machineRequest = remember(trackKey, title, artist, original, language) {
-        MachineTranslationRequest(trackKey, title, artist, original, language)
+    val sourceLanguage = machineFallback?.sourceLanguages?.collectAsState()?.value?.get(trackKey)
+    val machineRequest = remember(title, artist, original, language, sourceLanguage) {
+        MachineTranslationRequest(title, artist, original, language, sourceLanguage)
     }
-    var machineResult by remember(machineRequest) { mutableStateOf<MachineTranslationResult?>(null) }
-    var machineBusy by remember(machineRequest) { mutableStateOf(false) }
-    var machineError by remember(machineRequest) { mutableStateOf(false) }
-    var machineRetry by remember(machineRequest) { mutableIntStateOf(0) }
-    var downloadRequested by remember(machineRequest) { mutableStateOf(false) }
-    val useMachine = machineFallbackAllowed(autoState, machineEnabled, !savedLoaded || saved.isNotEmpty(), preview != null, original)
-    LaunchedEffect(machineRequest, useMachine, machineRetry) {
-        machineResult = null; machineError = false
-        if (!useMachine) downloadRequested = false
-        if (useMachine && machineFallback != null) {
-            machineBusy = true
-            val download = downloadRequested
-            downloadRequested = false
-            try {
-                val result = machineFallback.translate(machineRequest, download)
-                currentCoroutineContext().ensureActive()
-                machineResult = result
-            } catch (e: TimeoutCancellationException) { machineError = true }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { machineError = true }
-            finally { machineBusy = false }
-        }
-    }
-    val machineDocument = if (useMachine) (machineResult as? MachineTranslationResult.Translated)?.document else null
+    val hasHumanDocument = !savedLoaded || saved.isNotEmpty()
+    // The automatic translation takes the place of a missing one and works only while it is looked at.
+    val machineTurn = machineFallbackAllowed(autoState, machineEnabled, hasHumanDocument, preview != null, insteadOfCandidates)
+    val useMachine = machineTurn && mode != 0 && original.isNotBlank() && title.isNotBlank()
+    val machine = rememberMachineTranslation(machineFallback, machineRequest, useMachine)
+    val machineDocument = machine.document?.takeIf { useMachine }
     val document = preview ?: cached ?: machineDocument
     fun importPreview() {
         if (busy || input.isBlank()) return
@@ -244,14 +228,6 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                     modifier = Modifier.semantics { contentDescription = com.lirix.app.ui.i18n.LirixStrings.message("Выбрать язык перевода") }) {
                     Text("${TranslationLanguages.labels[language]} ▾", maxLines = 1)
                 }
-                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                    TranslationLanguages.labels.forEach { (code, label) ->
-                        DropdownMenuItem(text = { Text(if (code == language) "$label ✓" else label) }, onClick = {
-                            languageMenu = false
-                            automatic.setLanguage(code)
-                        })
-                    }
-                }
             }
             TextButton(enabled = !busy, onClick = { importing = !importing; preview = null; confirmed = false }) {
                 Text(if (importing) com.lirix.app.ui.i18n.LirixStrings.message("Закрыть") else com.lirix.app.ui.i18n.LirixStrings.message("По ссылке"), maxLines = 1)
@@ -277,6 +253,27 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
             }
         }
     }
+    @Composable
+    fun MachineSettings() {
+        if (machineFallback != null) MachineTranslationSettings(machineFallback, trackKey, machine.sourceLanguage, showSong = saved.isEmpty(),
+            onChooseLanguage = { sourceLanguageMenu = true }, onOpenLink = ::openSource, onError = { error = it; retryAction = null })
+    }
+    @Composable
+    fun SearchAgain() {
+        if (automatic != null && saved.isEmpty()) TextButton(
+            enabled = !busy && autoState != AutomaticTranslationState.Searching,
+            onClick = { scope.launch { automatic.resolve(trackKey, title, artist, true, language) } }
+        ) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Искать готовый перевод снова")) }
+    }
+    val languageName: (String) -> String = { machineFallback?.languageName(it) ?: TranslationLanguages.labels[it] ?: it }
+    if (languageMenu && automatic != null) LanguagePickerDialog(com.lirix.app.ui.i18n.LirixStrings.message("Язык перевода"), language, null, languageName,
+        onPick = { code -> languageMenu = false; code?.let(automatic::setLanguage) }, onDismiss = { languageMenu = false })
+    if (sourceLanguageMenu && machineFallback != null) LanguagePickerDialog(com.lirix.app.ui.i18n.LirixStrings.message("Язык песни"), sourceLanguage,
+        com.lirix.app.ui.i18n.LirixStrings.message("Определять автоматически"), languageName,
+        onPick = { code ->
+            sourceLanguageMenu = false
+            runCatching { machineFallback.setSourceLanguage(trackKey, code) }.onFailure { error = com.lirix.app.ui.i18n.LirixStrings.message("Не удалось изменить настройку"); retryAction = null }
+        }, onDismiss = { sourceLanguageMenu = false })
     if (compact && settingsExpanded) {
         ModalBottomSheet(onDismissRequest = onDismissSettings) {
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())
@@ -284,32 +281,9 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(com.lirix.app.ui.i18n.LirixStrings.message("Перевод и язык"), style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
                 Controls()
-                if (machineFallback != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод · {0}", machineFallback.engineInfo.name), modifier = Modifier.weight(1f))
-                        Switch(checked = machineEnabled, onCheckedChange = { value ->
-                            runCatching { machineFallback.setEnabled(value) }.onFailure {
-                                error = com.lirix.app.ui.i18n.LirixStrings.message("Не удалось изменить настройку")
-                            }
-                        }, modifier = Modifier.semantics { contentDescription = com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод · {0}", machineFallback.engineInfo.name) })
-                    }
-                    Text(com.lirix.app.ui.i18n.LirixStrings.message(machineFallback.engineInfo.notice), color = c.textSecondary)
-                    Text(com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод может ошибаться в стихах и идиомах."), color = c.textSecondary)
-                    TextButton(onClick = { openSource(machineFallback.engineInfo.helpUrl) }) {
-                        Text(com.lirix.app.ui.i18n.LirixStrings.message("{0}: справка и условия", machineFallback.engineInfo.name))
-                    }
-                    if (machineFallback.engineInfo.diagnostics) {
-                        Text(com.lirix.app.ui.i18n.LirixStrings.message("Google не предоставляет гарантий точности, надёжности, пригодности для конкретной цели или отсутствия нарушений прав в машинном переводе."), color = c.textSecondary)
-                        TextButton(onClick = { openSource("https://docs.cloud.google.com/translate/attribution#disclaimer") }) {
-                            Text(com.lirix.app.ui.i18n.LirixStrings.message("Отказ Google от гарантий точности перевода"))
-                        }
-                    }
-                }
+                MachineSettings()
                 ImportForm()
-                if (automatic != null && saved.isEmpty()) TextButton(
-                    enabled = !busy && autoState != AutomaticTranslationState.Searching,
-                    onClick = { scope.launch { automatic.resolve(trackKey, title, artist, true, language) } }
-                ) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Искать готовый перевод снова")) }
+                SearchAgain()
                 if (saved.size > 1) {
                     Text(com.lirix.app.ui.i18n.LirixStrings.message("Сохранённые варианты"), color = c.textSecondary)
                     saved.forEach { row ->
@@ -320,7 +294,7 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                         }
                     }
                 }
-                if (document != null) TextButton(onClick = { showAttribution = true }) {
+                if (document != null && document !== machineDocument) TextButton(onClick = { showAttribution = true }) {
                     Text(com.lirix.app.ui.i18n.LirixStrings.message("Об источнике перевода: {0}; {1}", document.sourceName, document.translator))
                 }
                 ErrorFeedback()
@@ -346,8 +320,16 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
     }
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         com.lirix.app.ui.components.MatteSnackbarHost(snackbar)
-        if (!compact) Controls()
-        else if (document != null && viewMode == null) TextButton(onClick = onOpenSettings,
+        if (!compact) {
+            Controls()
+            if (automatic != null && machineFallback != null) TextButton(onClick = { machineSettings = !machineSettings }) {
+                Text(com.lirix.app.ui.i18n.LirixStrings.message(if (machineSettings) "Свернуть автоперевод" else "Автоперевод"))
+            }
+            if (machineSettings) Column(Modifier.widthIn(max = 560.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MachineSettings()
+                SearchAgain()
+            }
+        } else if (document != null && viewMode == null) TextButton(onClick = onOpenSettings,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             val modeLabel = com.lirix.app.ui.i18n.LirixStrings.message(when (mode) {
                 0 -> "Оригинал"
@@ -358,8 +340,8 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                 color = c.textSecondary, style = MaterialTheme.typography.labelLarge)
         }
         if (machineDocument != null && preview == null && cached == null) {
-            Text(com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод"), color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
-            machineAttribution?.invoke()
+            Text(com.lirix.app.ui.i18n.LirixStrings.message("Автоматический перевод"), color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
+            machineAttribution?.invoke(machineDocument)
         }
         val contentScrollState = rememberScrollState()
         var containerRootY by remember { mutableFloatStateOf(Float.NaN) }
@@ -387,13 +369,13 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (document == null && automatic != null && error == null) {
+            if (document == null && automatic != null && error == null && !machineTurn) {
                 when (autoState) {
                     AutomaticTranslationState.Searching -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(com.lirix.app.ui.i18n.LirixStrings.message("Ищем перевод…"), color = c.textSecondary)
                     }
-                    AutomaticTranslationState.Missing -> if (!machineEnabled) Text(com.lirix.app.ui.i18n.LirixStrings.message("Перевод на выбранный язык не найден"), color = c.textSecondary)
+                    AutomaticTranslationState.Missing -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Перевод на выбранный язык не найден"), color = c.textSecondary)
                     is AutomaticTranslationState.Failed -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Поиск перевода: {0}", com.lirix.app.ui.i18n.LirixStrings.message(autoState.message)), color = c.textSecondary)
                     is AutomaticTranslationState.Candidates -> {
                         if (autoState.unavailableSources.isNotEmpty()) Text(
@@ -404,39 +386,15 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                         autoState.values.forEach { candidate ->
                             TextButton(enabled = !busy, onClick = { chooseCandidate(candidate) }) { Text("${candidate.artist} — ${candidate.title}${candidate.translator.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}") }
                         }
+                        if (machineEnabled && original.isNotBlank()) TextButton(enabled = !busy, onClick = { insteadOfCandidates = true }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Ни один не подходит, перевести автоматически")) }
                     }
                     else -> Unit
                 }
                 if (autoState != null && autoState != AutomaticTranslationState.Searching && autoState != AutomaticTranslationState.Ready)
                     TextButton(enabled = !busy, onClick = { scope.launch { automatic.resolve(trackKey, title, artist, true, language) } }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Искать снова")) }
             }
-            if (autoState == AutomaticTranslationState.Missing && machineEnabled && document == null) {
-                when {
-                    original.isBlank() -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Для машинного перевода нужен исходный текст песни"), color = c.textSecondary)
-                    machineBusy -> {
-                        if (modelDownload != null && modelDownload.total > 0) {
-                            LinearProgressIndicator(progress = (modelDownload.received.toFloat() / modelDownload.total).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
-                            Text(com.lirix.app.ui.i18n.LirixStrings.message("Загрузка моделей: {0} / {1} МБ", modelDownload.received / 1_000_000, modelDownload.total / 1_000_000), color = c.textSecondary)
-                        } else {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Text(com.lirix.app.ui.i18n.LirixStrings.message("Переводим с {0}…", machineFallback?.engineInfo?.name.orEmpty()), color = c.textSecondary)
-                        }
-                    }
-                    machineError -> {
-                        Text(com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод не выполнен. Оригинал сохранён."), color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { machineRetry++ }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Перевести с {0} ещё раз", machineFallback?.engineInfo?.name.orEmpty())) }
-                    }
-                    machineResult is MachineTranslationResult.ModelRequired -> {
-                        Text(com.lirix.app.ui.i18n.LirixStrings.message(machineFallback?.engineInfo?.downloadHint.orEmpty()), color = c.textSecondary)
-                        TextButton(onClick = { downloadRequested = true; machineRetry++ }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(com.lirix.app.ui.i18n.LirixStrings.message("Скачать модели и перевести с {0}", machineFallback?.engineInfo?.name.orEmpty()))
-                        }
-                    }
-                    machineResult is MachineTranslationResult.UnsupportedPair -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Машинный перевод этой пары языков пока не поддерживается"), color = c.textSecondary)
-                    machineResult == MachineTranslationResult.SameLanguage -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Оригинал уже на выбранном языке"), color = c.textSecondary)
-                    machineResult == MachineTranslationResult.UnknownLanguage -> Text(com.lirix.app.ui.i18n.LirixStrings.message("Язык оригинала не определён или не поддерживается"), color = c.textSecondary)
-                }
-            }
+            if (machineTurn && machineFallback != null && mode != 0 && document == null)
+                MachineTranslationStatus(machine, machineFallback, original.isNotBlank()) { sourceLanguageMenu = true }
             if (!compact) ImportForm()
             if (!settingsExpanded) ErrorFeedback()
             if (entity != null && cached == null) Text(com.lirix.app.ui.i18n.LirixStrings.message("Сохранённый перевод повреждён. Можно импортировать его заново."), color = c.textSecondary)
@@ -466,10 +424,10 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
             document?.let { translation ->
                 if (!compact) Text("${translation.artist} — ${translation.title}", color = c.textPrimary, fontWeight = FontWeight.Bold)
                 if (!compact && translation.translatedTitle.isNotBlank()) Text(translation.translatedTitle, color = c.textSecondary)
-                if (!compact) Text(com.lirix.app.ui.i18n.LirixStrings.message("Источник: {0} · Перевод: {1}", translation.sourceName, translation.translator.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("автор не указан") }), color = c.textSecondary)
+                if (!compact && translation !== machineDocument) Text(com.lirix.app.ui.i18n.LirixStrings.message("Источник: {0} · Перевод: {1}", translation.sourceName, translation.translator.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("автор не указан") }), color = c.textSecondary)
                 if (!compact) translation.warnings.forEach { Text(it, color = c.textSecondary) }
-                if (!compact) TextButton(onClick = { openSource(translation.sourceUrl) }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Открыть источник")) }
-                if (mode == 2 && (!compact || !translation.aligned)) Text(if (translation.aligned) com.lirix.app.ui.i18n.LirixStrings.message("Оригинал и перевод со страницы источника. Без синхронизации караоке.")
+                if (!compact && translation.sourceUrl.isNotBlank()) TextButton(onClick = { openSource(translation.sourceUrl) }) { Text(com.lirix.app.ui.i18n.LirixStrings.message("Открыть источник")) }
+                if (mode == 2 && translation !== machineDocument && (!compact || !translation.aligned)) Text(if (translation.aligned) com.lirix.app.ui.i18n.LirixStrings.message("Оригинал и перевод со страницы источника. Без синхронизации караоке.")
                     else com.lirix.app.ui.i18n.LirixStrings.message("Оригинал и перевод отдельными текстами. Соответствие строк не подтверждено."), color = c.textMuted, fontSize = 12.sp)
             }
             if (mode == 0 || (automatic != null && document == null && original.isNotBlank())) {
@@ -640,7 +598,8 @@ private fun TranslationPanelContent(trackKey: String, trackLabel: String, origin
                                 if (originalLineContent != null) originalLineContent(block.original)
                                 else Text(block.original.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет строки оригинала]") }, color = originalColor, style = originalStyle)
                             }
-                            Text(block.translated.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет перевода строки]") }, color = if (mode == 2) pairedTranslationColor else c.textPrimary,
+                            // A line that stays as it is needs no second copy under itself.
+                            if (mode != 2 || document !== machineDocument || block.translated != block.original) Text(block.translated.ifBlank { com.lirix.app.ui.i18n.LirixStrings.message("[Нет перевода строки]") }, color = if (mode == 2) pairedTranslationColor else c.textPrimary,
                                 style = if (mode == 2) captionStyle else lyricStyle, fontWeight = if (block.section) FontWeight.Bold else FontWeight.Normal)
                         }
                     }

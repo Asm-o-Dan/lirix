@@ -78,7 +78,7 @@ class UnalignedTranslationPanelTest {
                             loader ?: { error("Saved document must not require a network request") }, automatic = automatic, compact = compact,
                             title = "Synthetic song", artist = "Synthetic artist",
                             settingsExpanded = settingsOpen.value, onDismissSettings = { settingsOpen.value = false },
-                            machineFallback = machine, machineAttribution = { Text("powered by Google Translate") },
+                            machineFallback = machine, machineAttribution = { Text("powered by ${it.sourceName}") },
                             originalLineContent = if (reading) { line -> Text("reading:$line") } else null)
                     }
                 }
@@ -262,96 +262,134 @@ class UnalignedTranslationPanelTest {
         }
     }
 
-    private class Machine(initiallyEnabled: Boolean = true, val action: suspend (MachineTranslationRequest, Boolean) -> MachineTranslationResult) : MachineTranslationFallback {
-        private val preference = MutableStateFlow(initiallyEnabled)
-        override val enabled = preference
+    private class Machine(initiallyEnabled: Boolean = true, online: Boolean = false, val action: suspend (MachineTranslationRequest, Boolean) -> MachineTranslationResult) : MachineTranslationFallback {
+        override val enabled = MutableStateFlow(initiallyEnabled)
+        override val onlineAllowed = if (online) MutableStateFlow(false) else null
+        override val sourceLanguages = MutableStateFlow(emptyMap<String, String>())
+        override val downloadProgress = MutableStateFlow<MachineDownloadProgress?>(null)
         val requests = mutableListOf<Pair<MachineTranslationRequest, Boolean>>()
-        override fun setEnabled(value: Boolean) { preference.value = value }
-        override suspend fun translate(request: MachineTranslationRequest, downloadModels: Boolean): MachineTranslationResult {
-            requests += request to downloadModels
-            return action(request, downloadModels)
+        override fun setEnabled(value: Boolean) { enabled.value = value }
+        override fun setOnlineAllowed(value: Boolean) { onlineAllowed!!.value = value }
+        override fun setSourceLanguage(trackKey: String, language: String?) { sourceLanguages.value = if (language == null) emptyMap() else mapOf(trackKey to language) }
+        override suspend fun translate(request: MachineTranslationRequest, allowDownload: Boolean): MachineTranslationResult {
+            requests += request to allowDownload
+            return action(request, allowDownload)
         }
     }
-    private fun machineDocument(request: MachineTranslationRequest) = SongTranslation("", request.title, request.artist, "", "",
-        request.original.split('\n').map { TranslationBlock(it, if (it.isBlank()) "" else "Translated:$it") },
-        language = request.targetLanguage, sourceName = "Google Translate", aligned = true)
+    private fun translated(request: MachineTranslationRequest) = MachineTranslationResult.Translated(SongTranslation("", request.title, request.artist, "", "",
+        request.original.split('\n').map { TranslationBlock(it, if (it.isBlank() || it == "Same") it else "Translated:$it") },
+        language = request.targetLanguage, sourceName = "Google Translate", aligned = true), "en")
+    private fun runMachine(machine: Machine, original: String = "Original words", result: TranslationSearchResult? = TranslationSearchResult.Missing,
+                           fails: Boolean = false, settings: Boolean = false, assertions: PanelProbe.() -> Unit) =
+        runPanel(InterfaceLanguage.RU, 420, original, "", compact = true, initiallySaved = false, machine = machine,
+            searchResult = result, searchFails = fails, startSettings = settings, assertions = assertions)
 
-    @Test fun machineFallbackRequiresOptInMissingAndDoesNotRunForHumanCandidatesOrFailure() {
-        val candidate = TranslationCandidate("https://example.test/candidate", "Different song", "Other artist")
-        val cases = listOf(
-            Triple(false, TranslationSearchResult.Missing, false),
-            Triple(true, TranslationSearchResult.Candidates(listOf(candidate)), false),
-            Triple(true, TranslationSearchResult.Missing, true)
-        )
-        for ((enabled, result, fails) in cases) {
-            val machine = Machine(enabled) { _, _ -> error("Machine must not be called") }
-            runPanel(InterfaceLanguage.RU, 420, "Original words", "", compact = true,
-                initiallySaved = false, machine = machine, searchResult = result, searchFails = fails) {
-                settle(when {
-                    fails -> "Fixture source unavailable"
-                    result is TranslationSearchResult.Candidates -> "Есть несколько вариантов"
-                    else -> "Перевод на выбранный язык не найден"
-                })
-                assertTrue(machine.requests.isEmpty())
-                assertTrue(allTexts().any { "Original words" in it })
-            }
-        }
-        val machine = Machine { _, _ -> error("Human version must win") }
-        runPanel(InterfaceLanguage.RU, 420, "Original words", "Saved human words", compact = true, machine = machine) {
-            settle("Translation paragraph one"); assertTrue(machine.requests.isEmpty())
+    @Test fun automaticTranslationNeedsNoSetupAndKeepsStanzas() {
+        val machine = Machine { request, _ -> translated(request) }
+        runMachine(machine, "Line one\n\nLine two\nSame") {
+            settle("Translated:Line two")
+            assertEquals(listOf(false), machine.requests.map { it.second })
+            assertTrue(allTexts().any { it == "Автоматический перевод" })
+            assertTrue(allTexts().any { it == "powered by Google Translate" })
+            // A line that stays as it is appears once.
+            assertEquals(1, allTexts().count { it == "Same" })
+            assertFalse(allTexts().any { "[Нет" in it || "Сохранить перевод офлайн" in it || "Перевод на выбранный язык не найден" in it })
         }
     }
-    @Test fun explicitModelDownloadShowsMachineProvenanceAndPreservesStanzaBreaks() {
-        val machine = Machine(false) { request, download ->
-            if (!download) MachineTranslationResult.ModelRequired("en") else MachineTranslationResult.Translated(machineDocument(request))
+    @Test fun automaticTranslationAlsoHelpsWhenTheSourcesAreDown() {
+        val machine = Machine { request, _ -> translated(request) }
+        runMachine(machine, fails = true) { settle("Translated:Original words"); assertFalse(allTexts().any { "Fixture source unavailable" in it }) }
+    }
+    @Test fun peopleComeFirst() {
+        val candidate = TranslationCandidate("https://example.test/candidate", "Different song", "Other artist")
+        val off = Machine(initiallyEnabled = false) { _, _ -> error("Switched off") }
+        runMachine(off) { settle("Перевод на выбранный язык не найден"); assertTrue(off.requests.isEmpty()) }
+        val choice = Machine { request, _ -> translated(request) }
+        runMachine(choice, result = TranslationSearchResult.Candidates(listOf(candidate))) {
+            settle("Есть несколько вариантов")
+            assertTrue(choice.requests.isEmpty())
+            click("Ни один не подходит, перевести автоматически"); settle("Translated:Original words")
         }
-        runPanel(InterfaceLanguage.RU, 420, "Line one\n\nLine two", "", compact = true,
-            initiallySaved = false, machine = machine, searchResult = TranslationSearchResult.Missing, startSettings = true) {
-            settle("Машинный перевод · Google Translate")
-            assertTrue(machine.requests.isEmpty())
-            clickDescription("Машинный перевод · Google Translate"); click("Готово")
-            settle("Нужны языковые модели")
-            assertEquals(listOf(false), machine.requests.map { it.second })
-            click("Скачать модели и перевести с Google Translate"); settle("Translated:Line two")
+        val human = Machine { _, _ -> error("Human version must win") }
+        runPanel(InterfaceLanguage.RU, 420, "Original words", "Saved human words", compact = true, machine = human) {
+            settle("Translation paragraph one"); assertTrue(human.requests.isEmpty())
+        }
+    }
+    @Test fun aMeteredNetworkAsksOnceWithTheSize() {
+        val machine = Machine { request, download -> if (download) translated(request) else MachineTranslationResult.DownloadNeeded("ja", 58_400_000) }
+        runMachine(machine) {
+            settle("нужно один раз скачать язык: 59 МБ")
+            assertTrue(allTexts().any { "Original words" in it })
+            click("Скачать и перевести"); settle("Translated:Original words")
             assertEquals(listOf(false, true), machine.requests.map { it.second })
-            assertTrue(allTexts().any { it == "Машинный перевод" })
-            assertTrue(allTexts().any { it == "powered by Google Translate" })
-            assertFalse(allTexts().any { "[Нет строки оригинала]" in it || "[Нет перевода строки]" in it })
-            assertFalse(allTexts().any { "Сохранить перевод офлайн" in it })
+        }
+    }
+    @Test fun wordsAreSentOnlyAfterAPlainQuestion() {
+        lateinit var machine: Machine
+        machine = Machine(online = true) { request, _ -> if (machine.onlineAllowed!!.value) translated(request) else MachineTranslationResult.OnlineConsentNeeded("ka") }
+        runMachine(machine) {
+            settle("Отправится только текст песни, без названия и исполнителя")
+            assertFalse(machine.onlineAllowed!!.value)
+            click("Разрешить и перевести"); settle("Translated:Original words")
+            assertTrue(machine.onlineAllowed!!.value)
+        }
+    }
+    @Test fun anUnknownLanguageCanBeNamed() {
+        val machine = Machine { request, _ -> if (request.sourceLanguage == null) MachineTranslationResult.UnknownLanguage else translated(request) }
+        runMachine(machine) {
+            settle("Не удалось определить язык песни")
+            click("Указать язык песни"); settle("Найти язык")
+            click("English"); settle("Translated:Original words")
+            assertEquals(listOf(null, "en"), machine.requests.map { it.first.sourceLanguage })
+        }
+    }
+    @Test fun settingsUsePlainWords() {
+        val machine = Machine(online = true) { request, _ -> translated(request) }
+        runMachine(machine, settings = true) {
+            settle("Язык песни: English, определён автоматически")
+            val texts = allTexts().joinToString("\n")
+            assertTrue("Онлайн-перевод" in texts)
+            for (word in listOf("модел", "Mozilla", "OPUS", "Marian", "API", "ключ", "Машинный")) assertFalse(word, texts.contains(word, ignoreCase = true))
+            clickDescription("Автоматический перевод"); settle("Перевод на выбранный язык не найден")
+            assertFalse(machine.enabled.value)
+            assertFalse(allTexts().any { "Язык песни" in it })
         }
     }
     @Test fun changedOriginalCancelsOldMachineResult() {
         val original = androidx.compose.runtime.mutableStateOf("Old line")
         val old = kotlinx.coroutines.CompletableDeferred<MachineTranslationResult>()
-        val machine = Machine { request, _ ->
-            if (request.original == "Old line") old.await() else MachineTranslationResult.Translated(machineDocument(request))
-        }
+        val machine = Machine { request, _ -> if (request.original == "Old line") old.await() else translated(request) }
         runPanel(InterfaceLanguage.RU, 420, "", "", compact = true, initiallySaved = false,
             machine = machine, searchResult = TranslationSearchResult.Missing, sourceText = { original.value }) {
-            settle("Переводим с Google Translate…")
+            settle("Переводим…")
+            machine.downloadProgress.value = MachineDownloadProgress(5_000_000, 23_400_000)
+            settle("Загружаем язык: 5 из 24 МБ")
             assertEquals("Old line", machine.requests.single().first.original)
             original.value = "New line"
             settle("Translated:New line")
-            old.complete(MachineTranslationResult.Translated(machineDocument(MachineTranslationRequest("track", "Old", "Artist", "Old line", "ru"))))
+            old.complete(translated(machine.requests.first().first))
             settle("Translated:New line")
             assertFalse(allTexts().any { "Old line" in it })
             assertEquals(2, machine.requests.size)
         }
     }
-    @Test fun machineFailureKeepsOriginalAndRetriesOnlyOnRequest() {
+    @Test fun failuresKeepTheOriginalAndRetryOnlyOnRequest() {
         var attempts = 0
         val machine = Machine { request, _ ->
-            attempts++
-            if (attempts == 1) throw java.io.IOException("Fixture model failure")
-            MachineTranslationResult.Translated(machineDocument(request))
+            when (++attempts) {
+                1 -> throw java.io.IOException("Fixture model failure")
+                2 -> MachineTranslationResult.NoConnection
+                else -> translated(request)
+            }
         }
-        runPanel(InterfaceLanguage.RU, 420, "Original words", "", compact = true, initiallySaved = false,
-            machine = machine, searchResult = TranslationSearchResult.Missing) {
-            settle("Машинный перевод не выполнен")
+        runMachine(machine) {
+            settle("Не удалось перевести")
             assertEquals(1, attempts)
             assertTrue(allTexts().any { it == "Original words" })
-            click("Перевести с Google Translate ещё раз"); settle("Translated:Original words")
-            assertEquals(2, attempts)
+            assertFalse(allTexts().any { "Fixture model failure" in it })
+            click("Повторить"); settle("Нет связи")
+            click("Повторить"); settle("Translated:Original words")
+            assertEquals(3, attempts)
         }
     }
 
@@ -365,12 +403,12 @@ class UnalignedTranslationPanelTest {
             gate.complete(Unit)
             settle("Translation paragraph one")
             assertTrue(machine.requests.isEmpty())
-            assertFalse(allTexts().any { it == "Машинный перевод" })
+            assertFalse(allTexts().any { it == "Автоматический перевод" })
         }
     }
 
     @Test fun publishedTranslationCanBeRetriedAndReplacesMachineWithoutLosingOriginal() {
-        val machine = Machine { request, _ -> MachineTranslationResult.Translated(machineDocument(request)) }
+        val machine = Machine { request, _ -> translated(request) }
         var published: SongTranslation? = null
         val saved = mutableListOf<SongTranslationEntity>()
         runPanel(InterfaceLanguage.RU, 420, "Original words", "", compact = true, initiallySaved = false,
@@ -383,7 +421,7 @@ class UnalignedTranslationPanelTest {
             click("Русский · Вместе ▾"); settle("Искать готовый перевод снова")
             click("Искать готовый перевод снова"); click("Готово")
             settle("Human translation")
-            assertFalse(allTexts().any { it == "Машинный перевод" || it == "powered by Google Translate" || it == "Translated:Original words" })
+            assertFalse(allTexts().any { it == "powered by Google Translate" || it == "Translated:Original words" })
             assertTrue(allTexts().any { it == "Original words" })
             assertEquals(1, saved.size)
             assertEquals("https://example.test/human", saved.single().sourceUrl)

@@ -1,24 +1,33 @@
 package com.lirix.app.translations
 
 import android.content.Context
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.dp
+import com.github.luben.zstd.ZstdInputStream
+import com.lirix.app.translations.engine.LanguagePackCatalog
+import com.lirix.app.translations.engine.LanguagePackStore
+import com.lirix.app.translations.engine.LanguagePackTranslator
+import java.io.File
+import kotlin.concurrent.thread
 
 internal object TranslationRuntime {
-    fun create(context: Context): MachineTranslationFallback {
-        val backend = OnnxMarianBackend(context)
-        return AndroidMachineTranslations(context, backend, backend.cacheVersion,
-            MachineTranslationEngineInfo.Private.copy(version = backend.cacheVersion))
-    }
-    @Composable fun Attribution() {
-        val uri = LocalUriHandler.current
-        TextButton(onClick = { runCatching { uri.openUri("https://opus.nlpl.eu/Opus-MT/") } }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("OPUS-MT · Helsinki-NLP")
+    private var shared: MachineTranslationFallback? = null
+
+    /** One per process: the karaoke and the text tab share its work and its cache. */
+    @Synchronized fun get(context: Context): MachineTranslationFallback = shared ?: create(context.applicationContext).also { shared = it }
+
+    private fun create(context: Context): MachineTranslationFallback {
+        thread(name = "old-translation-models") {
+            // Models of the engine used before version 2: hundreds of megabytes nothing reads any more.
+            File(context.noBackupFilesDir, "translation-models").deleteRecursively()
+            File(context.cacheDir, "machine-translations-v1").deleteRecursively()
         }
+        // Created with the player screen, so everything heavy waits for the first song to translate.
+        val catalog = lazy { LanguagePackCatalog.load() }
+        val unmetered = { isNetworkUnmetered(context) }
+        val store = LanguagePackStore(File(context.noBackupFilesDir, "language-packs"), { catalog.value.address(it) }, ::ZstdInputStream)
+        return AutoTranslator(LanguagePackTranslator(catalog, store, unmetered, lazy { NativeInt8Kernel.orKotlin() }), OnlineTranslator.SERVICE?.let(::OnlineTranslator),
+            AndroidTranslationSettings(context), translationCache(context), unmetered)
     }
+
+    @Composable fun Attribution(@Suppress("UNUSED_PARAMETER") document: SongTranslation) = Unit
 }

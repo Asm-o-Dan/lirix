@@ -5,7 +5,10 @@ import java.net.URI
 
 /** Parses verified page identity without inferring line alignment. */
 object LyricsTranslateParser {
-    private val languages = mapOf("Russian" to "ru", "English" to "en", "Spanish" to "es", "Portuguese" to "pt", "Chinese" to "zh")
+    /** Names of the site to codes. A language the site names otherwise is simply not found there. */
+    internal val languages: Map<String, String> = (TranslationLanguages.labels.keys - "zh-Hant").associateBy {
+        if (it == "nb") "Norwegian" else java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.ENGLISH)
+    }
 
     fun canonicalUrl(input: String): String {
         val uri = URI(input.trim())

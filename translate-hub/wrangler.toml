@@ -1,0 +1,22 @@
+# Online translation for Lirix — Cloudflare Worker + Workers AI (.sdd/contracts/translate_api_v1.md).
+# Deploy only with the owner's authorisation; see README.md.
+name = "lirix-translate"
+main = "src/index.ts"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+# Per address and Cloudflare location; the free daily allowance of Workers AI is the overall ceiling.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2412"
+
+  [ratelimits.simple]
+  limit = 12
+  period = 60
+
+# Logs carry status codes only. Traces stay off: a trace of a model call could contain the lyrics.
+[observability]
+enabled = true

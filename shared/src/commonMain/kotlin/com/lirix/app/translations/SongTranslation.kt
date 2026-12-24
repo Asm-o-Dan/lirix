@@ -51,7 +51,7 @@ object TranslationDocuments {
         return BilingualText.repair(json.decodeFromString<SongTranslation>(text).also(::validate))
     }
     private fun validate(document: SongTranslation) {
-        require(document.language in setOf("ru", "en", "es", "pt", "zh") && document.title.isNotBlank()) { "Некорректные данные перевода" }
+        require(document.language in TranslationLanguages.labels && document.title.isNotBlank()) { "Некорректные данные перевода" }
         require(document.blocks.size in 1..3000 && document.blocks.any { it.translated.isNotBlank() }) { "В документе нет перевода" }
         require(document.blocks.sumOf { it.original.length + it.translated.length } <= 500_000) { "Слишком большой перевод" }
     }

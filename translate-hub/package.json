@@ -1,0 +1,16 @@
+{
+  "name": "lirix-translate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Online translation for Lirix (Cloudflare Worker + Workers AI)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
+    "typecheck": "npx -p typescript@5.9.3 tsc --noEmit -p tsconfig.json",
+    "dev": "npx wrangler@4 dev",
+    "deploy": "npx wrangler@4 deploy"
+  }
+}

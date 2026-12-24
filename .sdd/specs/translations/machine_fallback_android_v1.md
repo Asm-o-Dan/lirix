@@ -1,5 +1,7 @@
 # Android machine translation fallback v1
 
+> 24.12.2026: движок и показ приватной сборки и ПК заменены спецификацией `any_language_v2.md`. Ниже — история и действующие правила компактной сборки.
+
 2026-11-08; Level 2. Implements the previously approved machine-fallback section of intake/LIRIX_LIBRARY_TEACH_20261107.md. No database schema migration or replacement of song_translations.
 
 ## Product contract
