@@ -66,6 +66,7 @@ fun SettingsContent(onBack: (() -> Unit)?) {
     var sourcesOpen by rememberSaveable { mutableStateOf(false) }
     var showLrcHub by rememberSaveable { mutableStateOf(false) }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showTransfer by rememberSaveable { mutableStateOf(false) }
     val lrcHub = remember(context.applicationContext) { com.lirix.app.feature.lrchub.LrcHubSettings.of(context) }
     val trackData = remember(context.applicationContext) { com.lirix.app.feature.metadata.TrackMetadataSettings.of(context) }
     val trackDataEnabled by trackData.enabled.collectAsState()
@@ -115,10 +116,12 @@ fun SettingsContent(onBack: (() -> Unit)?) {
         onTrackData = { showTrackData = true },
         lrcHubState = lrcHubSettingsState(lrcHub),
         onLrcHub = { showLrcHub = true },
-        onDiagnostics = { showDiagnostics = true })
+        onDiagnostics = { showDiagnostics = true },
+        onTransfer = { showTransfer = true })
     if (showTrackData) TrackDataSettingsDialog(trackData) { showTrackData = false }
     if (showLrcHub) LrcHubSettingsDialog(lrcHub, onDismiss = { showLrcHub = false })
     if (showDiagnostics) DiagnosticsDialog(onDismiss = { showDiagnostics = false })
+    if (showTransfer) LibraryTransferDialog(onDismiss = { showTransfer = false })
     if (showTheme) ThemeSelectionDialog(theme, { repository.setTheme(it) }, { showTheme = false })
     if (showLanguage) LanguageSelectionDialog(onDismiss = { showLanguage = false })
 }
@@ -134,7 +137,7 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
     trackDataState: String? = null, onTrackData: (() -> Unit)? = null, onRulesHub: (() -> Unit)? = null,
     onSources: (() -> Unit)? = null,
     lrcHubState: String? = null, onLrcHub: (() -> Unit)? = null,
-    onDiagnostics: (() -> Unit)? = null) {
+    onDiagnostics: (() -> Unit)? = null, onTransfer: (() -> Unit)? = null) {
     val colors = LirixThemeTokens.colors
     Scaffold(containerColor = colors.appBackground, contentColor = colors.textPrimary,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -167,6 +170,9 @@ fun SettingsScreen(themeName: String, languageName: String, version: String,
                 }
                 SettingsRow("blacklist", stringResource(R.string.menu_blacklist), null, onBlacklist)
                 SettingsGroup(stringResource(R.string.settings_application))
+                onTransfer?.let {
+                    SettingsRow("transfer", stringResource(R.string.transfer_title), stringResource(R.string.transfer_settings_subtitle), it)
+                }
                 SettingsRow("updates", stringResource(R.string.settings_updates), stringResource(R.string.settings_version, version), onUpdates)
                 onDiagnostics?.let {
                     SettingsRow("diagnostics", stringResource(R.string.diagnostics_title), stringResource(R.string.diagnostics_settings_subtitle), it)

@@ -131,6 +131,16 @@ internal class MonotonicSessionRecorder private constructor() {
         }
     }
 
+    /**
+     * [block] changes tracks and sessions wholesale: the recorder waits, so it cannot write a row it read before,
+     * and then goes on from what is stored now.
+     */
+    suspend fun <T> pausedFor(dao: MusicDao, block: suspend () -> T): T = mutex.withLock {
+        try { block() } finally {
+            withContext(NonCancellable) { session = session?.let { dao.getSessionById(it.id) ?: it } }
+        }
+    }
+
     companion object {
         private val recorders = WeakHashMap<MusicDao, MonotonicSessionRecorder>()
         fun forDao(dao: MusicDao): MonotonicSessionRecorder = synchronized(recorders) {

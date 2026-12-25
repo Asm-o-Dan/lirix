@@ -614,6 +614,8 @@
     <string name="editor_keep_editing">Keep editing</string>
     <string name="editor_discard_changes">Discard</string>
     <!-- B7: local diagnostics without telemetry -->
+    <string name="transfer_title">Move your library</string>
+    <string name="transfer_settings_subtitle">Save it to a file or add from a file</string>
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_settings_subtitle">Local error log, no telemetry</string>
     <string name="diagnostics_kicker">DIAGNOSTICS</string>

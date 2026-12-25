@@ -17,6 +17,7 @@ data class SongTranslation(
     val warnings: List<String> = emptyList()
 )
 
+@Serializable
 @Entity(tableName = "song_translations", primaryKeys = ["trackKey", "language", "sourceUrl"])
 data class SongTranslationEntity(
     val trackKey: String, val language: String, val sourceUrl: String,

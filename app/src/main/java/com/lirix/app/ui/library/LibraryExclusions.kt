@@ -31,6 +31,15 @@ class LibraryExclusions internal constructor(private val preferences: SharedPref
         token
     }
 
+    /** Songs that arrive already removed on another device; one write for all of them. */
+    suspend fun removeAll(keys: Collection<String>): Boolean = mutex.withLock {
+        val added = keys.filter { it.isNotBlank() } - mutableRemoved.value
+        if (added.isEmpty()) return@withLock true
+        if (initializationFailed || !write(mutableRemoved.value + added)) return@withLock false
+        added.forEach { generations[it] = ++nextGeneration }
+        true
+    }
+
     /** A stale snackbar token is an intentional no-op, never an undo of a newer removal. */
     suspend fun restore(key: String, expectedToken: Long? = null): Boolean = mutex.withLock {
         if (key.isBlank() || initializationFailed) return@withLock false

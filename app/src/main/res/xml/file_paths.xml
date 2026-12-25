@@ -3,4 +3,5 @@
     <cache-path name="shared_images" path="shares/" />
     <cache-path name="app_updates" path="updates/" />
     <cache-path name="diagnostic_reports" path="diagnostics/" />
+    <cache-path name="library_files" path="library/" />
 </paths>

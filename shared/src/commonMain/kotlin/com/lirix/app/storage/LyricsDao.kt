@@ -20,6 +20,9 @@ interface LyricsDao {
     @Query("SELECT * FROM lyrics_cache")
     fun observeAllLyrics(): Flow<List<LyricsCacheEntity>>
 
+    @Query("SELECT * FROM song_translations")
+    suspend fun getAllTranslations(): List<com.lirix.app.translations.SongTranslationEntity>
+
     @Query("SELECT * FROM lyrics_rejections")
     suspend fun getAllRejections(): List<LyricsRejectionEntity>
 

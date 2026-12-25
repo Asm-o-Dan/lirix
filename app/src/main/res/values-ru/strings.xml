@@ -620,6 +620,8 @@
     <string name="editor_keep_editing">Продолжить</string>
     <string name="editor_discard_changes">Сбросить</string>
     <!-- B7: локальная диагностика без телеметрии -->
+    <string name="transfer_title">Перенос библиотеки</string>
+    <string name="transfer_settings_subtitle">Сохранить в файл или дополнить из файла</string>
     <string name="diagnostics_title">Диагностика</string>
     <string name="diagnostics_settings_subtitle">Локальный журнал ошибок без телеметрии</string>
     <string name="diagnostics_kicker">ДИАГНОСТИКА</string>

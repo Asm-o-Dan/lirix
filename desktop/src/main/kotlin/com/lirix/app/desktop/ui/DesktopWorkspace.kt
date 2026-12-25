@@ -473,6 +473,8 @@ private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<
             Text(com.lirix.app.ui.i18n.LirixStrings.message("Открыть хаб правил"))
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        DesktopLibraryTransferSection(repository)
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
         val diagnosticsCount by com.lirix.app.diagnostics.DiagnosticLog.countFlow.collectAsState()
         var diagnosticsStatus by remember { mutableStateOf<String?>(null) }
         val diagnosticsScope = rememberCoroutineScope()

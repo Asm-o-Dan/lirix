@@ -7,6 +7,7 @@ import com.lirix.app.feature.music.MusicTrackParser
 import com.lirix.app.ingestion.LivePlaybackSnapshot
 import com.lirix.app.storage.*
 import com.lirix.app.storage.blacklist.BlacklistRuleEntity
+import com.lirix.app.transfer.TransferableLibrary
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -129,6 +130,16 @@ class DesktopLibraryRepository(val database: AppDatabase, private val scope: Cor
         } }
 
     suspend fun savedLyrics(key: String) = withContext(Dispatchers.IO) { database.lyricsDao().getLyrics(key) }
+    /** The whole library for a file. The recorder saves what it holds first and then goes on from the merged session. */
+    val transferable = object : TransferableLibrary {
+        override suspend fun read(): LibrarySnapshot = mutex.withLock { flushLocked(); LibraryArchives.snapshot(database) }
+        override suspend fun add(incoming: LibrarySnapshot, takeFileTexts: Boolean): LibraryMergePlan = mutex.withLock {
+            flushLocked()
+            LibraryArchives.merge(database, incoming, takeFileTexts).also {
+                activeSession = activeSession?.let { music.getSessionById(it.id) ?: it }
+            }
+        }
+    }
     fun editNotes(key: String, notes: String) = perform { music.updateUserNotes(key, notes) }
     fun favorite(key: String, favorite: Boolean) = perform { music.setFavorite(key, favorite) }
     fun saveRule(rule: BlacklistRuleEntity) = perform { database.blacklistDao().insertRule(rule) }
