@@ -1,4 +1,5 @@
 import json
+import socket
 from types import SimpleNamespace
 
 import numpy as np
@@ -75,6 +76,19 @@ def test_the_key_comes_from_the_environment_or_the_private_file(monkeypatch, tmp
     assert lines.api_key() == "from-file"
     monkeypatch.setenv("GEMINI_API_KEY", "from-env")
     assert lines.api_key() == "from-env"
+
+
+def test_a_silent_server_does_not_hold_the_song(monkeypatch, tmp_path):
+    genai = pytest.importorskip("google.genai")
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        real = genai.Client
+        monkeypatch.setenv("GEMINI_API_KEY", "x")
+        monkeypatch.setattr(lines, "GEMINI_TIMEOUT_MS", 300)
+        monkeypatch.setattr(genai, "Client", lambda api_key, http_options: real(
+            api_key=api_key, http_options={**http_options, "base_url": f"http://127.0.0.1:{silent.getsockname()[1]}"}))
+        said = []
+        result = pipeline._split(sing("one two three"), pipeline.Options(tmp_path), said.append)
+    assert result.method == "pauses" and "timed out" in said[0]
 
 
 def test_long_pauses_and_wide_lines_are_always_cut():

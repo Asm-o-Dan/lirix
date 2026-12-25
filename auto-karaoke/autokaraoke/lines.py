@@ -18,6 +18,7 @@ DEFAULT_GEMINI = "gemini-3.5-flash-lite"
 FREE_MODELS = (DEFAULT_GEMINI,)  # the owner's rule: only models with a free tier, and a key of a project without billing
 MAX_LINE_CHARS = 60  # two rows on a phone; 5 % of the lines people make are wider
 LONG_PAUSE = 2.0
+GEMINI_TIMEOUT_MS = 60_000  # answers take 3 to 15 s; without a limit a lost connection holds the whole album
 
 # What the paid tier would cost: USD per million tokens (input, output), https://ai.google.dev/gemini-api/docs/pricing, 2026-12-24
 PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50)}
@@ -117,7 +118,7 @@ def ask_gemini(words: list[Word], model: str = DEFAULT_GEMINI, client=None) -> S
         if not key:
             raise LineSplitError(f"no key in GEMINI_API_KEY or {key_file()}")
         from google import genai
-        client = genai.Client(api_key=key)
+        client = genai.Client(api_key=key, http_options={"timeout": GEMINI_TIMEOUT_MS})
     reply = client.interactions.create(
         model=model, input=build_prompt(words), store=False,
         response_format={"type": "text", "mime_type": "application/json", "schema": _SCHEMA})
