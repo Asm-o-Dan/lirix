@@ -61,6 +61,37 @@ class SongLanguageDetectorTest {
         for (text in listOf("La la la\nLa la la la", "Oh oh oh\nNa na na", "[Instrumental]", "♪ ♪ ♪\n...", "", "123")) assertNull(detect(text), text)
     }
 
+    @Test fun soundsDoNotDiluteAChorus() {
+        assertEquals("ko", detect("La la la\n날아가 날아가\nLa la la\nFly away")?.source)
+        assertEquals("ru", detect("Ла-ла-ла\nПолетели, полетели\nО-о-о", "en")?.source)
+        val song = detect("Oh oh oh\nTe quiero, te quiero\nLa la la\nTe quiero, te quiero\nQuédate conmigo")!!
+        assertEquals("es", song.source)
+        assertEquals(listOf(null, "es", null, "es", "es"), song.lines)
+    }
+
+    @Test fun shortEnglishIsEnough() {
+        for (text in listOf("Hold me tonight", "I miss you", "Fly high\nFly away", "Higher, higher\nTake me higher\nYeah yeah yeah")) assertEquals("en", detect(text)?.source, text)
+        assertEquals("es", detect("Mi corazón\nNo me dejes")?.source)
+    }
+
+    @Test fun neighbouringLanguagesAreToldApart() {
+        assertEquals("nb", detect("Jeg går alene gjennom byen i natt\nOg du er ikke her lenger\nSnøen faller stille over fjorden\nJeg håper at du kommer hjem")?.source)
+        assertEquals("da", detect("Jeg går alene gennem byen i nat\nOg du er her ikke længere\nSneen falder stille over fjorden\nJeg håber at du kommer hjem")?.source)
+        assertEquals("sv", detect("Jag går ensam genom staden i natt\nOch du är inte här längre\nSnön faller tyst över fjorden\nJag hoppas att du kommer hem")?.source)
+        assertEquals("gl", detect("O río garda un farol\nPara quen camiña de noite\nE ninguén lle dixo á mañá\nQue xa marcharamos")?.source)
+        assertEquals("sk", detect("Rieka drží lampáš\nPre tých, čo kráčajú nocou\nA nikto nepovedal ránu\nŽe sme už dávno preč")?.source)
+    }
+
+    /** No answer lets the user name the language; a wrong one would be translated into nonsense. */
+    @Test fun wordsInForeignLettersAreNotTakenForAnotherLanguage() {
+        for (text in listOf(
+            "Reka hranit fonar\nDlya teh, kto brodit po nocham\nI nikto ne skazal rassvetu\nChto my davno ushli",
+            "Yoru wo aruku hito no tame ni\nKawa wa akari wo tomoshite iru\nDare mo asa ni iwanakatta",
+            "Gangeun deungbureul deulgo inne\nBameul geonneun saramdeureul wihae\nAmudo achimege malhaji anhatji",
+            "Chand sitaare tere naam kiye\nRaat bhar jaagte rahe hum\nAankhon mein teri kho jaaun\nZindagi bhar saath nibhaun",
+        )) assertNull(detect(text, "en"), text)
+    }
+
     @Test fun capitalsAndShortSongsWork() {
         assertEquals("en", detect("NOBODY TOLD THE MORNING\nTHAT WE HAD ALREADY GONE\nHOLD THE WINDOW OPEN")?.source)
         assertEquals("ja", detect("夜を歩く人のために")?.source)
