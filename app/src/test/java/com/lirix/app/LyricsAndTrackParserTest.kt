@@ -163,6 +163,19 @@ class LyricsAndTrackParserTest {
     }
 
     @Test
+    fun lrcLibWordTimesComeWithTheLines() = runBlocking {
+        val synced = "[00:05.12] Paper boats\\n[00:10.50] Morning light"
+        val file = "version: '1.0'\\nlines:\\n- text: Paper boats\\n  start_ms: 5120\\n  words:\\n  - text: 'Paper '\\n    start_ms: 5120\\n  - text: boats\\n    start_ms: 5600\\n    end_ms: 6000\\n"
+        suspend fun synced(json: String) = LrcLibLyricsProvider(httpGet = { json })
+            .getLyrics(TrackEntity(trackKey = "k", title = "Invented", artist = "Nobody", sourcePackage = "p")).syncedLyrics
+        assertEquals(
+            "[00:05.12] Paper boats\n[re:words/1 11 0@0-480 6@480-880]\n[00:10.50] Morning light",
+            synced("""{"id": 1, "syncedLyrics": "$synced", "plainLyrics": "Paper boats", "lyricsfile": "$file"}""")
+        )
+        assertEquals("[00:05.12] Paper boats\n[00:10.50] Morning light", synced("""{"id": 1, "syncedLyrics": "$synced", "lyricsfile": null}"""))
+    }
+
+    @Test
     fun testLrcLibSearchFallbackWhenArtistIsBlank() = runBlocking {
         val mockSearchJson = """
             [

@@ -5,6 +5,7 @@ import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
 import com.lirix.app.feature.lyrics.MyChordsParser
 import com.lirix.app.feature.lyrics.AdditionalLyricsResult
 import com.lirix.app.feature.lyrics.KugouLyricsProvider
+import com.lirix.app.feature.lyrics.LrcLibWords
 import com.lirix.app.feature.lyrics.LyricsOvhProvider
 import com.lirix.app.feature.lyrics.AkkordsProProvider
 import com.lirix.app.storage.LyricsAttribution
@@ -210,7 +211,7 @@ class LrcLibLyricsProvider(
                             lyricsText = textToDisplay,
                             source = "LrcLib",
                             isUserNote = false,
-                            syncedLyrics = synced,
+                            syncedLyrics = withWordTimes(synced, response),
                             plainLyrics = plain ?: cleanLrcToPlain(synced),
                             sourceId = LyricsSourceIds.LRCLIB
                         )
@@ -238,7 +239,7 @@ class LrcLibLyricsProvider(
                                 lyricsText = (synced ?: plain).orEmpty(),
                                 source = "LrcLib (Search)",
                                 isUserNote = false,
-                                syncedLyrics = synced,
+                                syncedLyrics = withWordTimes(synced, item),
                                 plainLyrics = plain ?: cleanLrcToPlain(synced),
                                 sourceId = LyricsSourceIds.LRCLIB
                             )
@@ -260,6 +261,9 @@ class LrcLibLyricsProvider(
 
     companion object {
         private const val TAG = "LrcLibLyricsProvider"
+
+        /** LRCLIB sends the times of single words in the same answer; without them the lines stay as they are. */
+        private fun withWordTimes(synced: String?, record: String): String? = synced?.let { LrcLibWords.mergeRecord(it, record) }
 
         fun cleanTrackName(title: String): String {
             var current = title.trim()
