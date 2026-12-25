@@ -1,6 +1,10 @@
 package com.lirix.app.feature.lyrics
 
-data class StudioLine(val id: Int, val text: String, val timeMs: Long?)
+data class StudioLine(
+    val id: Int, val text: String, val timeMs: Long?,
+    /** Word times of the line as written by [LrcWords]; relative, so they follow the line when it is moved. */
+    val wordTag: String? = null
+)
 
 enum class StudioMode { QUICK, PRECISE }
 
@@ -25,6 +29,8 @@ sealed interface KaraokeStudioEdit {
     data class ShiftTail(val index: Int, val deltaMs: Long) : KaraokeStudioEdit
     data class Clear(val index: Int) : KaraokeStudioEdit
     data class ReplaceText(val plainText: String) : KaraokeStudioEdit
+    /** Lines and times of an LRC file instead of the current ones. */
+    data class LoadLrc(val lrcText: String) : KaraokeStudioEdit
     data object RestoreOriginal : KaraokeStudioEdit
     data object Undo : KaraokeStudioEdit
     data object Redo : KaraokeStudioEdit
@@ -48,8 +54,15 @@ object KaraokeStudioEngine {
         require(trackKey.isNotBlank()) { "Не выбрана песня" }
         val imported = mutableListOf<StudioLine>()
         if (!lrcText.isNullOrBlank()) {
+            var lastPrefixSize = 0
             for (raw in lrcText.lineSequence()) {
                 val source = raw.trim()
+                if (LrcWords.isTag(source)) {
+                    // Only a line with one time owns its words; a chorus written once is sung differently each time.
+                    imported.lastOrNull()?.takeIf { lastPrefixSize == 1 }?.let { imported[imported.lastIndex] = it.copy(wordTag = source) }
+                    lastPrefixSize = 0
+                    continue
+                }
                 if (source.isBlank() || metadata.matches(source)) continue
                 val matches = tag.findAll(source).toList()
                 var prefixEnd = 0
@@ -58,12 +71,14 @@ object KaraokeStudioEngine {
                     prefixEnd = match.range.last + 1
                     adjacent
                 }
+                lastPrefixSize = 0
                 if (prefix.isEmpty()) {
                     imported += StudioLine(imported.size, source, null)
                 } else {
                     val text = source.substring(prefix.last().range.last + 1).trim()
-                    if (text.isNotBlank()) prefix.forEach {
-                        imported += StudioLine(imported.size, text, parseTimeInput(it.groupValues[1]))
+                    if (text.isNotBlank()) {
+                        prefix.forEach { imported += StudioLine(imported.size, text, parseTimeInput(it.groupValues[1])) }
+                        lastPrefixSize = prefix.size
                     }
                 }
                 require(imported.size <= MAX_LINES) { "В песне слишком много строк" }
@@ -102,7 +117,9 @@ object KaraokeStudioEngine {
 
     fun exportLrc(state: KaraokeStudioState): String? {
         if (validationError(state) != null) return null
-        return state.lines.joinToString("\n") { "[${formatTime(it.timeMs!!)}] ${it.text}" }
+        return state.lines.joinToString("\n") { line ->
+            "[${formatTime(line.timeMs!!)}] ${line.text}" + line.wordTag?.let { "\n$it" }.orEmpty()
+        }
     }
 
     fun reduce(state: KaraokeStudioState, edit: KaraokeStudioEdit): KaraokeStudioResult {
@@ -151,11 +168,18 @@ object KaraokeStudioEngine {
                 if (lines.map { it.text } == state.lines.map { it.text }) state.lines
                 else lines.map { StudioLine(it.index, it.text, null) }
             }
+            is KaraokeStudioEdit.LoadLrc -> {
+                val lines = runCatching { createSession(state.trackKey, "", edit.lrcText, state.durationMs).lines }
+                    .getOrElse { return reject(it.message.orEmpty()) }
+                if (lines.none { it.timeMs != null }) return reject("В файле нет строк с метками времени")
+                if (lines.any { it.timeMs != null && !inBounds(it.timeMs, state.durationMs) }) return reject("Файл длиннее этой песни: метки выходят за её границы")
+                lines
+            }
             KaraokeStudioEdit.RestoreOriginal -> state.originalLines
             else -> return reject("Неизвестное действие")
         } ?: return reject("Метка выходит за границы песни или строка не найдена")
         // Imported bad ordering stays visible, and can be repaired one conflict at a time.
-        if (edit != KaraokeStudioEdit.RestoreOriginal && edit !is KaraokeStudioEdit.ReplaceText &&
+        if (edit != KaraokeStudioEdit.RestoreOriginal && edit !is KaraokeStudioEdit.ReplaceText && edit !is KaraokeStudioEdit.LoadLrc &&
             (conflicts(changed) - conflicts(state.lines)).isNotEmpty()) return reject("Метка пересекает соседнюю строку")
         if (changed == state.lines) return KaraokeStudioResult.Accepted(state)
         return KaraokeStudioResult.Accepted(state.copy(lines = changed, undo = (state.undo + listOf(state.lines)).takeLast(100),

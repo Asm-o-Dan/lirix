@@ -20,7 +20,9 @@ data class SyncLineItem(
  */
 data class KaraokeLine(
     val timestampMs: Long,
-    val text: String
+    val text: String,
+    /** Times of the single words, when the LRC has them ([LrcWords]); empty means "the whole line at once". */
+    val words: List<KaraokeWord> = emptyList()
 )
 
 /**
@@ -200,15 +202,27 @@ object LrcSyncEngine {
 
     /**
      * Strict parser for LRC format with millisecond/centisecond precision.
-     * Matches standard `[mm:ss.xx] Line` or `[mm:ss.xxx] Line` tags.
+     * Matches standard `[mm:ss.xx] Line` or `[mm:ss.xxx] Line` tags; word times ([LrcWords]) are attached.
      */
     fun parseLrcLinesStrict(rawLrc: String): List<KaraokeLine> {
         if (rawLrc.isBlank()) return emptyList()
         val regex = Regex("""^\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\](.*)$""")
-        return rawLrc.lines().mapNotNull { line ->
+        val lines = mutableListOf<KaraokeLine>()
+        // A word line belongs to the sung line right above it, blank and unreadable ones included.
+        var above: KaraokeLine? = null
+        for (line in rawLrc.lines()) {
             val trimmed = line.trim()
-            val match = regex.find(trimmed) ?: return@mapNotNull null
-            val m = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            if (LrcWords.isTag(trimmed)) {
+                above?.let { owner ->
+                    val words = LrcWords.parseTag(trimmed, owner.text, owner.timestampMs)
+                    if (words.isNotEmpty()) lines[lines.lastIndex] = owner.copy(words = words)
+                }
+                continue
+            }
+            if (trimmed.isEmpty()) continue
+            above = null
+            val match = regex.find(trimmed) ?: continue
+            val m = match.groupValues[1].toLongOrNull() ?: continue
             val s = match.groupValues[2].toLongOrNull() ?: 0L
             val fracStr = match.groupValues[3]
             val ms = when (fracStr.length) {
@@ -217,10 +231,12 @@ object LrcSyncEngine {
                 3 -> fracStr.toLongOrNull() ?: 0L
                 else -> 0L
             }
-            if (m > (Long.MAX_VALUE - s * 1000L - ms) / 60000L) return@mapNotNull null
-            val text = match.groupValues[4].trim()
-            if (text.isBlank()) null else KaraokeLine(m * 60000L + s * 1000L + ms, text)
-        }.sortedBy { it.timestampMs }
+            if (m > (Long.MAX_VALUE - s * 1000L - ms) / 60000L) continue
+            val (text, words) = LrcWords.parseInline(match.groupValues[4].trim())
+            if (text.isBlank()) continue
+            lines += KaraokeLine(m * 60000L + s * 1000L + ms, text, words).also { above = it }
+        }
+        return lines.sortedBy { it.timestampMs }
     }
 
     /**
