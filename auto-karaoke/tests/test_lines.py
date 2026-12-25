@@ -60,10 +60,21 @@ def test_a_bad_answer_is_an_error_not_a_bad_lrc(answer):
 
 def test_without_gemini_the_song_still_gets_lines(monkeypatch, tmp_path):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("APPDATA", str(tmp_path))
     said = []
     result = pipeline._split(SONG, pipeline.Options(cache_dir=tmp_path), said.append)
     assert (result.starts, result.method) == ([0, 5, 9], "pauses")
     assert "GEMINI_API_KEY" in said[0]
+
+
+def test_the_key_comes_from_the_environment_or_the_private_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    lines.key_file().parent.mkdir()
+    lines.key_file().write_text("from-file\n", encoding="utf-8")
+    assert lines.api_key() == "from-file"
+    monkeypatch.setenv("GEMINI_API_KEY", "from-env")
+    assert lines.api_key() == "from-env"
 
 
 def test_long_pauses_and_wide_lines_are_always_cut():

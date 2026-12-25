@@ -59,9 +59,9 @@ def command_make(args: argparse.Namespace) -> int:
             failed += 1
             print(f"  failed: {error}", file=sys.stderr)
             continue
-        cost = karaoke.stats.get("cost_usd")
+        tokens = karaoke.stats.get("input_tokens", 0) + karaoke.stats.get("output_tokens", 0)
         print(f"  {karaoke.grade}: {karaoke.stats['lines']} lines, text: {karaoke.text_source}, split: {karaoke.line_method}, "
-              f"{time.monotonic() - started:.0f} s" + (f", ${cost:.4f}" if cost else ""))
+              f"{time.monotonic() - started:.0f} s" + (f", {tokens} free tokens" if tokens else ""))
         for problem in karaoke.problems:
             print(f"  ! {problem}")
         print(f"  {saved}")
@@ -124,7 +124,7 @@ def main() -> int:
     make.add_argument("--force", action="store_true", help="generate even if a synced text already exists")
     make.add_argument("--language", help="language code such as ru; detected by default")
     make.add_argument("--whisper", default=words.DEFAULT_WHISPER)
-    make.add_argument("--gemini", default=lines.DEFAULT_GEMINI, help="model that splits lines (default: %(default)s)")
+    make.add_argument("--gemini", default=lines.DEFAULT_GEMINI, choices=lines.FREE_MODELS, help="model that splits lines (default: %(default)s)")
     make.add_argument("--no-gemini", action="store_true", help="split lines by pauses")
     make.add_argument("--out", default=str(ROOT / "out"))
     make.add_argument("--hub", default=hub.DEFAULT_HUB)

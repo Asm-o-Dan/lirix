@@ -8,16 +8,18 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from .lrc import SungWord
 from .lyrics import SungLine, _key
 from .words import Word
 
 DEFAULT_GEMINI = "gemini-3.5-flash-lite"
+FREE_MODELS = (DEFAULT_GEMINI,)  # the owner's rule: only models with a free tier, and a key of a project without billing
 MAX_LINE_CHARS = 48
 LONG_PAUSE = 2.0
 
-# USD per million tokens (input, output), https://ai.google.dev/gemini-api/docs/pricing, 2026-12-24
+# What the paid tier would cost: USD per million tokens (input, output), https://ai.google.dev/gemini-api/docs/pricing, 2026-12-24
 PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50)}
 
 _SCHEMA = {
@@ -61,6 +63,17 @@ class SplitResult:
         return (self.input_tokens * price[0] + self.output_tokens * price[1]) / 1e6 if price else None
 
 
+def key_file() -> Path:
+    return Path(os.environ.get("APPDATA") or Path.home() / ".config") / "lirix-auto-karaoke" / "gemini.key"
+
+
+def api_key() -> str | None:
+    key = os.environ.get("GEMINI_API_KEY", "")
+    if not key and key_file().exists():
+        key = key_file().read_text(encoding="utf-8")
+    return key.strip() or None
+
+
 def _pause_before(words: list[Word], index: int) -> float:
     return words[index].start - words[index - 1].end if index else 0.0
 
@@ -99,9 +112,9 @@ def check_starts(answer: object, words: list[Word]) -> list[int]:
 
 def ask_gemini(words: list[Word], model: str = DEFAULT_GEMINI, client=None) -> SplitResult:
     if client is None:
-        key = os.environ.get("GEMINI_API_KEY")
+        key = api_key()
         if not key:
-            raise LineSplitError("GEMINI_API_KEY is not set")
+            raise LineSplitError(f"no key in GEMINI_API_KEY or {key_file()}")
         from google import genai
         client = genai.Client(api_key=key)
     reply = client.interactions.create(
