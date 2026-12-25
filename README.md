@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Version 1.5.2" src="https://img.shields.io/badge/Version-1.5.2-blue">
+  <img alt="Version 1.6.0" src="https://img.shields.io/badge/Version-1.6.0-blue">
   <img alt="License: GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue.svg">
   <img alt="Two translation variants" src="https://img.shields.io/badge/translation-private%20%7C%20compact-A855F7">
 

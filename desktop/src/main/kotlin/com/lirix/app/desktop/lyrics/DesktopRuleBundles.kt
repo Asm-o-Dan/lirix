@@ -27,7 +27,7 @@ object DesktopRuleBundles {
         val config = Json.parseToJsonElement(rule.ruleJson).jsonObject
         val root = JsonObject(config + mapOf(
             "schemaVersion" to JsonPrimitive(1), "id" to JsonPrimitive(rule.id), "name" to JsonPrimitive(rule.name),
-            "domain" to JsonPrimitive(rule.domain), "meta" to buildJsonObject { put("author", rule.author); put("version", rule.version); put("appVersion", "1.4.0"); put("exportedAt", System.currentTimeMillis()) }
+            "domain" to JsonPrimitive(rule.domain), "meta" to buildJsonObject { put("author", rule.author); put("version", rule.version); put("appVersion", "1.6.0"); put("exportedAt", System.currentTimeMillis()) }
         ))
         return prettyJson.encodeToString(JsonObject.serializer(), JsonObject(root + ("checksum" to JsonPrimitive(checksum(root)))))
     }

@@ -54,7 +54,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe
             )
             packageName = "Lirix"
-            packageVersion = "1.4.0"
+            packageVersion = "1.6.0"
             description = "Lirix Music & Lyrics Studio Hub for Windows"
             vendor = "Lirix Team"
             copyright = "© 2026 Lirix Team"

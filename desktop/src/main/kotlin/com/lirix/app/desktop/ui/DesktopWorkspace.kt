@@ -499,7 +499,7 @@ private fun DesktopSettingsPanel(rules: List<BlacklistRuleEntity>, tracks: List<
                         val report = com.lirix.app.diagnostics.DiagnosticLog.formatReport(
                             com.lirix.app.diagnostics.DiagnosticEnvironment(
                                 platform = "Desktop",
-                                appVersion = "1.4.0",
+                                appVersion = "1.6.0",
                                 osVersion = "${System.getProperty("os.name").orEmpty()} ${System.getProperty("os.version").orEmpty()}".trim(),
                                 locale = java.util.Locale.getDefault().toLanguageTag()
                             )
