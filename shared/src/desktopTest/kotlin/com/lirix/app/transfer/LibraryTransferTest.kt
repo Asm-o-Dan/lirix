@@ -139,7 +139,8 @@ class LibraryTransferTest {
     }
 
     @Test fun onlyOneFieldWrittenTwiceIsADispute() = runBlocking {
-        val here = LibrarySnapshot(tracks = listOf(track("a"), track("b"), track("c")), lyrics = listOf(
+        // The app keeps the chosen words in the song row as well.
+        val here = LibrarySnapshot(tracks = listOf(track("a").copy(plainLyrics = "Слова отсюда"), track("b"), track("c")), lyrics = listOf(
             words("a", "Слова отсюда"), words("b", "Слова"), words("c", null, provider = "USER:EDIT")))
         val file = LibrarySnapshot(tracks = listOf(track("a"), track("b"), track("c")), lyrics = listOf(
             words("a", "Слова из файла"), words("b", null, chords = "Em G"), words("c", "Удалённые здесь слова")))

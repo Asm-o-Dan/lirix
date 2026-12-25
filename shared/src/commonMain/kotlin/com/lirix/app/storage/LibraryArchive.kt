@@ -339,9 +339,13 @@ object LibraryArchives {
         for (key in fileTracks.keys + incoming.lyrics.map { it.trackKey }) {
             val cache = lyrics[key] ?: continue
             val track = tracks[key] ?: continue
+            val old = oldTracks[key]
             val chosen = cache.words()
-            tracks[key] = track.copy(plainLyrics = cache.plainLyrics ?: track.plainLyrics,
-                syncedLyrics = cache.syncedLyricsLrc ?: track.syncedLyrics?.takeIf { cache == localLyrics[key] || chosen.isEmpty() || wordsOf(null, it) == chosen })
+            // The words here stayed as they were, so the song row does too, even if it never had them.
+            tracks[key] = if (old != null && cache == localLyrics[key] && (chosen.isNotEmpty() || cache.plainLyrics != null))
+                track.copy(plainLyrics = old.plainLyrics, syncedLyrics = old.syncedLyrics)
+            else track.copy(plainLyrics = cache.plainLyrics ?: track.plainLyrics,
+                syncedLyrics = cache.syncedLyricsLrc ?: track.syncedLyrics?.takeIf { chosen.isEmpty() || wordsOf(null, it) == chosen })
         }
         val addedKeys = fileTracks.keys.filter { it !in oldTracks }
         val updated = oldTracks.values.count { tracks[it.trackKey] != it }
