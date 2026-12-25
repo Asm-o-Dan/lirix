@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,6 +86,7 @@ import com.lirix.app.ui.components.PlaybackClockContent
 import com.lirix.app.ui.components.PlaybackUiClock
 import com.lirix.app.ui.components.PlayerEmptyStateType
 import com.lirix.app.ui.components.RomanizedKaraokeLine
+import com.lirix.app.ui.components.WordHighlightSettings
 import com.lirix.app.ui.components.fadingEdges
 import com.lirix.app.ui.components.karaokeActiveLineIndex
 import com.lirix.app.ui.player.ChordsTabContent
@@ -229,6 +231,9 @@ internal fun RenderTeleprompterContent(
                     }
                     val shownTranslation = (translation ?: machine?.document).takeIf { translationView != 0 }
                     val translations = rememberKaraokeTranslations(effectiveSynced.orEmpty(), shownTranslation)
+                    val context = LocalContext.current
+                    val highlightWords by remember(context) { WordHighlightSettings.of(context) }.enabled.collectAsState()
+                    val livePosition = remember(playbackClock) { { playbackClock.positionMs() } }
                     Column(Modifier.fillMaxSize()) {
                         if (onOpenText != null && machine?.needsReader == true) TextButton(onClick = onOpenText, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(LirixStrings.message("Чтобы перевести песню, Lirix нужно ваше решение"))
@@ -250,6 +255,7 @@ internal fun RenderTeleprompterContent(
                                     readingResults = readingResults,
                                     onDoubleTap = onToggleFocusMode,
                                     translations = translations,
+                                    wordPositionMs = livePosition.takeIf { highlightWords },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

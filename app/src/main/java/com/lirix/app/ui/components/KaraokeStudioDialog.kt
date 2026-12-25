@@ -157,6 +157,23 @@ fun KaraokeStudioDialog(
             is KaraokeStudioResult.Accepted -> { state = result.state; error = null; status = null; true }
         }
     }
+    val lrcPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use(::readLrcFile) }.getOrNull()
+            }
+            if (text == null) error = context.getString(R.string.studio_lrc_file_unreadable)
+            // The song stays as it is until «Apply»; Undo brings the previous lines back.
+            else if (edit(KaraokeStudioEdit.LoadLrc(text))) {
+                state = state.copy(selectedIndex = 0)
+                status = context.getString(R.string.studio_lrc_file_loaded, state.lines.size)
+            }
+        }
+    }
+    fun openLrc() {
+        // File managers give .lrc no common type, so the picker shows every file.
+        runCatching { lrcPicker.launch(arrayOf("*/*")) }.onFailure { error = context.getString(R.string.studio_file_picker_unavailable) }
+    }
     fun close() {
         if (busy) return
         if (!ready) { onDismissRequest(); return }
@@ -453,10 +470,14 @@ fun KaraokeStudioDialog(
                             FlowRow {
                                 TextButton(enabled = !busy, onClick = { warnText = true }) { Text(context.getString(R.string.studio_lyrics_93970)) }
                                 TextButton(enabled = !busy, onClick = { showLrc = true }) { Text("LRC") }
+                                if (state.lines.isNotEmpty()) TextButton(enabled = !busy, onClick = { openLrc() }) { Text(stringResource(R.string.studio_open_lrc_file)) }
                             }
                             TextButton(enabled = !busy && state.lines.isNotEmpty(), onClick = { edit(KaraokeStudioEdit.Clear(state.selectedIndex)) }) {
                                 Text(stringResource(R.string.studio_clear_timestamp_47f2f), color = if (!busy && state.lines.isNotEmpty()) MaterialTheme.colorScheme.error else colors.textSecondary)
                             }
+                        }
+                        if (state.lines.isEmpty()) item {
+                            OutlinedButton(enabled = !busy, onClick = { openLrc() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.studio_open_lrc_file)) }
                         }
                         itemsIndexed(state.lines, key = { _, line -> line.id }) { index, line ->
                             Column(modifier = Modifier.fillMaxWidth().background(if (index == state.selectedIndex) colors.surfaceCard else colors.appBackground)
@@ -616,7 +637,7 @@ fun KaraokeStudioDialog(
     if (editText) EditLyricsDialog(trackTitle, artist, state.lines.joinToString("\n") { it.text },
         onDismissRequest = { editText = false }, onSaveLyrics = { if (edit(KaraokeStudioEdit.ReplaceText(it))) editText = false })
     if (showLrc) AlertDialog(onDismissRequest = { showLrc = false }, title = { Text(context.getString(R.string.studio_lrc_precision_0_01_s_ceecc)) },
-        text = { Text(KaraokeStudioEngine.exportLrc(state) ?: context.getString(R.string.studio_stamp_all_lines_and_fix_timestamp_order_first_a15ff),
+        text = { Text(KaraokeStudioEngine.exportLrc(state)?.let(LrcWords::strip) ?: context.getString(R.string.studio_stamp_all_lines_and_fix_timestamp_order_first_a15ff),
             modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace) },
         confirmButton = { TextButton(onClick = { showLrc = false }) { Text(context.getString(R.string.studio_close_4ae50)) } })
     timeEntry?.let { entry ->
@@ -682,7 +703,8 @@ internal sealed interface StudioPublishCheck {
  * the confirmation. `null` while the Studio itself cannot export (unsynced or out-of-order lines).
  */
 internal fun studioPublishCheck(state: KaraokeStudioState): StudioPublishCheck? {
-    val lrc = KaraokeStudioEngine.exportLrc(state) ?: return null
+    // The hub keeps line times only (contract v1); word lines would just eat into its line limit.
+    val lrc = LrcWords.strip(KaraokeStudioEngine.exportLrc(state) ?: return null)
     return when (val check = LrcHubValidator.validate(lrc, LrcHubValidator.wireDuration(state.durationMs))) {
         is LrcHubValidator.Check.Invalid -> StudioPublishCheck.Rejected(check.reason.name)
         is LrcHubValidator.Check.Valid -> StudioPublishCheck.Ready(StudioPublishDraft(check.canonical, state.durationMs, check.timedLines))

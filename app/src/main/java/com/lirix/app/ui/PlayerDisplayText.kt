@@ -2,6 +2,7 @@ package com.lirix.app.ui
 
 import com.lirix.app.feature.lyrics.AmDmChordParser
 import com.lirix.app.feature.lyrics.LrcSyncEngine
+import com.lirix.app.feature.lyrics.LrcWords
 import com.lirix.app.storage.TrackEntity
 import java.text.NumberFormat
 import java.util.Locale
@@ -35,7 +36,7 @@ internal fun libraryTrackMatches(track: TrackEntity, query: String, unknownLabel
         displayArtist(track.artist, unknownLabel).lowercase().contains(q) ||
         track.album.lowercase().contains(q) ||
         track.plainLyrics?.lowercase()?.contains(q) == true ||
-        track.syncedLyrics?.lowercase()?.contains(q) == true
+        track.syncedLyrics?.let(LrcWords::strip)?.lowercase()?.contains(q) == true
 }
 
 /** Whole number with the locale's grouping separator, e.g. 9363 → "9 363" (ru) or "9,363" (en). */

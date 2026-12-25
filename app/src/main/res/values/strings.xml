@@ -698,4 +698,9 @@
     <string name="share_saved_to_gallery">Picture saved</string>
     <string name="share_save_failed">Could not save the picture</string>
     <string name="share_song_chooser">Share the song</string>
+    <string name="word_highlight">Highlight word by word</string>
+    <string name="studio_open_lrc_file">Open an .lrc file</string>
+    <string name="studio_lrc_file_loaded">%1$d lines loaded from the file. Tap Apply to keep them.</string>
+    <string name="studio_lrc_file_unreadable">This file could not be read as LRC text (UTF-8, up to 512 KB)</string>
+    <string name="studio_file_picker_unavailable">No app on this device can open files</string>
 </resources>

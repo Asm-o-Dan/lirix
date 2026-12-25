@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.lirix.app.R
+import com.lirix.app.feature.lyrics.KaraokeLine
 import com.lirix.app.feature.lyrics.romanization.ReadingResult
 import com.lirix.app.feature.lyrics.romanization.RomanizationDisplayMode
 import com.lirix.app.ui.components.MatteEasing
@@ -62,6 +63,7 @@ import com.lirix.app.ui.components.RomanizedKaraokeLine
 import com.lirix.app.ui.components.fadingEdges
 import com.lirix.app.ui.components.karaokeActiveLineIndex
 import com.lirix.app.ui.components.karaokeOccurrenceKey
+import com.lirix.app.ui.components.rememberWordFill
 import com.lirix.app.ui.theme.GolosTextFontFamily
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.LiterataFontFamily
@@ -87,6 +89,7 @@ private const val FAR_SCALE = 0.8f
  * - Every line is measured once at the active size; the others are scaled and dimmed while drawing.
  *   Wrapping and height therefore never change when the active line moves on, so nothing jumps.
  * - A saved translation of the active line unfolds under it ([translations], one entry per line).
+ * - When the LRC has word times, the active line fills with light word by word ([wordPositionMs]).
  * - Long-press seeks (blocked if [canSeek] is false), double-tap toggles Focus Mode.
  */
 @Composable
@@ -105,6 +108,8 @@ fun HighFidelityKaraokePlayer(
     readingResults: Map<String, ReadingResult> = emptyMap(),
     onDoubleTap: (() -> Unit)? = null,
     translations: List<String?> = emptyList(),
+    /** The exact song position, read on every frame a word is sung; null lights the active line as a whole. */
+    wordPositionMs: (() -> Long)? = null,
     modifier: Modifier = Modifier
 ) {
     val lines = remember(lrcText) {
@@ -162,8 +167,9 @@ fun HighFidelityKaraokePlayer(
     ) {
         itemsIndexed(lines, key = { index, line -> karaokeOccurrenceKey(index, line.timestampMs) }) { index, line ->
             KaraokeRow(
-                text = line.text,
-                timestampMs = line.timestampMs,
+                line = line,
+                wordPositionMs = wordPositionMs,
+                isPlaying = isPlaying,
                 translation = shownTranslations.getOrNull(index),
                 distance = abs(index - activeIndex).coerceAtMost(2),
                 fontSize = (if (isLandscape) 27f else 23f) * fontScale,
@@ -180,8 +186,9 @@ fun HighFidelityKaraokePlayer(
 
 @Composable
 private fun KaraokeRow(
-    text: String,
-    timestampMs: Long,
+    line: KaraokeLine,
+    wordPositionMs: (() -> Long)?,
+    isPlaying: Boolean,
     translation: String?,
     /** 0 — active, 1 — next to it, 2 — anything further. */
     distance: Int,
@@ -193,6 +200,8 @@ private fun KaraokeRow(
     onSeekTo: (Long) -> Unit,
     onDoubleTap: (() -> Unit)?
 ) {
+    val text = line.text
+    val timestampMs = line.timestampMs
     val tokens = LirixThemeTokens.colors
     val haptic = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -206,6 +215,12 @@ private fun KaraokeRow(
     val nearAlpha = if (tokens.isDark) 0.66f else 0.72f
     val farAlpha = if (tokens.isDark) 0.5f else 0.58f
     val seekLabel = stringResource(R.string.karaoke_seek_to_line)
+    val fill = if (wordPositionMs != null && line.words.isNotEmpty()) {
+        rememberWordFill(line, distance == 0, wordPositionMs, isPlaying, wholeWords = reducedMotion) {
+            // A line that is not sung yet is dimmed by its layer; the rest of the active one takes over that dimming.
+            lerp(farAlpha, 1f, depth.value.coerceIn(0f, 1f))
+        }
+    } else null
 
     Column(
         modifier = Modifier
@@ -264,7 +279,8 @@ private fun KaraokeRow(
             fontSize = fontSize.sp,
             lineHeight = (fontSize * 1.28f).sp,
             textColor = tokens.textPrimary,
-            rubyColor = tokens.accentPrimary.copy(alpha = 0.9f)
+            rubyColor = tokens.accentPrimary.copy(alpha = 0.9f),
+            fill = fill
         )
         if (translation != null) ActiveTranslation(translation, fontSize, depth)
     }

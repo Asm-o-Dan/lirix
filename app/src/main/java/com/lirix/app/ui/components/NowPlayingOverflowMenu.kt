@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -154,7 +156,10 @@ fun TimingCalibrationDialog(
     onDismissRequest: () -> Unit,
     textScale: Float? = null,
     onTextScaleChange: (Float) -> Unit = {},
-    showTiming: Boolean = true
+    showTiming: Boolean = true,
+    /** «Подсветка по словам»; null while the song has no word times. */
+    wordHighlight: Boolean? = null,
+    onWordHighlightChange: (Boolean) -> Unit = {}
 ) {
     val tokens = LirixThemeTokens.colors
     // Shown and typed as lyrics delay: minus = text earlier. Storage keeps the raw offset.
@@ -179,6 +184,19 @@ fun TimingCalibrationDialog(
             ) {
                 if (textScale != null) {
                     TextSizeControls(textScale, onTextScaleChange)
+                    Spacer(Modifier.height(16.dp))
+                }
+                if (wordHighlight != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(wordHighlight, role = Role.Switch, onValueChange = onWordHighlightChange)
+                            .testTag("word-highlight"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.word_highlight), Modifier.weight(1f).padding(end = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge, color = tokens.textPrimary)
+                        Switch(checked = wordHighlight, onCheckedChange = null)
+                    }
                     Spacer(Modifier.height(16.dp))
                 }
                 if (showTiming) {

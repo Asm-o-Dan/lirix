@@ -1,6 +1,7 @@
 package com.lirix.app.ui
 
 import com.lirix.app.feature.lyrics.CustomRuleLyricsProvider
+import com.lirix.app.feature.lyrics.LrcWords
 import com.lirix.app.feature.lyrics.RuleOutcome
 import com.lirix.app.feature.lyrics.RuleRendererRegistry
 import com.lirix.app.feature.lyrics.RuleUrlPolicy
@@ -151,7 +152,7 @@ object TeachModeBindingHelper {
             ?: (cached?.syncedLyricsLrc ?: track?.syncedLyrics).orEmpty()
                 .replace(Regex("""\[[^\]]*]"""), "").lines().joinToString("\n") { it.trim() }.trim()
         TargetContentType.CHORDS -> cached?.chordsAmDm.orEmpty()
-        TargetContentType.SYNCED -> (cached?.syncedLyricsLrc ?: track?.syncedLyrics).orEmpty()
+        TargetContentType.SYNCED -> LrcWords.strip((cached?.syncedLyricsLrc ?: track?.syncedLyrics).orEmpty())
         TargetContentType.TRANSLATION -> ""
     }
 

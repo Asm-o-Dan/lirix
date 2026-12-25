@@ -28,7 +28,9 @@ fun RomanizedKaraokeLine(
     fontWeight: FontWeight = FontWeight.Normal, fontSize: TextUnit = 24.sp,
     lineHeight: TextUnit = (fontSize.value * 1.35f).sp,
     textColor: Color = LirixThemeTokens.colors.textPrimary, alpha: Float = 1f,
-    rubyColor: Color = LirixThemeTokens.colors.accentSecondary.copy(alpha = 0.85f * alpha)
+    rubyColor: Color = LirixThemeTokens.colors.accentSecondary.copy(alpha = 0.85f * alpha),
+    /** Word-by-word filling of the original text; the romanized text has other letters and stays whole. */
+    fill: WordFill? = null
 ) {
     val enabled = displayMode != RomanizationDisplayMode.ORIGINAL_ONLY
     val valid = reading?.takeIf { it.originalText == originalText }
@@ -48,9 +50,12 @@ fun RomanizedKaraokeLine(
         }
         if (label != null) Text(stringResource(label), color = LirixThemeTokens.colors.textSecondary.copy(alpha = alpha),
             fontSize = (fontSize.value * 0.46f).sp, lineHeight = (fontSize.value * 0.62f).sp)
-        Text(if (complete && displayMode == RomanizationDisplayMode.ROMANIZED_ONLY) valid?.readingText.orEmpty() else originalText,
+        val romanized = complete && displayMode == RomanizationDisplayMode.ROMANIZED_ONLY
+        val shownFill = fill.takeUnless { romanized }
+        Text(if (romanized) valid?.readingText.orEmpty() else originalText,
             fontFamily = fontFamily, fontWeight = fontWeight, fontSize = fontSize, lineHeight = lineHeight,
-            color = textColor.copy(alpha = alpha), modifier = Modifier.fillMaxWidth())
+            color = textColor.copy(alpha = alpha), onTextLayout = shownFill?.let { it::onTextLayout },
+            modifier = Modifier.fillMaxWidth().then(shownFill?.let { Modifier.wordFill(it, textColor.copy(alpha = alpha)) } ?: Modifier))
     }
 }
 

@@ -3,6 +3,7 @@ package com.lirix.app.ui.components
 import android.util.AtomicFile
 import com.lirix.app.feature.lyrics.KaraokeStudioEngine
 import com.lirix.app.feature.lyrics.KaraokeStudioState
+import com.lirix.app.feature.lyrics.LrcWords
 import com.lirix.app.feature.lyrics.StudioLine
 import com.lirix.app.feature.lyrics.StudioMode
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +100,8 @@ class KaraokeStudioDraftStore(private val directory: File) {
         fun lines(values: List<StudioLine>): JSONArray {
             require(values.size <= KaraokeStudioEngine.MAX_LINES)
             return JSONArray().apply { values.forEach { line ->
-                put(JSONObject().put("id", line.id).put("text", line.text).put("time", line.timeMs ?: JSONObject.NULL))
+                put(JSONObject().put("id", line.id).put("text", line.text).put("time", line.timeMs ?: JSONObject.NULL)
+                    .putOpt("words", line.wordTag))
             } }
         }
         return JSONObject().put("version", 1).put("key", state.trackKey)
@@ -119,10 +121,12 @@ class KaraokeStudioDraftStore(private val directory: File) {
             require(array.length() <= KaraokeStudioEngine.MAX_LINES)
             val values = (0 until array.length()).map { index ->
                 val line = array.getJSONObject(index)
-                StudioLine(line.getInt("id"), line.getString("text"), if (line.isNull("time")) null else line.getLong("time"))
+                StudioLine(line.getInt("id"), line.getString("text"), if (line.isNull("time")) null else line.getLong("time"),
+                    if (line.isNull("words")) null else line.getString("words"))
             }
             require(values.map { it.id }.distinct().size == values.size)
-            require(values.all { it.id >= 0 && it.text.isNotBlank() && '\n' !in it.text && '\r' !in it.text && (it.timeMs?.let { time -> time >= 0 } != false) })
+            require(values.all { it.id >= 0 && it.text.isNotBlank() && '\n' !in it.text && '\r' !in it.text &&
+                (it.wordTag == null || LrcWords.isTag(it.wordTag!!) && '\n' !in it.wordTag!!) && (it.timeMs?.let { time -> time >= 0 } != false) })
             return values
         }
         val current = lines(json.getJSONArray("lines"))

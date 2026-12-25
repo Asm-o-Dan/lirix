@@ -704,4 +704,9 @@
     <string name="share_saved_to_gallery">Картинка сохранена</string>
     <string name="share_save_failed">Не удалось сохранить картинку</string>
     <string name="share_song_chooser">Поделиться песней</string>
+    <string name="word_highlight">Подсветка по словам</string>
+    <string name="studio_open_lrc_file">Открыть файл .lrc</string>
+    <string name="studio_lrc_file_loaded">Из файла загружено строк: %1$d. Чтобы оставить их, нажмите «Применить».</string>
+    <string name="studio_lrc_file_unreadable">Файл не читается как текст LRC (UTF-8, до 512 КБ)</string>
+    <string name="studio_file_picker_unavailable">На устройстве нет приложения для выбора файлов</string>
 </resources>

@@ -34,6 +34,7 @@ import com.lirix.app.ui.components.RomanizationModeDialog
 import com.lirix.app.ui.components.TapSyncEditingTarget
 import com.lirix.app.ui.components.TimingCalibrationDialog
 import com.lirix.app.ui.components.TrackInfoDialog
+import com.lirix.app.ui.components.WordHighlightSettings
 import com.lirix.app.ui.components.rememberTrackInfoArtwork
 import com.lirix.app.ui.components.saveTapSyncLyrics
 import com.lirix.app.ui.components.shouldDisplayTapSyncSave
@@ -138,6 +139,10 @@ internal fun NowPlayingDialogs(
     }
 
     if (showCalibrationDialog && currentTrack != null) {
+        val highlight = remember(context) { WordHighlightSettings.of(context) }
+        val highlightWords by highlight.enabled.collectAsState()
+        val syncedLyrics = lyricsCache?.takeIf { it.trackKey == currentTrack.trackKey }?.syncedLyricsLrc ?: currentTrack.syncedLyrics
+        val hasWords = remember(syncedLyrics) { syncedLyrics != null && parseLrcLinesStrict(syncedLyrics).any { it.words.isNotEmpty() } }
         TimingCalibrationDialog(
             currentOffsetMs = syncOffsetMs,
             onOffsetChange = onSyncOffsetChange,
@@ -145,7 +150,9 @@ internal fun NowPlayingDialogs(
             onDismissRequest = onDismissCalibration,
             textScale = textScaleFactor,
             onTextScaleChange = onTextScaleChange,
-            showTiming = hasSyncedLyrics
+            showTiming = hasSyncedLyrics,
+            wordHighlight = highlightWords.takeIf { hasWords && hasSyncedLyrics },
+            onWordHighlightChange = highlight::setEnabled
         )
     }
 
