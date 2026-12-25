@@ -214,7 +214,15 @@ class NotificationListener : NotificationListenerService() {
 
         @Volatile private var connected: NotificationListener? = null
 
-        /** Presses ⏮ or ⏭ in the media notification of the session [token]; false when it is not on screen. */
+        /** The sessions behind the media notifications of [packageName]. */
+        internal fun mediaSessionsOf(packageName: String): Set<android.media.session.MediaSession.Token> = try {
+            connected?.activeNotifications?.let { NotificationSkip.sessionsOf(it, packageName) }.orEmpty()
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Could not read the notifications of %s", packageName)
+            emptySet()
+        }
+
+        /** Presses ⏮ or ⏭ in the media notification of the player; false when there is no such button. */
         internal fun pressSkip(packageName: String, token: android.media.session.MediaSession.Token, isNext: Boolean): Boolean {
             val listener = connected ?: return false
             return try {

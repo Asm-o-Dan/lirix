@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -65,7 +66,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lirix.app.ingestion.SyncOffsetStore
 import com.lirix.app.R
 import com.lirix.app.classifier.SharedMediaPayload
-import com.lirix.app.feature.lyrics.AmDmChordParser
 import com.lirix.app.feature.lyrics.KaraokeLine
 import com.lirix.app.feature.music.ParsedTrackInfo
 import com.lirix.app.ingestion.MediaSessionCollector
@@ -83,10 +83,14 @@ import com.lirix.app.ui.components.rememberReducedMotion
 import com.lirix.app.ui.settings.SettingsContent
 import com.lirix.app.ui.theme.LirixThemeTokens
 import com.lirix.app.ui.theme.imeIsShown
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 /**
  * Places of the app. The hub has three of them in the bottom navigation; the player is a sheet over
@@ -137,7 +141,7 @@ private fun rememberHubPlayback(selected: TrackEntity?, initial: ParsedTrackInfo
         }
     }
     // The player reports exactly this song: only then its position and duration belong to the plate.
-    val snapshot = live?.takeIf { it.title.isNotBlank() && it.title == track?.title }
+    val snapshot = live?.takeIf { it.isAbout(track) }
     val clock = remember(snapshot, key) { PlaybackUiClock(snapshot, syncOffsetMs = offsets.getOffset(key.orEmpty())) }
     val current = remember(track, snapshot) { track?.let { CurrentTrack(it, isPlaying = snapshot?.isPlaying == true, isLive = snapshot != null) } }
     return remember(current, clock, shownLyrics, lines, recent) {
@@ -154,24 +158,32 @@ private fun rememberHubPlayback(selected: TrackEntity?, initial: ParsedTrackInfo
 fun AppScaffold(
     initialLyricsTrack: ParsedTrackInfo? = null,
     onLyricsDialogConsumed: () -> Unit = {},
+    /** The song was asked for just now (a tap on its notification), not merely remembered from before. */
+    playerRequested: Boolean = false,
+    onPlayerRequestConsumed: () -> Unit = {},
     initialSharedPayload: SharedMediaPayload? = null,
     onSharedPayloadConsumed: () -> Unit = {}
 ) {
     val reducedMotion = rememberReducedMotion()
     val sheet = rememberPlayerSheetState(animate = !reducedMotion)
     var hubTab by rememberSaveable { mutableStateOf(AppTab.LIBRARY) }
-    var viewingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    // Everything the user opened stays open when the screen is turned.
+    var viewingTrack by rememberSaveable(stateSaver = OpenedTrackSaver) { mutableStateOf<TrackEntity?>(null) }
     /** Player tab to open [viewingTrack] on (chords for a library chord match); consumed once. */
     var viewingMode by remember { mutableStateOf<NowPlayingMode?>(null) }
-    var activeTeachTrack by remember { mutableStateOf<TrackEntity?>(null) }
-    var activeTeachUrl by remember { mutableStateOf<String?>(null) }
-    var isTeachModeOpen by remember { mutableStateOf(false) }
-    var pendingSharedLyricsText by remember { mutableStateOf<String?>(null) }
+    var activeTeachTrack by rememberSaveable(stateSaver = OpenedTrackSaver) { mutableStateOf<TrackEntity?>(null) }
+    var activeTeachUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var isTeachModeOpen by rememberSaveable { mutableStateOf(false) }
+    var pendingSharedLyricsText by rememberSaveable(stateSaver = SharedLyricsSaver) { mutableStateOf<String?>(null) }
     var isBlacklistSettingsOpen by rememberSaveable { mutableStateOf(false) }
 
     // A lyrics intent from the status bar notification opens the player.
-    LaunchedEffect(initialLyricsTrack) {
-        if (initialLyricsTrack != null && initialLyricsTrack.title.isNotBlank()) sheet.open()
+    LaunchedEffect(playerRequested) {
+        if (!playerRequested) return@LaunchedEffect
+        // The song of the notification, not the one opened from the library before it.
+        viewingTrack = null
+        sheet.open()
+        onPlayerRequestConsumed()
     }
 
     // Handle shared payload from Android Share Intent
@@ -194,6 +206,7 @@ fun AppScaffold(
 
     val colors = LirixThemeTokens.colors
     val stateHolder = rememberSaveableStateHolder()
+    val scope = rememberCoroutineScope()
     val playback = rememberHubPlayback(viewingTrack, initialLyricsTrack)
     fun openTrack(track: TrackEntity, mode: NowPlayingMode? = null) {
         viewingTrack = track
@@ -300,27 +313,14 @@ fun AppScaffold(
 
         // Share Lyrics Attach Dialog overlay
         pendingSharedLyricsText?.let { lyricsText ->
-            val scope = rememberCoroutineScope()
             val context = LocalContext.current
-            val db = remember { AppDatabase.getInstance(context) }
-
             ShareLyricsAttachDialog(
                 lyricsText = lyricsText,
                 onDismissRequest = { pendingSharedLyricsText = null },
                 onTrackSelected = { selectedTrack ->
-                    val targetTrackKey = selectedTrack.trackKey
-                    scope.launch(Dispatchers.IO) {
-                        db.musicDao().updateLyrics(targetTrackKey, lyricsText, null)
-                        db.lyricsDao().saveLyrics(
-                            LyricsCacheEntity(
-                                trackKey = targetTrackKey,
-                                plainLyrics = lyricsText,
-                                syncedLyricsLrc = null,
-                                chordsAmDm = AmDmChordParser.parseAmDmHtml(lyricsText),
-                                userNotes = selectedTrack.userNotes,
-                                provider = "share:manual"
-                            )
-                        )
+                    // This dialog closes in the same frame and the screen may be turned: the text is saved anyway.
+                    scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
+                        withContext(NonCancellable) { attachSharedLyrics(AppDatabase.getInstance(context), selectedTrack, lyricsText) }
                     }
                     openTrack(selectedTrack)
                     pendingSharedLyricsText = null
@@ -352,6 +352,20 @@ fun AppScaffold(
         FullScreenTool(isBlacklistSettingsOpen, reducedMotion) {
             BlacklistSettingsScreen(onBack = { isBlacklistSettingsOpen = false })
         }
+    }
+}
+
+/** Words fit easily; a whole book would not fit into the saved state, and Android crashes on that. */
+private val SharedLyricsSaver = Saver<String?, String>(save = { it?.takeIf { text -> text.length <= 50_000 } }, restore = { it })
+
+/** Text sent from another app is a choice of the user: no source replaces it, chords and notes stay. */
+internal suspend fun attachSharedLyrics(db: AppDatabase, track: TrackEntity, text: String) {
+    try {
+        TeachModeBindingHelper.bindManualContentToTrack(db, track, text, TargetContentType.LYRICS, domain = "")
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w(e, "Saving the shared lyrics failed")
     }
 }
 

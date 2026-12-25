@@ -35,4 +35,16 @@ class PlayerSheetTest {
         assertEquals("last", resolveCurrentTrack(null, null, null, listOf(track("last"), track("older")))?.trackKey)
         assertNull(resolveCurrentTrack(null, null, null, emptyList()))
     }
+
+    @Test fun aPausedSongDoesNotLendItsPositionToAnotherOne() {
+        val paused = LivePlaybackSnapshot("test", "Song", "Artist", isPlaying = false, basePositionMs = 9_000L, lastPositionUpdateTimeMs = 0L)
+        assertTrue(paused.isAbout(track("Song")))
+        assertTrue("letter case differs between players", paused.isAbout(track("Song").copy(title = "SONG")))
+        assertFalse(paused.isAbout(track("Another")))
+        assertFalse("a cover version", paused.isAbout(track("Song").copy(artist = "Somebody else")))
+        assertFalse(paused.isAbout(null))
+        // Whatever really plays is the song on screen, even without an artist.
+        val nameless = paused.copy(isPlaying = true, artist = "")
+        assertTrue(nameless.isAbout(resolveCurrentTrack(nameless, track("Another"), null, emptyList())))
+    }
 }

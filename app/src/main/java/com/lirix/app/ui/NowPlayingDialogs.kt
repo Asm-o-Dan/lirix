@@ -42,7 +42,9 @@ import com.lirix.app.ui.settings.lrcHubErrorText
 import com.lirix.app.ui.share.QuotableLyrics
 import com.lirix.app.ui.share.SongShareDialog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -221,22 +223,26 @@ internal fun NowPlayingDialogs(
             onSaveLyrics = { updatedLyrics ->
                 onDismissEditLyrics()
                 // Always the captured track, never whatever is playing now (AGENTS 7.2).
-                scope.launch(Dispatchers.IO) {
-                    val cached = db.lyricsDao().getLyrics(target.trackKey)
-                    val updatedEntity = (cached ?: LyricsCacheEntity(
-                        trackKey = target.trackKey,
-                        plainLyrics = updatedLyrics,
-                        syncedLyricsLrc = target.initialSyncedLrc,
-                        chordsAmDm = null,
-                        userNotes = target.initialUserNotes,
-                        provider = "USER:EDIT"
-                    )).copy(
-                        plainLyrics = updatedLyrics,
-                        provider = "USER:EDIT",
-                        updatedAt = System.currentTimeMillis()
-                    )
-                    db.lyricsDao().saveLyrics(updatedEntity)
-                    db.musicDao().updateLyrics(target.trackKey, updatedLyrics, updatedEntity.syncedLyricsLrc)
+                // Written to the end even when the player is closed or the screen is turned right after «Done».
+                scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
+                    val updatedEntity = withContext(NonCancellable) {
+                        val cached = db.lyricsDao().getLyrics(target.trackKey)
+                        val updated = (cached ?: LyricsCacheEntity(
+                            trackKey = target.trackKey,
+                            plainLyrics = updatedLyrics,
+                            syncedLyricsLrc = target.initialSyncedLrc,
+                            chordsAmDm = null,
+                            userNotes = target.initialUserNotes,
+                            provider = "USER:EDIT"
+                        )).copy(
+                            plainLyrics = updatedLyrics,
+                            provider = "USER:EDIT",
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        db.lyricsDao().saveLyrics(updated)
+                        db.musicDao().updateLyrics(target.trackKey, updatedLyrics, updated.syncedLyricsLrc)
+                        updated
+                    }
                     withContext(Dispatchers.Main) {
                         if (displayedTrackKey == target.trackKey) onLyricsCacheUpdated(updatedEntity)
                         snackbarHostState.showSnackbar(context.getString(R.string.snackbar_lyrics_saved))

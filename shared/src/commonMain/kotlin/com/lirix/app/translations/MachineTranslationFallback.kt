@@ -77,6 +77,7 @@ class MachineTranslationState internal constructor() {
         internal set
     internal var attempt by mutableIntStateOf(0)
     internal var downloadRequested = false
+    internal var run = 0
 
     val document: SongTranslation? get() = (result as? MachineTranslationResult.Translated)?.document
 
@@ -104,7 +105,12 @@ fun rememberMachineTranslation(fallback: MachineTranslationFallback?, request: M
     LaunchedEffect(state, allowed, state.attempt) {
         state.result = null
         state.failed = false
-        if (!allowed || fallback == null) return@LaunchedEffect
+        if (!allowed || fallback == null) {
+            state.busy = false
+            return@LaunchedEffect
+        }
+        // An abandoned attempt may end after the next one has begun: it must not speak for it.
+        val run = ++state.run
         state.busy = true
         val download = state.downloadRequested
         state.downloadRequested = false
@@ -114,8 +120,10 @@ fun rememberMachineTranslation(fallback: MachineTranslationFallback?, request: M
             state.result = result
         } catch (_: TimeoutCancellationException) { state.failed = true }
         catch (e: CancellationException) { throw e }
-        catch (_: Exception) { state.failed = true }
-        finally { state.busy = false }
+        catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            state.failed = true
+        } finally { if (state.run == run) state.busy = false }
     }
     return state
 }

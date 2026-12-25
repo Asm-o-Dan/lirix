@@ -632,6 +632,7 @@
     <string name="diagnostics_ledger_telemetry">Автоотправка</string>
     <string name="diagnostics_ledger_telemetry_value">Выключена (только вручную)</string>
     <string name="diagnostics_privacy_note">Тексты песен, строки LRC, названия треков, артисты, параметры URL, токены и пути пользователя удаляются до записи в журнал.</string>
+    <string name="diagnostics_last_buttons">Последнее нажатие ⏮ или ⏭</string>
     <string name="diagnostics_share_cta">Поделиться отчётом</string>
     <string name="diagnostics_share_chooser">Поделиться диагностическим отчётом</string>
     <string name="diagnostics_clear_cta">Очистить журнал</string>

@@ -161,7 +161,8 @@ class MediaSessionCollector private constructor(private val context: Context) {
         }
     }
 
-    private fun updateControllers(controllers: List<MediaController>?) {
+    private fun updateControllers(active: List<MediaController>?) {
+        val controllers = active?.let(EmptySessions::dropFrom)
         if (controllers.isNullOrEmpty()) {
             enqueuePlayback(null, "STOPPED")
             val previous = _livePlaybackFlow.value
@@ -582,14 +583,16 @@ class MediaSessionCollector private constructor(private val context: Context) {
         @Volatile
         internal var sessionManager: MediaSessionManager? = null
 
+        /** Every session Android knows about, the empty ones included; null when they cannot be read. */
+        private fun systemSessions(): List<MediaController>? {
+            val ctx = appContext ?: return null
+            val manager = sessionManager ?: (ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+            return manager?.getActiveSessions(ComponentName(ctx, NotificationListener::class.java))
+        }
+
         fun getControllers(packageName: String? = null): List<MediaController> {
             try {
-                val manager = sessionManager ?: (appContext?.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
-                val ctx = appContext
-                val componentName = if (ctx != null) ComponentName(ctx, NotificationListener::class.java) else null
-                val sessions = if (manager != null && componentName != null) {
-                    manager.getActiveSessions(componentName)
-                } else null
+                val sessions = systemSessions()?.let(EmptySessions::dropFrom)
 
                 if (sessions != null) {
                     for (controller in sessions) {
@@ -803,56 +806,101 @@ class MediaSessionCollector private constructor(private val context: Context) {
         val skipRefusals: kotlinx.coroutines.flow.SharedFlow<SkipRefusal> = _skipRefusals
 
         /** How long a player may stay silent before the command is repeated another way. */
-        private const val SKIP_REACTION_MS = 2_500L
+        @androidx.annotation.VisibleForTesting
+        internal var skipReactionMs = 2_500L
+        /** The other ways are quicker to give up: a player that listens to them answers at once. */
+        @androidx.annotation.VisibleForTesting
+        internal var skipRetryMs = 1_500L
         private const val SKIP_POLL_MS = 120L
+        private const val SKIP_NOTE = "Last press of the player buttons"
         private var skipCheck: kotlinx.coroutines.Job? = null
 
         /**
          * Asks the player for another track and then watches that it happened. A silent player gets the
-         * button of its own notification (or a headset key) and, if even that changes nothing, a [SkipRefusal].
+         * button of its own notification, then a headset key and the command in its other sessions; if
+         * even that changes nothing, the screen hears about it through [skipRefusals]. Every press
+         * leaves a note for the diagnostic report.
          */
+        @Synchronized
         private fun skip(isNext: Boolean): Boolean {
-            val controllers = getControllers(_livePlaybackFlow.value?.packageName)
-            val controller = resolveSkipController(controllers, isNext) ?: resolveTargetController(controllers) ?: return false
-            val before = SessionMark.of(controller)
-            val sent = try {
-                controller.transportControls.run { if (isNext) skipToNext() else skipToPrevious() }
-                true
-            } catch (e: Exception) {
-                Timber.tag(TAG).w(e, "Transport command failed on %s", controller.packageName)
-                false
-            }
+            val all = getControllers(_livePlaybackFlow.value?.packageName)
+            val packageName = (resolveSkipController(all, isNext) ?: resolveTargetController(all) ?: return false).packageName
+            val sessions = all.filter { it.packageName == packageName }
+            val shown = NotificationListener.mediaSessionsOf(packageName)
+            // The session behind the player's own notification surely listens.
+            val controller = resolveSkipController(sessions.filter { it.sessionToken in shown }.ifEmpty { sessions }, isNext) ?: return false
+            val before = sessions.associate { it.sessionToken to SessionMark.of(it) }
+            val startedMs = android.os.SystemClock.elapsedRealtime()
+            val sent = command(controller, isNext)
             val collector = instance ?: return sent || pressMediaKey(controller, isNext)
             // Every new press starts its own check, so quick presses are never doubled.
             skipCheck?.cancel()
             skipCheck = collector.scope.launch {
-                var switched = if (sent) awaitReaction(controller, before) else null
+                val trace = SkipTrace(isNext, playerName(packageName))
+                (runCatching { systemSessions() }.getOrNull()?.filter { it.packageName == packageName } ?: sessions).forEach { session ->
+                    val token = session.sessionToken
+                    trace.session(session, chosen = token == controller.sessionToken,
+                        dropped = token !in before && EmptySessions.isLegacy(session), ownsNotification = token in shown)
+                }
+                suspend fun reaction(what: String, timeoutMs: Long, sinceMs: Long = android.os.SystemClock.elapsedRealtime()): MediaController? =
+                    awaitReaction(packageName, before, controller.sessionToken, timeoutMs).also {
+                        trace.step(if (it == null) "$what: no reaction" else "$what: switched in ${android.os.SystemClock.elapsedRealtime() - sinceMs} ms")
+                    }
+
+                var switched = if (sent) reaction("Command", skipReactionMs, startedMs) else null
+                val direct = switched != null
                 if (switched == null) {
-                    val pressed = NotificationListener.pressSkip(controller.packageName, controller.sessionToken, isNext) ||
-                        pressMediaKey(controller, isNext)
-                    if (pressed) switched = awaitReaction(controller, before)
+                    if (NotificationListener.pressSkip(packageName, controller.sessionToken, isNext)) switched = reaction("Notification button", skipRetryMs)
+                    else trace.step("Notification button: not found")
                 }
-                if (switched != null) collector.catchUp(switched)
-                else {
-                    Timber.tag(TAG).w("%s kept its track after skip (next=%s)", controller.packageName, isNext)
-                    _skipRefusals.tryEmit(SkipRefusal(controller.packageName, isNext))
+                if (switched == null) {
+                    pressMediaKey(controller, isNext)
+                    sessions.filter { it !== controller }.forEach { command(it, isNext) }
+                    switched = reaction("Headset key", skipRetryMs)
                 }
+                com.lirix.app.diagnostics.DiagnosticLog.note(SKIP_NOTE, trace.lines())
+                if (switched != null) collector.catchUp(switched) else _skipRefusals.tryEmit(SkipRefusal(packageName, isNext))
+                if (!direct) Timber.tag(TAG).w("%s ignored the skip command (next=%s, reached another way=%s)", packageName, isNext, switched != null)
             }
             return true
         }
 
+        private fun command(controller: MediaController, isNext: Boolean): Boolean = try {
+            controller.transportControls.run { if (isNext) skipToNext() else skipToPrevious() }
+            true
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Transport command failed on %s", controller.packageName)
+            false
+        }
+
+        /** Package and version: how a player behaves depends on its release. */
+        private fun playerName(packageName: String): String = try {
+            "$packageName ${appContext?.packageManager?.getPackageInfo(packageName, 0)?.versionName.orEmpty()}".trim()
+        } catch (_: Exception) {
+            packageName // Not visible to this app.
+        }
+
         /** The session that shows the change (the player may have opened a new one), or null when nothing happened in time. */
-        private suspend fun awaitReaction(controller: MediaController, before: SessionMark): MediaController? =
-            kotlinx.coroutines.withTimeoutOrNull(SKIP_REACTION_MS) {
-                while (true) {
-                    val sessions = getControllers(controller.packageName)
-                    val same = sessions.firstOrNull { it.sessionToken == controller.sessionToken }
-                    if (same == null && sessions.isNotEmpty()) return@withTimeoutOrNull sessions.first()
-                    if (SessionMark.of(same ?: controller).reactedSince(before)) return@withTimeoutOrNull same ?: controller
-                    delay(SKIP_POLL_MS)
-                }
-                @Suppress("UNREACHABLE_CODE") null
+        private suspend fun awaitReaction(
+            packageName: String, before: Map<android.media.session.MediaSession.Token, SessionMark>,
+            asked: android.media.session.MediaSession.Token, timeoutMs: Long
+        ): MediaController? = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            var switched = switchedSession(getControllers(packageName), before, asked)
+            while (switched == null) {
+                delay(SKIP_POLL_MS)
+                switched = switchedSession(getControllers(packageName), before, asked)
             }
+            switched
+        }
+
+        /** The one of [sessions] in which something happened since [before]; [asked] is the session that got the command. */
+        internal fun switchedSession(
+            sessions: List<MediaController>, before: Map<android.media.session.MediaSession.Token, SessionMark>,
+            asked: android.media.session.MediaSession.Token
+        ): MediaController? = sessions.firstOrNull { session ->
+            val now = SessionMark.of(session)
+            before[session.sessionToken]?.let(now::reactedSince) ?: before[asked]?.let { !now.sameSongAs(it) } ?: false
+        } ?: sessions.firstOrNull()?.takeIf { sessions.none { it.sessionToken == asked } }
 
         private fun pressMediaKey(controller: MediaController, isNext: Boolean): Boolean = try {
             val code = if (isNext) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS

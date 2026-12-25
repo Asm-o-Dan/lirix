@@ -626,6 +626,7 @@
     <string name="diagnostics_ledger_telemetry">Automatic sending</string>
     <string name="diagnostics_ledger_telemetry_value">Off (manual only)</string>
     <string name="diagnostics_privacy_note">Song lyrics, LRC lines, track titles, artists, URL queries, tokens, and local user paths are stripped before recording.</string>
+    <string name="diagnostics_last_buttons">Last press of ⏮ or ⏭</string>
     <string name="diagnostics_share_cta">Share report</string>
     <string name="diagnostics_share_chooser">Share diagnostic report</string>
     <string name="diagnostics_clear_cta">Clear log</string>

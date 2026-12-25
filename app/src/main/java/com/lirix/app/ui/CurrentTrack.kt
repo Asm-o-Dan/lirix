@@ -1,6 +1,8 @@
 package com.lirix.app.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import com.lirix.app.feature.MusicFeatureEngine
 import com.lirix.app.feature.music.ParsedTrackInfo
 import com.lirix.app.ingestion.LivePlaybackSnapshot
@@ -13,6 +15,33 @@ internal data class CurrentTrack(
     val isPlaying: Boolean,
     /** The player reports exactly this song, so its position and Play / Pause belong to it. */
     val isLive: Boolean
+)
+
+/**
+ * The player reports this very song, so its position, duration and seek bar belong to [track].
+ * A paused player keeps reporting its own song while another one is opened from the library.
+ */
+internal fun LivePlaybackSnapshot.isAbout(track: TrackEntity?): Boolean {
+    if (track == null) return false
+    val singer = artist.ifBlank { STORED_UNKNOWN_ARTIST }
+    return title.equals(track.title, ignoreCase = true) && singer.equals(track.artist, ignoreCase = true) ||
+        MusicFeatureEngine.computeTrackKey(title, singer, album) == track.trackKey
+}
+
+/**
+ * Keeps the song opened from the library through a screen rotation. Only what names it is saved:
+ * its words and notes come back from the database, where they may have changed meanwhile.
+ */
+internal val OpenedTrackSaver: Saver<TrackEntity?, Any> = listSaver<TrackEntity?, String?>(
+    save = { track -> track?.run { listOf(trackKey, title, artist, album, sourcePackage, albumArtUri) }.orEmpty() },
+    restore = { saved ->
+        saved.takeIf { it.size == 6 }?.let { (key, title, artist, album, source) ->
+            TrackEntity(
+                trackKey = key.orEmpty(), title = title.orEmpty(), artist = artist.orEmpty(), album = album.orEmpty(),
+                sourcePackage = source.orEmpty(), albumArtUri = saved[5]
+            )
+        }
+    }
 )
 
 /**

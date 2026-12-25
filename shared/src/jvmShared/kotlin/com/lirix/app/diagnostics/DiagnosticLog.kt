@@ -18,6 +18,9 @@ data class DiagnosticEntry(
     val stackSummary: String? = null
 )
 
+/** The latest state of one [subject], for example how the player took the last command. */
+data class DiagnosticNote(val timestampMs: Long, val subject: String, val lines: List<String>)
+
 data class DiagnosticEnvironment(
     val platform: String,
     val appVersion: String,
@@ -38,6 +41,7 @@ class DiagnosticBuffer(
     }
 
     private val entries = ArrayDeque<DiagnosticEntry>(minOf(maxEntries, 256))
+    private val notes = LinkedHashMap<String, DiagnosticNote>()
     private val _count = MutableStateFlow(0)
     val countFlow: StateFlow<Int> = _count.asStateFlow()
 
@@ -65,8 +69,22 @@ class DiagnosticBuffer(
                 stackSummary = stackSummary
             )
         )
-        _count.value = entries.size
+        _count.value = entries.size + notes.size
     }
+
+    /** Keeps the latest [lines] about [subject]: what happened last matters there, not every time. */
+    @Synchronized
+    fun note(subject: String, lines: List<String>) {
+        val clean = lines.map { DiagnosticRedactor.redact(it) }.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
+        notes.remove(subject)
+        notes[subject] = DiagnosticNote(clock(), DiagnosticRedactor.redact(subject), clean)
+        while (notes.size > MAX_NOTES) notes.remove(notes.keys.first())
+        _count.value = entries.size + notes.size
+    }
+
+    @Synchronized
+    fun notes(): List<DiagnosticNote> = notes.values.toList()
 
     @Synchronized
     fun snapshot(): List<DiagnosticEntry> = entries.toList()
@@ -77,6 +95,7 @@ class DiagnosticBuffer(
     @Synchronized
     fun clear() {
         entries.clear()
+        notes.clear()
         _count.value = 0
     }
 
@@ -93,6 +112,10 @@ class DiagnosticBuffer(
             appendLine("OS: ${DiagnosticRedactor.redact(environment.osVersion, 80)}")
             appendLine("Locale: ${DiagnosticRedactor.redact(environment.locale, 32)}")
             appendLine("Privacy: lyrics, track titles/artists, URL queries, tokens and local user paths are redacted.")
+            for (note in notes()) {
+                appendLine("${note.subject} [${formatUtc(note.timestampMs)}]")
+                note.lines.forEach { appendLine("  $it") }
+            }
             appendLine("Entries: ${items.size} / $maxEntries")
             appendLine("---")
             if (items.isEmpty()) {
@@ -116,6 +139,7 @@ class DiagnosticBuffer(
 
     companion object {
         const val DEFAULT_CAPACITY = 200
+        private const val MAX_NOTES = 8
         private val UTC_FORMAT: DateTimeFormatter = DateTimeFormatter.ISO_INSTANT
 
         internal fun formatUtc(timestampMs: Long): String =
@@ -136,6 +160,8 @@ object DiagnosticLog {
         throwable: Throwable? = null
     ) = buffer.record(level, tag, message, throwable)
 
+    fun note(subject: String, lines: List<String>) = buffer.note(subject, lines)
+    fun notes(): List<DiagnosticNote> = buffer.notes()
     fun snapshot(): List<DiagnosticEntry> = buffer.snapshot()
     fun count(): Int = buffer.count()
     fun clear() = buffer.clear()

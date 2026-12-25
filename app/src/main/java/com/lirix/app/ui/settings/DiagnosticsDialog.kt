@@ -136,6 +136,16 @@ fun DiagnosticsDialog(
             color = colors.textSecondary,
             modifier = Modifier.padding(top = 8.dp).testTag("diagnostics-privacy-note")
         )
+        remember(count) { DiagnosticLog.notes() }.lastOrNull()?.let { note ->
+            HairlineRule(color = colors.borderSubtle, modifier = Modifier.padding(top = 12.dp))
+            EditorialLabel(stringResource(R.string.diagnostics_last_buttons))
+            Text(
+                text = note.lines.joinToString("\n"),
+                style = LirixMobileTypography.bodySmall,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("diagnostics-last-buttons")
+            )
+        }
         HairlineRule(color = colors.borderSubtle, modifier = Modifier.padding(vertical = 12.dp))
         OutlinedButton(
             enabled = count > 0,

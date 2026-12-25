@@ -36,6 +36,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,7 +131,19 @@ internal data class EditLyricsTarget(
     val initialLyrics: String,
     val initialSyncedLrc: String?,
     val initialUserNotes: String
-)
+) {
+    companion object {
+        /** The editor and its draft stay when the screen is turned. */
+        val Saver: Saver<EditLyricsTarget?, Any> = listSaver<EditLyricsTarget?, String?>(
+            save = { target -> target?.run { listOf(trackKey, title, artist, initialLyrics, initialUserNotes, initialSyncedLrc) }.orEmpty() },
+            restore = { saved ->
+                saved.takeIf { it.size == 6 }?.let { (key, title, artist, lyrics, notes) ->
+                    EditLyricsTarget(key.orEmpty(), title.orEmpty(), artist.orEmpty(), lyrics.orEmpty(), saved[5], notes.orEmpty())
+                }
+            }
+        )
+    }
+}
 
 /**
  * "⋮ → Copy": puts [text] on the clipboard and confirms with a short Snackbar.
@@ -280,6 +294,20 @@ fun NowPlayingScreen(
     var notesInputText by notesInputState
     val lastSavedNotesState = remember(currentTrack?.trackKey) { mutableStateOf(currentTrack?.userNotes.orEmpty()) }
     var lastSavedNotes by lastSavedNotesState
+    // The row often arrives after the first frame (start, rotation). Until the user types, the
+    // editor follows it: an empty editor over saved notes would replace them with the first letter.
+    val notesTouchedState = remember(currentTrack?.trackKey) { mutableStateOf(false) }
+    LaunchedEffect(currentTrack?.trackKey, currentTrack?.userNotes) {
+        val saved = currentTrack?.userNotes.orEmpty()
+        if (!notesTouchedState.value) {
+            notesInputText = saved
+            lastSavedNotes = saved
+        }
+    }
+    val changeNotes: (String) -> Unit = {
+        notesTouchedState.value = true
+        notesInputText = it
+    }
 
     var isAutoscrollRunning by rememberSaveable { mutableStateOf(false) }
     var autoscrollMultiplier by rememberSaveable { mutableFloatStateOf(1.0f) }
@@ -314,13 +342,15 @@ fun NowPlayingScreen(
     // Playback state and seek availability
     var localPlaybackPositionMs by remember { mutableLongStateOf(0L) }
     var localIsPlaying by remember { mutableStateOf(false) }
-    val isPlaying = livePlayback?.isPlaying ?: localIsPlaying
+    // A paused player still reports its own song while another one is open: its position is not ours.
+    val shownPlayback = remember(livePlayback, currentTrack) { livePlayback?.takeIf { it.isAbout(currentTrack) } }
+    val isPlaying = shownPlayback?.isPlaying ?: localIsPlaying
     var localPositionAnchorMs by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    val playbackClock = remember(livePlayback, localPlaybackPositionMs, localPositionAnchorMs, localIsPlaying, syncOffsetMs) {
-        PlaybackUiClock(livePlayback, localPlaybackPositionMs, localPositionAnchorMs, localIsPlaying, syncOffsetMs)
+    val playbackClock = remember(shownPlayback, localPlaybackPositionMs, localPositionAnchorMs, localIsPlaying, syncOffsetMs) {
+        PlaybackUiClock(shownPlayback, localPlaybackPositionMs, localPositionAnchorMs, localIsPlaying, syncOffsetMs)
     }
-    val canSeek = (livePlayback != null && livePlayback!!.durationMs > 0L) || localIsPlaying
-    val totalTrackDuration = livePlayback?.durationMs ?: 0L
+    val totalTrackDuration = shownPlayback?.durationMs ?: 0L
+    val canSeek = totalTrackDuration > 0L || localIsPlaying
 
     val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -431,7 +461,7 @@ fun NowPlayingScreen(
     }
     var favoriteSaving by remember(currentTrack?.trackKey) { mutableStateOf(false) }
     // Captured when the editor opens: a track change while editing cannot redirect the save.
-    var editLyricsTarget by remember { mutableStateOf<EditLyricsTarget?>(null) }
+    var editLyricsTarget by rememberSaveable(stateSaver = EditLyricsTarget.Saver) { mutableStateOf<EditLyricsTarget?>(null) }
     var showTranslationSettings by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     val readingPreferences = remember(context.applicationContext) { LyricsReadingPreferences(context) }
@@ -807,7 +837,7 @@ fun NowPlayingScreen(
                         onTransposeChange = { transposeSemitones = it },
                         chordsScrollState = chordsScrollState,
                         notesText = notesInputText,
-                        onNotesChange = { notesInputText = it },
+                        onNotesChange = changeNotes,
                         onSaveNotes = saveNotes,
                         notesDirty = notesInputText != lastSavedNotes,
                         onNotesFocusChange = { isNotesFocused = it },
@@ -861,7 +891,7 @@ fun NowPlayingScreen(
                 onTransposeChange = { transposeSemitones = it },
                 chordsScrollState = chordsScrollState,
                 notesInputText = notesInputText,
-                onNotesChange = { notesInputText = it },
+                onNotesChange = changeNotes,
                 onSaveNotes = saveNotes,
                 notesDirty = notesInputText != lastSavedNotes,
                 onNotesFocusChange = { isNotesFocused = it },

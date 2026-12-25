@@ -36,6 +36,25 @@ class DiagnosticLogTest {
     }
 
     @Test
+    fun note_keeps_only_the_latest_lines_about_a_subject_and_is_redacted() {
+        val buffer = DiagnosticBuffer(maxEntries = 3, clock = { 1_700_000_000_000L })
+        buffer.note("Buttons", listOf("Next in player 1.0", "Command: no reaction"))
+        buffer.note("Buttons", listOf("Previous in player 1.0", "title='Yesterday' ignored"))
+        assertEquals(1, buffer.countFlow.value)
+        val report = buffer.formatReport(DiagnosticEnvironment("Android", "1", "15", "ru"))
+        assertTrue("Previous in player 1.0" in report)
+        assertFalse("Next in player 1.0" in report, "Only the last press is kept")
+        assertFalse("Yesterday" in report)
+        buffer.record(DiagnosticLevel.WARN, "Tag", "Something")
+        assertEquals(2, buffer.countFlow.value)
+        repeat(20) { buffer.note("Subject $it", listOf("line")) }
+        assertEquals(8, buffer.notes().size)
+        buffer.clear()
+        assertEquals(0, buffer.countFlow.value)
+        assertTrue(buffer.notes().isEmpty())
+    }
+
+    @Test
     fun redactor_strips_lyrics_lrc_lines_multiline_text_and_track_names() {
         val samples = listOf(
             "[00:12.34]Secret chorus line one" to listOf("Secret", "chorus"),

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -45,6 +46,7 @@ internal const val SCRUBBER_INTERVAL_MS = 250L
 
 private val ScrubberHeight = 50.dp
 private val GrooveCenter = 18.dp
+private val TimeLineHeight = 16.sp
 
 /**
  * The recessed groove of the approved mockup with a light round knob and the times underneath.
@@ -74,7 +76,8 @@ internal fun PlayerScrubber(
     Box(
         modifier
             .fillMaxWidth()
-            .height(ScrubberHeight)
+            // Large system text grows downwards and never climbs onto the groove.
+            .height(maxOf(ScrubberHeight, GrooveCenter + 14.dp + with(LocalDensity.current) { TimeLineHeight.toDp() }))
             .testTag("player-scrubber")
             .playbackSeekSemantics(position, durationMs, onSeek)
             .pointerInput(durationMs, rtl) {
@@ -112,7 +115,7 @@ internal fun PlayerScrubber(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter).clearAndSetSemantics {},
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
+            val style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp, lineHeight = TimeLineHeight)
             Text(formatPlayerTime(shownMs), style = style,
                 color = if (dragFraction != null) colors.accentPrimary else colors.textMuted)
             Text(if (seekable) formatPlayerTime(durationMs) else "–:––", style = style, color = colors.textMuted)

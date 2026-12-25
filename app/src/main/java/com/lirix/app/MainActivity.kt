@@ -32,6 +32,8 @@ import timber.log.Timber
 class MainActivity : ComponentActivity() {
 
     private var initialLyricsTrack by mutableStateOf<ParsedTrackInfo?>(null)
+    /** The notification was tapped and the player has not been opened for it yet. */
+    private var playerRequested by mutableStateOf(false)
     private var sharedPayload by mutableStateOf<SharedMediaPayload?>(null)
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -49,13 +51,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Request POST_NOTIFICATIONS on Android 13+ (Poco M7)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (savedInstanceState == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
 
-        handleIntent(intent)
+        // A turned screen or a start from Recents brings the old intent again: it has been answered already.
+        if (savedInstanceState != null) {
+            initialLyricsTrack = savedInstanceState.getStringArray(STATE_LYRICS_TRACK)
+                ?.takeIf { it.size == 3 }?.let { (title, artist, album) -> ParsedTrackInfo(title = title, artist = artist, album = album) }
+        } else if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            handleIntent(intent)
+        }
         com.lirix.app.update.UpdateActivity.checkOnLaunch(this)
 
         setContent {
@@ -67,12 +75,19 @@ class MainActivity : ComponentActivity() {
                 AppScaffold(
                     initialLyricsTrack = initialLyricsTrack,
                     onLyricsDialogConsumed = { initialLyricsTrack = null },
+                    playerRequested = playerRequested,
+                    onPlayerRequestConsumed = { playerRequested = false },
                     initialSharedPayload = sharedPayload,
                     onSharedPayloadConsumed = { sharedPayload = null }
                 )
             }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        initialLyricsTrack?.let { outState.putStringArray(STATE_LYRICS_TRACK, arrayOf(it.title, it.artist, it.album.orEmpty())) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -89,6 +104,7 @@ class MainActivity : ComponentActivity() {
             val album = intent.getStringExtra(MusicLyricsNotificationManager.EXTRA_TRACK_ALBUM).orEmpty()
             if (title.isNotBlank()) {
                 initialLyricsTrack = ParsedTrackInfo(title = title, artist = artist, album = album)
+                playerRequested = true
                 Timber.i("Received ACTION_VIEW_LYRICS for: %s - %s", artist, title)
             }
         } else if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
@@ -96,7 +112,8 @@ class MainActivity : ComponentActivity() {
                 ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             if (!rawText.isNullOrBlank()) {
                 sharedPayload = ShareIntentClassifier.classifySharedText(rawText)
-                Timber.i("Received ACTION_SEND payload: %s", sharedPayload)
+                // The kind only: what a person shares does not belong in a log.
+                Timber.i("Received ACTION_SEND payload: %s", sharedPayload?.javaClass?.simpleName)
             }
         }
     }
@@ -118,5 +135,9 @@ class MainActivity : ComponentActivity() {
                 // Log or ignore if already bound
             }
         }
+    }
+
+    private companion object {
+        const val STATE_LYRICS_TRACK = "lyrics_track"
     }
 }

@@ -45,6 +45,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,7 @@ fun EditLyricsDialog(
     val tokens = LirixThemeTokens.colors
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
-    var lyricsDraft by remember(initialLyrics) { mutableStateOf(initialLyrics) }
+    var lyricsDraft by rememberSaveable(initialLyrics) { mutableStateOf(initialLyrics) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasUnsavedChanges = lyricsDraft.trim() != initialLyrics.trim()
     val requestClose: () -> Unit = {
