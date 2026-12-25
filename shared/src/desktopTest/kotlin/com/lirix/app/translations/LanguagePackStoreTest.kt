@@ -76,17 +76,19 @@ class LanguagePackStoreTest {
         val good = pack("en-ru", "model".toByteArray())
         val path = good.files.first().path
         val original = served.getValue(path)
-        val attacks = mapOf(
-            "other content" to { served[path] = gzip("mode1".toByteArray()) },
-            "more than promised" to { served[path] = original + ByteArray(10) },
-            "cut short" to { served[path] = original.copyOf(original.size - 4) },
-            "redirect" to { status = 302 },
-            "error page" to { status = 404 },
+        // IOException reads as "no connection", anything else as "could not translate".
+        val attacks = listOf(
+            Triple("other content", false) { served[path] = gzip("mode1".toByteArray()) },
+            Triple("more than promised", true) { served[path] = original + ByteArray(10) },
+            Triple("cut short", true) { served[path] = original.copyOf(original.size - 4) },
+            Triple("a network that wants a login", true) { status = 302 },
+            Triple("a pack that is gone", false) { status = 404 },
         )
-        for ((name, attack) in attacks) {
+        for ((name, connection, attack) in attacks) {
             served[path] = original; status = 200
             attack()
-            assertFailsWith<IOException>(name) { store().install(listOf(good)) { true } }
+            val error = assertFails(name) { store().install(listOf(good)) { true } }
+            assertEquals(connection, error is IOException, "$name: $error")
             assertFalse(store().installed(good), name)
             assertEquals(emptyList(), left(), name)
         }
@@ -108,19 +110,66 @@ class LanguagePackStoreTest {
         assertNull(store.progress.value)
     }
 
-    @Test fun cancellationLeavesNoParts(): Unit = runBlocking {
+    /** A server that sends nothing more until [release]. */
+    private inner class Stall(private val only: (ByteArray) -> Boolean = { true }) {
         val reading = CompletableDeferred<Unit>()
-        stream = { bytes -> object : InputStream() {
-            private val source = bytes.inputStream()
-            override fun read() = source.read()
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int { reading.complete(Unit); Thread.sleep(5); return source.read(buffer, offset, minOf(length, 64)) }
-        } }
-        val random = kotlin.random.Random(3)
-        val pack = pack("en-ru", random.nextBytes(200_000))
-        val work = launch(Dispatchers.Default) { store().install(listOf(pack)) { true } }
-        withTimeout(10_000) { reading.await() }
-        withTimeout(10_000) { work.cancelAndJoin() }
-        assertEquals(emptyList(), left())
+        val release = java.util.concurrent.CountDownLatch(1)
+        init {
+            stream = { bytes -> if (!only(bytes)) bytes.inputStream() else object : java.io.FilterInputStream(bytes.inputStream()) {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int { reading.complete(Unit); release.await(); return super.read(buffer, offset, length) }
+            } }
+        }
+    }
+    private suspend fun eventually(what: String, check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(10); what }
+
+    @Test fun aDownloadGoesOnWhenTheSongChanges(): Unit = runBlocking {
+        val stall = Stall()
+        val store = store()
+        val pack = pack("en-ru", "model".toByteArray())
+        val first = launch(Dispatchers.Default) { store.install(listOf(pack)) { true } }
+        withTimeout(10_000) { stall.reading.await() }
+        // The caller leaves at once although the server is silent.
+        withTimeout(1_000) { first.cancelAndJoin() }
+        assertTrue(store.downloading(listOf(pack)))
+        assertNotNull(store.progress.value)
+        val second = async(Dispatchers.Default) { store.install(listOf(pack)) { false } }
+        delay(50)
+        stall.release.countDown()
+        withTimeout(10_000) { second.await() }
+        assertTrue(store.installed(pack))
+        assertEquals(2, requests.size)
+        assertFalse(store.downloading(listOf(pack)))
+    }
+
+    @Test fun anotherLanguageDoesNotWaitForTheFirst(): Unit = runBlocking {
+        val slow = pack("ja-en", "slow".toByteArray())
+        val slowBytes = slow.files.map { served.getValue(it.path) }
+        val stall = Stall { bytes -> slowBytes.any { it === bytes } }
+        val store = store()
+        val first = async(Dispatchers.Default) { runCatching { store.install(listOf(slow)) { true } } }
+        withTimeout(10_000) { stall.reading.await() }
+        val quick = pack("en-ru", "quick".toByteArray())
+        withTimeout(5_000) { store.install(listOf(quick)) { true } }
+        assertTrue(store.installed(quick))
+        assertNull(store.progress.value)
+        assertIs<IllegalStateException>(withTimeout(1_000) { first.await() }.exceptionOrNull())
+        stall.release.countDown()
+        eventually("no parts") { left() == listOf(quick.id) }
+        assertFalse(store.installed(slow))
+    }
+
+    @Test fun aStoppedDownloadLeavesNoParts(): Unit = runBlocking {
+        val stall = Stall()
+        val store = store()
+        val pack = pack("en-ru", "model".toByteArray())
+        val caller = async(Dispatchers.Default) { runCatching { store.install(listOf(pack)) { true } } }
+        withTimeout(10_000) { stall.reading.await() }
+        store.stop()
+        // Not a cancellation: the song is still open and has to say that it was not translated.
+        assertIs<IllegalStateException>(withTimeout(1_000) { caller.await() }.exceptionOrNull())
+        assertNull(store.progress.value)
+        stall.release.countDown()
+        eventually("no parts") { left().isEmpty() }
     }
 
     @Test fun aNewVersionReplacesTheOldOneOnly(): Unit = runBlocking {

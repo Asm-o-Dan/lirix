@@ -6,7 +6,7 @@ import kotlin.random.Random
 
 /** The hot loop of the translator in NEON instructions. */
 internal class NativeInt8Kernel private constructor() : Int8Kernel {
-    external override fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bRows: Int, columns: Int, out: IntArray)
+    external override fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bFrom: Int, bRows: Int, columns: Int, out: IntArray)
 
     companion object {
         /** The same arithmetic in Kotlin when the device refuses the library: slower, never wrong. */
@@ -24,8 +24,8 @@ internal class NativeInt8Kernel private constructor() : Int8Kernel {
             }
             val a = rows(3)
             val b = rows(4)
-            val expected = IntArray(12).also { JvmInt8Kernel.multiply(a, 3, b, 4, columns, it) }
-            return IntArray(12).also { kernel.multiply(a, 3, b, 4, columns, it) }.contentEquals(expected)
+            val expected = IntArray(9).also { JvmInt8Kernel.multiply(a, 3, b, columns, 3, columns, it) }
+            return IntArray(9).also { kernel.multiply(a, 3, b, columns, 3, columns, it) }.contentEquals(expected)
         }
     }
 }

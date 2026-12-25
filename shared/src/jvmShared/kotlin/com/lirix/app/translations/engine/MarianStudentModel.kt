@@ -10,13 +10,13 @@ import kotlin.math.sqrt
 
 /** Products of int8 rows; the only hot loop of the engine, so a platform may supply a faster one. */
 interface Int8Kernel {
-    /** out[i * bRows + j] = dot(row i of [a], row j of [b]); both are row-major with [columns] columns. */
-    fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bRows: Int, columns: Int, out: IntArray)
+    /** out[i * bRows + j] = dot(row i of [a], row j of [b]); both are row-major with [columns] columns, [b] starts at [bFrom]. */
+    fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bFrom: Int, bRows: Int, columns: Int, out: IntArray)
 }
 
 object JvmInt8Kernel : Int8Kernel {
-    override fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bRows: Int, columns: Int, out: IntArray) {
-        for (i in 0 until aRows) for (j in 0 until bRows) out[i * bRows + j] = dot(a, i * columns, b, j * columns, columns)
+    override fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bFrom: Int, bRows: Int, columns: Int, out: IntArray) {
+        for (i in 0 until aRows) for (j in 0 until bRows) out[i * bRows + j] = dot(a, i * columns, b, bFrom + j * columns, columns)
     }
 
     private fun dot(a: ByteArray, aFrom: Int, b: ByteArray, bFrom: Int, length: Int): Int {
@@ -32,8 +32,8 @@ object JvmInt8Kernel : Int8Kernel {
  * several threads at once.
  */
 class MarianStudentModel(file: ByteArray, private val kernel: Int8Kernel = JvmInt8Kernel) {
-    /** Weights of `x · W`, kept the way the file stores them: one row per output. */
-    private class Matrix(val outputs: Int, val inputs: Int, val data: ByteArray, val scale: Float, val inputScale: Float)
+    /** Weights of `x · W` where they are in the file, one row per output: a copy would double the memory. */
+    private class Matrix(val outputs: Int, val inputs: Int, val data: ByteArray, val from: Int, val scale: Float, val inputScale: Float)
     private class Affine(val weight: Matrix, val bias: FloatArray?)
     private class Norm(val scale: FloatArray, val bias: FloatArray)
     private class Attention(val query: Affine, val key: Affine, val value: Affine, val output: Affine, val norm: Norm)
@@ -68,7 +68,7 @@ class MarianStudentModel(file: ByteArray, private val kernel: Int8Kernel = JvmIn
             require(tensor.shape.size == 2) { "Unexpected shape of $name" }
             val (rows, columns) = tensor.shape
             val inputScale = tensors["${name}_QuantMultA"]?.scalar() ?: 0f
-            return Matrix(if (embedding) rows else columns, if (embedding) columns else rows, tensor.int8(), tensor.quantisation(), inputScale)
+            return Matrix(if (embedding) rows else columns, if (embedding) columns else rows, file, tensor.int8(), tensor.quantisation(), inputScale)
         }
         fun affine(prefix: String, suffix: String) = Affine(matrix("${prefix}_W$suffix"), floats("${prefix}_b$suffix"))
         fun norm(prefix: String) = Norm(floats("${prefix}_ln_scale"), floats("${prefix}_ln_bias"))
@@ -145,7 +145,7 @@ class MarianStudentModel(file: ByteArray, private val kernel: Int8Kernel = JvmIn
 
     private fun embed(table: Matrix, token: Int, out: FloatArray, row: Int) {
         val factor = sqrt(width.toFloat()) / table.scale
-        for (k in 0 until width) out[row * width + k] = table.data[token * width + k] * factor
+        for (k in 0 until width) out[row * width + k] = table.data[table.from + token * width + k] * factor
     }
 
     private val timescales = FloatArray(width / 2) { exp(-ln(10_000.0) / (width / 2 - 1) * it).toFloat() }
@@ -253,7 +253,7 @@ class MarianStudentModel(file: ByteArray, private val kernel: Int8Kernel = JvmIn
                 val rounded = if (value >= 0f) (value + 0.5f).toInt() else (value - 0.5f).toInt()
                 quantised[k] = rounded.coerceIn(-127, 127).toByte()
             }
-            kernel.multiply(quantised, rows, weight.data, weight.outputs, weight.inputs, products)
+            kernel.multiply(quantised, rows, weight.data, weight.from, weight.outputs, weight.inputs, products)
             return 1f / (inputScale * weight.scale)
         }
     }
@@ -268,9 +268,10 @@ class MarianStudentModel(file: ByteArray, private val kernel: Int8Kernel = JvmIn
             val source = buffer
             return FloatArray(count) { source.getFloat(from + it * 4) }
         }
-        fun int8(): ByteArray {
+        /** Where the values start in the file. */
+        fun int8(): Int {
             require(type == INT8 && count.toLong() + 4 <= length) { "Unexpected tensor type" }
-            return file.copyOfRange(from, from + count)
+            return from
         }
         /** The multiplier follows the values. */
         fun quantisation(): Float = buffer.getFloat(from + count).also { require(it.isFinite() && it > 0f) { "Damaged model" } }

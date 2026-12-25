@@ -31,10 +31,10 @@ int32_t dot(const int8_t* a, const int8_t* b, int length) {
 }  // namespace
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_lirix_app_translations_NativeInt8Kernel_multiply(JNIEnv* env, jobject, jbyteArray a, jint aRows, jbyteArray b, jint bRows,
+Java_com_lirix_app_translations_NativeInt8Kernel_multiply(JNIEnv* env, jobject, jbyteArray a, jint aRows, jbyteArray b, jint bFrom, jint bRows,
                                                           jint columns, jintArray out) {
-    if (static_cast<int64_t>(aRows) * columns > env->GetArrayLength(a) || static_cast<int64_t>(bRows) * columns > env->GetArrayLength(b) ||
-        static_cast<int64_t>(aRows) * bRows > env->GetArrayLength(out) || aRows < 0 || bRows < 0 || columns < 0) {
+    if (static_cast<int64_t>(aRows) * columns > env->GetArrayLength(a) || bFrom + static_cast<int64_t>(bRows) * columns > env->GetArrayLength(b) ||
+        static_cast<int64_t>(aRows) * bRows > env->GetArrayLength(out) || aRows < 0 || bFrom < 0 || bRows < 0 || columns < 0) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Matrix does not fit its array");
         return;
     }
@@ -44,7 +44,7 @@ Java_com_lirix_app_translations_NativeInt8Kernel_multiply(JNIEnv* env, jobject, 
     if (left != nullptr && right != nullptr && result != nullptr) {
         for (int i = 0; i < aRows; ++i)
             for (int j = 0; j < bRows; ++j)
-                result[static_cast<int64_t>(i) * bRows + j] = dot(left + static_cast<int64_t>(i) * columns, right + static_cast<int64_t>(j) * columns, columns);
+                result[static_cast<int64_t>(i) * bRows + j] = dot(left + static_cast<int64_t>(i) * columns, right + bFrom + static_cast<int64_t>(j) * columns, columns);
     }
     if (result != nullptr) env->ReleasePrimitiveArrayCritical(out, result, 0);
     if (right != nullptr) env->ReleasePrimitiveArrayCritical(b, right, JNI_ABORT);

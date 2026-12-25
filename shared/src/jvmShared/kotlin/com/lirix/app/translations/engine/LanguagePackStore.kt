@@ -1,12 +1,19 @@
 package com.lirix.app.translations.engine
 
 import com.lirix.app.translations.MachineDownloadProgress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -45,38 +52,89 @@ class LanguagePackStore(
         return bytes
     }
 
-    /** [mayContinue] is asked during the download: the network may turn into a metered one. */
-    suspend fun install(packs: List<LanguagePack>, mayContinue: () -> Boolean) = withContext(Dispatchers.IO) {
+    private class Download(val packs: List<String>, @Volatile var mayContinue: () -> Boolean) {
+        /** Known at once when the download is stopped, while a stalled read may hold [work] for half a minute. */
+        val result = CompletableDeferred<Unit>()
+        lateinit var work: Job
+        fun stop() {
+            result.completeExceptionally(IllegalStateException("The download was stopped"))
+            work.cancel()
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var current: Download? = null
+
+    @Synchronized fun downloading(packs: List<LanguagePack>): Boolean =
+        current?.let { it.result.isActive && it.packs.containsAll(packs.filterNot(::installed).map(LanguagePack::id)) } ?: false
+
+    /**
+     * The download outlives its caller, so that skipping through songs does not start it over; asking
+     * for other packs, [stop] and [clear] end it. [mayContinue] is asked all the time: the network may
+     * turn into a metered one.
+     */
+    suspend fun install(packs: List<LanguagePack>, mayContinue: () -> Boolean) {
         val missing = packs.filterNot(::installed)
-        if (missing.isEmpty()) return@withContext
+        if (missing.isEmpty()) return
+        val download = synchronized(this) {
+            current?.takeIf { downloading(missing) }?.also { running ->
+                val before = running.mayContinue
+                running.mayContinue = { before() || mayContinue() }
+            } ?: run {
+                current?.stop()
+                Download(missing.map(LanguagePack::id), mayContinue).also { started ->
+                    current = started
+                    started.work = scope.launch(start = CoroutineStart.LAZY) {
+                        try {
+                            withTimeout(LONGEST_WORK_MS) { fetchAll(missing, started) }
+                            started.result.complete(Unit)
+                        } catch (e: CancellationException) { started.result.completeExceptionally(IllegalStateException("The download took too long", e)) }
+                        catch (e: Throwable) { started.result.completeExceptionally(e) }
+                    }
+                    started.work.start()
+                }
+            }
+        }
+        download.result.await()
+    }
+
+    @Synchronized fun stop() { current?.stop(); current = null; mutableProgress.value = null }
+
+    private fun CoroutineScope.fetchAll(missing: List<LanguagePack>, download: Download) {
+        /** A download that was replaced has nothing to say any more. */
+        fun report(progress: MachineDownloadProgress?) = synchronized(this@LanguagePackStore) { if (current === download) mutableProgress.value = progress }
         if (!root.isDirectory && !root.mkdirs()) throw IOException("No folder for language packs")
+        root.listFiles().orEmpty().filter { it.name.startsWith(PART) }.forEach { it.deleteRecursively() }
         val space = missing.sumOf { it.unpackedBytes } + RESERVE
         if (root.usableSpace < space) throw NotEnoughSpaceException(space)
         val total = missing.sumOf { it.bytes }
         var received = 0L
         try {
-            mutableProgress.value = MachineDownloadProgress(0, total)
+            report(MachineDownloadProgress(0, total))
             for (pack in missing) {
-                val staging = File(root, ".part-${pack.pair}")
-                staging.deleteRecursively()
+                val staging = File(root, "$PART${pack.pair}-${System.nanoTime()}")
                 if (!staging.mkdirs()) throw IOException("No folder for language packs")
                 try {
-                    for (file in pack.files) fetch(this, file, File(staging, file.name), mayContinue) { count ->
+                    for (file in pack.files) fetch(this, file, File(staging, file.name), { download.mayContinue() }) { count ->
                         received += count
-                        mutableProgress.value = MachineDownloadProgress(received, total)
+                        report(MachineDownloadProgress(received, total))
                     }
+                    ensureActive()
                     // Older versions of the same pair are of no use once the new one is complete.
                     root.listFiles().orEmpty().filter { it.name.substringBeforeLast('-').substringBeforeLast('-') == pack.pair }
                         .forEach { it.deleteRecursively() }
-                    if (!staging.renameTo(folder(pack))) throw IOException("Could not keep a language pack")
+                    if (!staging.renameTo(folder(pack)) && !installed(pack)) throw IOException("Could not keep a language pack")
                 } finally { staging.deleteRecursively() }
             }
-        } finally { mutableProgress.value = null }
+        } catch (e: IOException) {
+            throw if (root.usableSpace < RESERVE / 4) NotEnoughSpaceException(space) else e
+        } finally { report(null) }
     }
 
     suspend fun size(): Long = withContext(Dispatchers.IO) { root.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
 
     suspend fun clear() = withContext(Dispatchers.IO) {
+        stop()
         if (!root.deleteRecursively()) throw IOException("Could not delete language packs")
     }
 
@@ -91,7 +149,10 @@ class LanguagePackStore(
             connection.setRequestProperty("User-Agent", "Lirix")
             // The stored form is what the catalogue pins; the transport must not unpack it.
             connection.setRequestProperty("Accept-Encoding", "identity")
-            if (connection.responseCode != 200) throw IOException("Language pack server answered ${connection.responseCode}")
+            val status = connection.responseCode
+            check(status < 400) { "Language pack server answered $status" }
+            // A redirect is a network that wants a login first.
+            if (status != 200) throw IOException("Language pack server answered $status")
             val packed = Counted(connection.inputStream, file.bytes, received)
             val digest = sha256()
             var size = 0L
@@ -111,8 +172,8 @@ class LanguagePackStore(
                 }
                 packed.drain()
             }
-            if (packed.count != file.bytes || packed.digest.digest().hex() != file.sha256 ||
-                size != file.unpackedBytes || digest.digest().hex() != file.unpackedSha256) throw IOException("Language pack is damaged")
+            if (packed.count < file.bytes) throw IOException("The connection broke off")
+            check(packed.digest.digest().hex() == file.sha256 && size == file.unpackedBytes && digest.digest().hex() == file.unpackedSha256) { "Language pack is damaged" }
         } finally { connection.disconnect() }
     }
 
@@ -143,6 +204,8 @@ class LanguagePackStore(
 
     private companion object {
         const val RESERVE = 16_000_000L
+        const val LONGEST_WORK_MS = 30 * 60_000L
+        const val PART = ".part-"
         fun sha256(): MessageDigest = MessageDigest.getInstance("SHA-256")
         fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 255) }
     }

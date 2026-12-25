@@ -31,8 +31,8 @@ class TranslationEngineTest {
     @Test fun answersMatchAnIndependentImplementationWithEveryKernel() {
         // A kernel in the platform's own order of work must not change anything.
         val reversed = object : Int8Kernel {
-            override fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bRows: Int, columns: Int, out: IntArray) {
-                for (j in bRows - 1 downTo 0) for (i in 0 until aRows) out[i * bRows + j] = (0 until columns).sumOf { a[i * columns + it] * b[j * columns + it] }
+            override fun multiply(a: ByteArray, aRows: Int, b: ByteArray, bFrom: Int, bRows: Int, columns: Int, out: IntArray) {
+                for (j in bRows - 1 downTo 0) for (i in 0 until aRows) out[i * bRows + j] = (0 until columns).sumOf { a[i * columns + it] * b[bFrom + j * columns + it] }
             }
         }
         for (kernel in listOf(JvmInt8Kernel, reversed)) {

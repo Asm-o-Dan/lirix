@@ -40,6 +40,9 @@ class LanguagePackTranslator(
     override suspend fun download(source: String, target: String, allowMetered: Boolean) =
         store.install(route(source, target)) { allowMetered || unmetered() }
 
+    override fun downloading(source: String, target: String) = store.downloading(route(source, target))
+    override fun stopDownload() = store.stop()
+
     override suspend fun translate(lines: List<String>, source: String, target: String): List<String?> {
         var current: List<String?> = lines.map(::readable)
         for (pack in route(source, target)) {

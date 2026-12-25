@@ -20,7 +20,12 @@ class AutoTranslatorTest {
         var missing = 0L
         var version = "device-v1"
         var failure: Exception? = null
-        var onDownload: () -> Unit = {}
+        var onDownload: suspend () -> Unit = {}
+        var running = false
+        var stops = 0
+        override fun downloading(source: String, target: String) = running
+        override fun stopDownload() { stops++; stopped.complete(Unit) }
+        val stopped = CompletableDeferred<Unit>()
         var answer: suspend (String, String) -> String? = { line, target -> "$target:$line" }
         val downloads = ArrayList<Boolean>()
         val translated = ArrayList<Pair<String, List<String>>>()
@@ -105,6 +110,63 @@ class AutoTranslatorTest {
         device.onDownload = { unmetered = false; throw IOException("The network has become metered") }
         assertEquals(MachineTranslationResult.DownloadNeeded("en", 34_000_000), translator().translate(request))
         assertEquals(MachineTranslationResult.NoConnection, translator().translate(request, allowDownload = true))
+    }
+
+    @Test fun aRunningDownloadIsJoinedWithoutAnotherQuestion(): Unit = runBlocking {
+        device.missing = 34_000_000
+        unmetered = false
+        device.running = true
+        assertIs<MachineTranslationResult.Translated>(translator().translate(request))
+        assertEquals(listOf(false), device.downloads)
+    }
+
+    @Test fun deletingOrSwitchingOffEndsTheDownload(): Unit = runBlocking {
+        device.missing = 1
+        val entered = CompletableDeferred<Unit>()
+        device.onDownload = { entered.complete(Unit); device.stopped.await(); error("The download was stopped") }
+        val service = translator()
+        val song = async(Dispatchers.Default) { runCatching { service.translate(request) } }
+        entered.await()
+        withTimeout(5_000) { service.clearStorage() }
+        assertIs<IllegalStateException>(song.await().exceptionOrNull())
+        assertEquals(7, device.missing)
+        service.setEnabled(false)
+        assertEquals(2, device.stops)
+        service.setEnabled(true)
+        assertEquals(2, device.stops)
+    }
+
+    @Test fun aFullHeapIsAnOrdinaryFailure(): Unit = runBlocking {
+        device.answer = { _, _ -> throw OutOfMemoryError("test") }
+        assertFailsWith<IllegalStateException> { translator().translate(request) }
+        device.answer = { _, _ -> "ok" }
+        assertEquals("ok", translator().translate(request).lines().first())
+    }
+
+    @Test fun withdrawnConsentStopsTheRestOfTheSong(): Unit = runBlocking {
+        lateinit var service: AutoTranslator
+        val online = Service { body ->
+            service.setOnlineAllowed(false)
+            buildJsonObject { putJsonArray("lines") { body["lines"]!!.jsonArray.forEach { add("x") } } }.toString()
+        }
+        service = translator(Device { _, _ -> false }, online.client)
+        service.setOnlineAllowed(true)
+        val long = (1..OnlineTranslator.MAX_LINES + 50).joinToString("\n") { "The river keeps a lantern number $it" }
+        assertIs<MachineTranslationResult.OnlineConsentNeeded>(service.translate(request.copy(original = long)))
+        assertEquals(1, online.bodies.size)
+    }
+
+    @Test fun aSilentServerDoesNotHoldTheNextSong(): Unit = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val online = Service { entered.complete(Unit); release.await(); "{}" }
+        val service = translator(Device { source, _ -> source != "ka" }, online.client)
+        service.setOnlineAllowed(true)
+        val first = launch(Dispatchers.Default) { service.translate(request.copy(original = georgian)) }
+        withTimeout(10_000) { entered.await() }
+        withTimeout(1_000) { first.cancelAndJoin() }
+        assertIs<MachineTranslationResult.Translated>(withTimeout(5_000) { service.translate(request) })
+        release.countDown()
     }
 
     @Test fun problemsHaveTheirOwnAnswers(): Unit = runBlocking {
@@ -231,7 +293,7 @@ class AutoTranslatorTest {
         val service = Service()
         val lines = List(450) { "line number $it" } + "x".repeat(501) + "line number 0"
         val answers = service.client.translate(lines, "en", "ru")
-        assertEquals(listOf(200, 200, 50), service.bodies.map { it["lines"]!!.jsonArray.size })
+        assertEquals(listOf(80, 80, 80, 80, 80, 50), service.bodies.map { it["lines"]!!.jsonArray.size })
         assertEquals("online:line number 449", answers[449])
         assertNull(answers[450])
         assertEquals("online:line number 0", answers[451])

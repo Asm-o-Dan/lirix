@@ -31,6 +31,9 @@ interface OnDeviceTranslator {
     suspend fun missingBytes(source: String, target: String): Long
     /** Without [allowMetered] it stops when the network becomes a metered one. */
     suspend fun download(source: String, target: String, allowMetered: Boolean)
+    /** A download may go on after the song it was started for. */
+    fun downloading(source: String, target: String): Boolean = false
+    fun stopDownload() = Unit
     /** One result per non-blank line; null where the engine has no answer. */
     suspend fun translate(lines: List<String>, source: String, target: String): List<String?>
     suspend fun storedBytes(): Long
@@ -66,7 +69,11 @@ class AutoTranslator(
 
     private val mutableEnabled = MutableStateFlow(settings.read(ENABLED) != "false")
     override val enabled = mutableEnabled.asStateFlow()
-    override fun setEnabled(value: Boolean) { settings.write(ENABLED, value.toString()); mutableEnabled.value = value }
+    override fun setEnabled(value: Boolean) {
+        settings.write(ENABLED, value.toString())
+        mutableEnabled.value = value
+        if (!value) onDevice.stopDownload()
+    }
 
     private val mutableOnline = MutableStateFlow(settings.read(ONLINE) == "true")
     override val onlineAllowed: StateFlow<Boolean>? = mutableOnline.asStateFlow().takeIf { online != null }
@@ -105,6 +112,8 @@ class AutoTranslator(
             else try { route(request, lines, language, allowDownload) }
             catch (_: NotEnoughSpaceException) { MachineTranslationResult.NoSpace }
             catch (_: IOException) { MachineTranslationResult.NoConnection }
+            // A model takes tens of megabytes: on a full heap the song stays as it is, the app goes on.
+            catch (e: OutOfMemoryError) { throw IllegalStateException("Not enough memory for the translation", e) }
         } } }
     }
 
@@ -121,7 +130,7 @@ class AutoTranslator(
         if (deviceVersion != null) {
             val missing = onDevice.missingBytes(source, target)
             if (missing > 0) {
-                if (!allowDownload && !unmetered()) return MachineTranslationResult.DownloadNeeded(source, missing)
+                if (!allowDownload && !unmetered() && !onDevice.downloading(source, target)) return MachineTranslationResult.DownloadNeeded(source, missing)
                 try { onDevice.download(source, target, allowDownload) }
                 catch (e: IOException) {
                     // Wi-Fi gave way to a mobile network: the reader decides again.
@@ -135,8 +144,11 @@ class AutoTranslator(
         }
         if (online == null) return if (source == null) MachineTranslationResult.UnknownLanguage else MachineTranslationResult.Unsupported(source)
         if (!mutableOnline.value) return MachineTranslationResult.OnlineConsentNeeded(source)
-        val translated = if (language != null) translateGroups(lines, language, target) { group, from -> online.translate(group, from, target) }
-            else lines.indices.filter { lines[it].any(Char::isLetter) }.let { spoken -> merge(lines, spoken, online.translate(spoken.map(lines::get), null, target)) }
+        val permission = { if (!mutableOnline.value) throw ConsentWithdrawn() }
+        val translated = try {
+            if (language != null) translateGroups(lines, language, target) { group, from -> online.translate(group, from, target, permission) }
+            else lines.indices.filter { lines[it].any(Char::isLetter) }.let { spoken -> merge(lines, spoken, online.translate(spoken.map(lines::get), null, target, permission)) }
+        } catch (_: ConsentWithdrawn) { return MachineTranslationResult.OnlineConsentNeeded(source) }
         remember(Stored(online.version, source, target, lines, translated))
         return done(translated, "Lirix")
     }
@@ -164,7 +176,10 @@ class AutoTranslator(
     }
 
     override suspend fun storedBytes(): Long = onDevice.storedBytes()
-    override suspend fun clearStorage() = gate.withLock { onDevice.clear() }
+    override suspend fun clearStorage() {
+        onDevice.stopDownload()
+        gate.withLock { onDevice.clear() }
+    }
 
     private fun fileFor(version: String, source: String?, target: String, original: List<String>): File {
         val key = (listOf(version, source.orEmpty(), target) + original).joinToString("\n")
@@ -201,6 +216,8 @@ class AutoTranslator(
             if (index >= MAX_FILES || total > MAX_CACHE_BYTES) entry.delete()
         }
     }
+
+    private class ConsentWithdrawn : Exception()
 
     private companion object {
         const val ENABLED = "machine_enabled"
