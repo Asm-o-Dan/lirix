@@ -64,7 +64,8 @@ def test_without_gemini_the_song_still_gets_lines(monkeypatch, tmp_path):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     said = []
     result = pipeline._split(SONG, pipeline.Options(cache_dir=tmp_path), said.append)
-    assert (result.starts, result.method) == ([0, 5, 9], "pauses")
+    assert result.method == "pauses"
+    assert lines.best_starts(SONG, result.starts) == [0, 5, 9]
     assert "GEMINI_API_KEY" in said[0]
 
 
@@ -93,11 +94,19 @@ def test_a_silent_server_does_not_hold_the_song(monkeypatch, tmp_path):
 
 def test_long_pauses_and_wide_lines_are_always_cut():
     song = sing("one two / / / three four five")
-    assert lines.tidy_starts([0], song) == [0, 2]
+    assert lines.best_starts(song) == [0, 2]
     wide = sing(" ".join(["wonderful"] * 12))
-    parts = lines.to_lines(lines.tidy_starts([0], wide), wide)
+    parts = lines.to_lines(lines.best_starts(wide), wide)
     assert all(len(p.text) <= lines.MAX_LINE_CHARS for p in parts)
     assert " ".join(p.text for p in parts).lower() == " ".join(["wonderful"] * 12)
+
+
+def test_the_model_is_one_more_reason_to_break_not_an_order():
+    song = sing("paper boats are drifting slowly down the river every bridge remembers someone walking home alone")  # no pauses
+    assert lines.best_starts(song, [0, 8]) == [0, 8]
+    # Scraps of a line and a break after "the" are not taken over.
+    assert lines.best_starts(song, [0, 1, 2, 7, 8, 13]) == [0, 8]
+    assert lines.best_starts([], []) == []
 
 
 def test_known_text_takes_the_times_of_misheard_words():

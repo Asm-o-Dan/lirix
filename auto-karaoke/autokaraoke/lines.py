@@ -6,6 +6,7 @@ a check). It therefore cannot add, drop or rewrite a word, and a wrong answer co
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,11 @@ GEMINI_TIMEOUT_MS = 60_000  # answers take 3 to 15 s; without a limit a lost con
 
 # What the paid tier would cost: USD per million tokens (input, output), https://ai.google.dev/gemini-api/docs/pricing, 2026-12-24
 PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50)}
+
+# Words that belong to the next one: a line does not end with them.
+_LEANS_ON_NEXT = frozenset(_key(word) for word in (
+    "a an the of to in on at for and or but with my your his her our their is are was i'm it's i you he she we they "
+    "в на с к и а но от до за из у не по о об для что как").split())
 
 _SCHEMA = {
     "type": "object",
@@ -132,33 +138,44 @@ def ask_gemini(words: list[Word], model: str = DEFAULT_GEMINI, client=None) -> S
                        used("total_output_tokens", "total_thought_tokens"))
 
 
-def split_by_pauses(words: list[Word]) -> SplitResult:
-    """Without Gemini: Whisper's phrases, long pauses and sentence ends."""
-    starts = [0]
+def best_starts(words: list[Word], chosen: list[int] = ()) -> list[int]:
+    """The line starts that fit the singing best; `chosen` are the model's, one more reason to break and not an order.
+
+    Every place between two words has a value: a pause, the end of a phrase or a sentence, the model's choice. Every
+    line has a price: for being there at all and for being very short or wide. The best sum over the whole song wins.
+    No line runs through a long pause or is too wide for a phone. The weights were chosen on 8 songs that people had
+    split (.sdd/specs/lyrics-engine/auto_karaoke_v1.md, 9); moving any of them by half changes little.
+    """
+    if not words:
+        return []
+    picked = set(chosen)
+    line_price = 2.5 if picked else 1.5
+    value = [0.0]
     for index in range(1, len(words)):
-        previous = words[index - 1]
-        if previous.phrase_end or _pause_before(words, index) >= 0.6 or previous.text.rstrip()[-1:] in ".?!;":
-            starts.append(index)
-    return SplitResult(starts, "pauses")
-
-
-def tidy_starts(starts: list[int], words: list[Word]) -> list[int]:
-    """Whatever chose the lines: none runs through a long pause and none is too wide for a phone."""
-    out: list[int] = []
-    for begin, end in zip(starts, starts[1:] + [len(words)]):
-        pending = [(begin, end)]
-        while pending:
-            first, stop = pending.pop()
-            pauses = {n: _pause_before(words, n) for n in range(first + 1, stop)}
-            cut = max(pauses, key=pauses.get, default=None)
-            too_wide = len(_text(words[first:stop])) > MAX_LINE_CHARS
-            if cut is None or not (too_wide or pauses[cut] >= LONG_PAUSE):
-                out.append(first)
-                continue
-            if pauses[cut] < 0.25:  # sung without a breath: cut near the middle
-                cut = (first + stop + 1) // 2
-            pending += [(cut, stop), (first, cut)]
-    return out
+        before, after, pause = words[index - 1].text.strip(), words[index].text.strip(), _pause_before(words, index)
+        value.append(
+            2.5 * min(1.0, max(0.0, pause)) + (100.0 if pause >= LONG_PAUSE else 0.0)
+            + 1.2 * words[index - 1].phrase_end + 1.0 * (before[-1:] in tuple(".?!;:")) + 0.5 * (before[-1:] == ",")
+            + 0.8 * (after[:1].isupper() and after.split("'")[0] != "I")
+            - 1.0 * (_key(before) in _LEANS_ON_NEXT) + 2.0 * (index in picked))
+    ends = [0]
+    for word in words:
+        ends.append(ends[-1] + len(word.text))
+    best, opened = [0.0] + [-math.inf] * len(words), [0] * (len(words) + 1)
+    for stop in range(1, len(words) + 1):
+        for first in range(stop - 1, -1, -1):
+            width = ends[stop] - ends[first] - 1
+            if width > MAX_LINE_CHARS and stop - first > 1:
+                break
+            total = (best[first] + value[first] - line_price
+                     - 2.0 * max(0.0, (22 - width) / 22) ** 2 - 2.0 * max(0.0, (width - 40) / 40) ** 2)
+            if total > best[stop]:
+                best[stop], opened[stop] = total, first
+    starts, stop = [], len(words)
+    while stop:
+        stop = opened[stop]
+        starts.append(stop)
+    return starts[::-1]
 
 
 def _text(words: list[Word]) -> str:

@@ -66,7 +66,7 @@ def make(song: audio.SongFile, options: Options, say=print) -> tuple[Karaoke, st
         split = _split(heard, options, say)
         method = split.method
         stats |= {"input_tokens": split.input_tokens, "output_tokens": split.output_tokens, "cost_usd": split.cost_usd()}
-        sung = lines.to_lines(lines.tidy_starts(split.starts, heard), heard)
+        sung = lines.to_lines(lines.best_starts(heard, split.starts), heard)
     lap("lines")
 
     text = render_lrc(with_pauses(sung))
@@ -83,7 +83,7 @@ def _split(heard: list[words.Word], options: Options, say) -> lines.SplitResult:
             return lines.ask_gemini(heard, options.gemini)
         except Exception as error:  # network, quota, bad answer: the song still gets lines
             say(f"  Gemini did not split the lines ({error}); splitting by pauses")
-    return lines.split_by_pauses(heard)
+    return lines.SplitResult([], "pauses")
 
 
 def with_pauses(sung: list[lyrics.SungLine]) -> list[TimedLine]:

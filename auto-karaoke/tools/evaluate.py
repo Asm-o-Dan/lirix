@@ -132,12 +132,12 @@ def main() -> None:
             all_words += pairs
             total_words += expected
         starts = [p.start for p in placed if p.matched >= 0.5]
-        split = {"pauses": lines.split_by_pauses(heard)}
+        split = {"pauses": []}
         if args.gemini:
-            split["gemini"] = lines.ask_gemini(heard)
+            split["gemini"] = lines.ask_gemini(heard).starts
         row = f"{name:30} {len(truth):5}"
-        for made in split.values():
-            made = lines.to_lines(lines.tidy_starts(made.starts, heard), heard)
+        for chosen in split.values():
+            made = lines.to_lines(lines.best_starts(heard, chosen), heard)
             row += f" {len(made):7} {f1(starts, [m.start for m in made]):6.0%}"
         break_rows.append(row)
     print(f"{'LINES':30} {'lines':>5} {'heard':>6} {'median':>6} {'p90':>6} {'shift':>6} {'<=0.3':>6} {'even':>6} {'<=1.0':>6}")
