@@ -16,7 +16,7 @@ from .words import Word
 
 DEFAULT_GEMINI = "gemini-3.5-flash-lite"
 FREE_MODELS = (DEFAULT_GEMINI,)  # the owner's rule: only models with a free tier, and a key of a project without billing
-MAX_LINE_CHARS = 48
+MAX_LINE_CHARS = 60  # two rows on a phone; 5 % of the lines people make are wider
 LONG_PAUSE = 2.0
 
 # What the paid tier would cost: USD per million tokens (input, output), https://ai.google.dev/gemini-api/docs/pricing, 2026-12-24
@@ -37,7 +37,8 @@ The words were recognised from the singing and are numbered: `12:word`. `|0.8s|`
 Return the number and the text of the word that opens each line, in order, starting with word 0.
 
 Rules:
-- One line is one sung phrase, usually 3 to 9 words and at most {limit} characters.
+- One line is one sung phrase: usually 5 to 10 words, 25 to 45 characters, never more than {limit} characters.
+- Do not cut a phrase into pieces. A line of one to three words is right only if it stands alone between long pauses.
 - Prefer to break at pauses and where a rhyme or a sentence ends. Never separate a preposition, an article or a
   conjunction from the word after it.
 - Repeated parts such as a chorus must be split the same way every time.

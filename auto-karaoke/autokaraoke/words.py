@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +55,20 @@ def hear(path: Path, cache_dir: Path, model_name: str = DEFAULT_WHISPER, languag
     else:
         words, language = transcribe(stem, model_name, language)
         cached.write_text(json.dumps({"language": language, "words": [asdict(w) for w in words]}, ensure_ascii=False), encoding="utf-8")
-    return keep_sung(words, VocalActivity(stem)), language
+    return trim_pauses(keep_sung(words, VocalActivity(stem))), language
+
+
+def trim_pauses(words: list[Word]) -> list[Word]:
+    """Whisper glues the pause before a phrase to its first word, so lines light up too early.
+
+    The end of that word is right; its start is moved to a length that fits its letters.
+    """
+    out: list[Word] = []
+    for index, word in enumerate(words):
+        opens = index == 0 or words[index - 1].phrase_end or word.start - words[index - 1].end > 0.3
+        longest = 0.15 + 0.06 * sum(ch.isalnum() for ch in word.text)
+        out.append(replace(word, start=word.end - longest) if opens and word.end - word.start > longest else word)
+    return out
 
 
 def keep_sung(words: list[Word], activity: VocalActivity) -> list[Word]:

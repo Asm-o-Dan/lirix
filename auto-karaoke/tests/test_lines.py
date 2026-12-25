@@ -6,7 +6,7 @@ import pytest
 
 from autokaraoke import lines, lyrics, pipeline
 from autokaraoke.audio import VocalActivity
-from autokaraoke.words import Word, keep_sung
+from autokaraoke.words import Word, keep_sung, trim_pauses
 
 
 def sing(text, start=10.0, step=0.4, probability=0.9):
@@ -122,3 +122,11 @@ def test_words_over_silence_are_dropped_and_early_starts_are_moved():
     kept = keep_sung(heard, VocalActivity(stem))
     assert [w.text for w in kept] == [" hello", " there"]
     assert kept[0].start == pytest.approx(4.0, abs=0.03)
+
+
+def test_the_pause_before_a_phrase_does_not_belong_to_its_first_word():
+    heard = [Word(" slow", 1.1, 1.4, 0.9, True), Word(" every", 1.4, 3.2, 0.9), Word(" looong", 3.2, 5.0, 0.9)]
+    first, second, held = trim_pauses(heard)
+    assert (second.start, second.end) == (pytest.approx(2.75), 3.2)
+    assert held == heard[2]  # a long note inside a phrase stays long
+    assert first == heard[0]

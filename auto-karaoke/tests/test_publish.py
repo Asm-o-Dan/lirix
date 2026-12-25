@@ -56,3 +56,11 @@ def test_what_is_never_sent(why, local_hub, tmp_path, monkeypatch):
         monkeypatch.setattr(lyrics, "fetch_lrclib", lambda *a: lyrics.KnownLyrics("x", "[00:01.00]x", 60_000))
     run(monkeypatch, "publish", path, "--hub", local_hub, "--identity", identity, "--yes")
     assert [e["lrcText"] for e in server.lookup(pipeline.load(path)[0].track_fp)] == before
+
+
+def test_the_hub_itself_drops_word_lines(local_hub, tmp_path):
+    """Even a client that forgets to remove them gets an ordinary LRC back: old versions of Lirix never see the marks."""
+    text = "\n".join(line + f"\n[re:words/1 {len(line) - 10} 0@0-400 10@500-900]" for line in LRC.splitlines())
+    server, fingerprint = hub.Hub(local_hub), hub.track_fingerprint("Synthetic Artist", "Words Song")
+    server.submit(hub.Identity.load_or_create(tmp_path / "id.pem"), fingerprint, 60_000, text)
+    assert [e["lrcText"] for e in server.lookup(fingerprint)] == [LRC]

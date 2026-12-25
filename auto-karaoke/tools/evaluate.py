@@ -47,7 +47,7 @@ def reference(song: audio.SongFile) -> list[RefLine] | None:
         with urllib.request.urlopen(request, timeout=20) as response:
             cached.write_text(json.dumps(json.load(response), ensure_ascii=False), encoding="utf-8")
     close = [r for r in json.loads(cached.read_text(encoding="utf-8"))
-             if r.get("syncedLyrics") and abs(float(r["duration"]) * 1000 - song.duration_ms) <= 1500]
+             if r.get("syncedLyrics") and r.get("duration") and abs(float(r["duration"]) * 1000 - song.duration_ms) <= 1500]
     if not close:
         return None
     best = min(close, key=lambda r: (not r.get("hasWordSync"), abs(float(r["duration"]) * 1000 - song.duration_ms)))
