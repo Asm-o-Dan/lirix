@@ -1,7 +1,7 @@
 # SPEC-REBRAND-01: Ребрендинг Lirix (Anti-Slop Design System)
 
 > **Уровень процесса:** Level 2 (затрагивает `:shared`, `:app` Android и `:desktop` Windows, меняет дизайн-систему, тему по умолчанию, типографику, иконографику, тексты и движение).  
-> **Источники и опора:** каталог [инфа_по_дизайну.xlsx](file:///C:/Users/DaniilTuT/.t3/userdata/providers/antigravity/e4d159578bfd4c4da9949167df4730be5445e9008f07cc8bcea17d4f34238ecc/antigravity-acp/brain/5a79c2cb-7989-4d25-9652-a976bdce8bfe/scratch/tg_portfolio/%D0%B8%D0%BD%D1%84%D0%B0_%D0%BF%D0%BE_%D0%B4%D0%B8%D0%B7%D0%B0%D0%B8%CC%86%D0%BD%D1%83.xlsx) (Radix Colors / OKLCH, Golos Text / Onest / Literata OFL, Butterick + Бирман + Типограф Лебедева, Vercel Web Interface Guidelines, Rauno Interaction Details, Emil Kowalski 100–300 ms, линейные иконки) + методология `unslop` (9 проходов).
+> **Источники и опора:** каталог `инфа_по_дизайну.xlsx` (Radix Colors / OKLCH, Golos Text / Onest / Literata OFL, Butterick + Бирман + Типограф Лебедева, Vercel Web Interface Guidelines, Rauno Interaction Details, Emil Kowalski 100–300 ms, линейные иконки) + методология `unslop` (9 проходов).
 
 ---
 
@@ -10,21 +10,21 @@
 Проверка выполнена по `:shared/commonMain`, `:app/main/java` и `:desktop/main/kotlin`:
 
 ### A. Цвет и поверхности (тяжёлый AI-слоп)
-1. **Тема по умолчанию — фиолетово-циановый киберпанк:** [AppThemeType.kt:39-77](file:///C:/Users/DaniilTuT/Documents/antigravity/quick-nobel/shared/src/commonMain/kotlin/com/lirix/app/ui/theme/AppThemeType.kt#L39-L77) задаёт `DEFAULT = OBSIDIAN_PULSE` (`#000000` + `#B388FF` фиолетовый + `#00E5FF` циан + свечение `#33B388FF`).
-2. **Градиентная рамка нижней навигации:** [NavigationCapsule.kt:67-78](file:///C:/Users/DaniilTuT/Documents/antigravity/quick-nobel/app/src/main/java/com/lirix/app/ui/components/NavigationCapsule.kt#L67-L78) — `Brush.horizontalGradient(accentPrimary, accentSecondary)` вокруг плавающей таблетки + `FontWeight.ExtraBold` на 12sp подписи.
+1. **Тема по умолчанию — фиолетово-циановый киберпанк:** [AppThemeType.kt:39-77](../../../shared/src/commonMain/kotlin/com/lirix/app/ui/theme/AppThemeType.kt#L39-L77) задаёт `DEFAULT = OBSIDIAN_PULSE` (`#000000` + `#B388FF` фиолетовый + `#00E5FF` циан + свечение `#33B388FF`).
+2. **Градиентная рамка нижней навигации:** [NavigationCapsule.kt:67-78](../../../app/src/main/java/com/lirix/app/ui/components/NavigationCapsule.kt#L67-L78) — `Brush.horizontalGradient(accentPrimary, accentSecondary)` вокруг плавающей таблетки + `FontWeight.ExtraBold` на 12sp подписи.
 3. **32 градиента и 18 мест с `accentGlow` / `shadow()`:**
    - Двухцветные градиенты в хромировке и графиках: `NavigationCapsule.kt`, `FloatingLyricsOverlayView.kt`, `NotificationPermissionDialog.kt`, `HistoryScreen.kt`, `WrappedSoundSection.kt`, `WrappedLeaderboardCard.kt`, `WrappedRhythmCharts.kt`, `WrappedSoundSlide.kt`, `WrappedFinaleSlide.kt`.
    - Цветные подложки `accentGlow` в `PermissionsDialog.kt`, `ThemeSelectionDialog.kt`, `BlacklistRuleConstructorSheet.kt`, `BlacklistSettingsScreen.kt`, `AnalogTurntable.kt`.
    - Подражание чужим брендам в списке тем (`Spotify Mood`, `Yandex Music`) вместо самостоятельных, перцептивно выверенных шкал Radix/OKLCH.
 
 ### B. Типографика и шрифты
-4. **Поддельные шрифты на Android:** [Type.kt:17-18](file:///C:/Users/DaniilTuT/Documents/antigravity/quick-nobel/app/src/main/java/com/lirix/app/ui/theme/Type.kt#L17-L18) объявляет `LiterataFontFamily = FontFamily.Serif` (системный Droid Serif) и `GolosTextFontFamily = FontFamily.SansSerif` (системный Roboto), хотя реальные `GolosText-Variable.ttf` и `Literata-Variable.ttf` уже лежат в `desktop/src/main/resources/fonts/`.
+4. **Поддельные шрифты на Android:** [Type.kt:17-18](../../../app/src/main/java/com/lirix/app/ui/theme/Type.kt#L17-L18) объявляет `LiterataFontFamily = FontFamily.Serif` (системный Droid Serif) и `GolosTextFontFamily = FontFamily.SansSerif` (системный Roboto), хотя реальные `GolosText-Variable.ttf` и `Literata-Variable.ttf` уже лежат в `desktop/src/main/resources/fonts/`.
 5. **10 мест с `FontWeight.Black` / `ExtraBold`:** `EditorialSheet.kt`, `HistoryScreen.kt`, `NavigationCapsule.kt`, `NotificationPermissionDialog.kt`, `NowPlayingOverflowMenu.kt`, `GuitarFretboardDiagram.kt`, `AnalogVuMeter.kt`.
 6. **КАПС-метки с разрядкой (`.uppercase()`):** `EditorialSheet.kt:144,251`, `LibraryScreen.kt:778`, `WrappedAchievements.kt:114`, `WrappedEditorial.kt:129`, `WrappedFinaleSlide.kt:121,130,155`, `WrappedHeroBanner.kt:156,169`, `ShareCardGenerator.kt`.
 
 ### C. Иконки и эмодзи
 7. **Эмодзи в UI и карточках:**
-   - [ChordsTabContent.kt:347](file:///C:/Users/DaniilTuT/Documents/antigravity/quick-nobel/shared/src/commonMain/kotlin/com/lirix/app/ui/player/ChordsTabContent.kt#L347) (`🎸`), `LyricsScrollPanel.kt:68` (`🎤`), `HistoryScreen.kt:242` (`⚡`), `FloatingLyricsService.kt:322` (`📜`), `MusicLyricsNotificationManager.kt:104` (`🎵`), `GamificationEngine.kt:13-16` (`🥉🥈🥇💎`).
+   - [ChordsTabContent.kt:347](../../../shared/src/commonMain/kotlin/com/lirix/app/ui/player/ChordsTabContent.kt#L347) (`🎸`), `LyricsScrollPanel.kt:68` (`🎤`), `HistoryScreen.kt:242` (`⚡`), `FloatingLyricsService.kt:322` (`📜`), `MusicLyricsNotificationManager.kt:104` (`🎵`), `GamificationEngine.kt:13-16` (`🥉🥈🥇💎`).
    - Постеры и `UiMessageCatalog.kt`: `✦ MUSIC TRACKER // REPLAY '26`, `★`, `🔥`, `🧭`, `⚡`, `🌙`, `🌅`.
 
 ### D. Радиусы, сетка и движение

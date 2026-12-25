@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "release/**" ]
   pull_request:
     branches: [ "main" ]
 
@@ -32,7 +32,7 @@ jobs:
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
 
       - name: Run Unit Tests
-        run: ./gradlew :app:testPrivateDebugUnitTest :app:testCompactDebugUnitTest --no-daemon
+        run: ./gradlew :shared:desktopTest :app:testPrivateDebugUnitTest :app:testCompactDebugUnitTest --no-daemon --continue
 
       - name: Build Debug APK
         run: ./gradlew :app:assemblePrivateDebug :app:assembleCompactDebug --no-daemon
@@ -44,3 +44,40 @@ jobs:
           path: |
             app/build/outputs/apk/private/debug/app-private-debug.apk
             app/build/outputs/apk/compact/debug/app-compact-debug.apk
+
+      - name: Upload Test Reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: |
+            shared/build/test-results/**/*.xml
+            app/build/test-results/**/*.xml
+
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Run Desktop Tests
+        run: .\gradlew.bat :desktop:test --no-daemon --no-configuration-cache --continue
+
+      - name: Upload Screens and Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-screens-and-reports
+          path: |
+            desktop/build/transfer/*.png
+            desktop/build/test-results/**/*.xml
+          if-no-files-found: ignore
