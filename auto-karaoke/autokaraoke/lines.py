@@ -9,6 +9,7 @@ import json
 import os
 from dataclasses import dataclass
 
+from .lrc import SungWord
 from .lyrics import SungLine, _key
 from .words import Word
 
@@ -149,6 +150,17 @@ def _text(words: list[Word]) -> str:
     return "".join(word.text for word in words).strip()
 
 
+def _word_places(words: list[Word], text: str) -> tuple[SungWord, ...]:
+    at = -(len("".join(word.text for word in words)) - len("".join(word.text for word in words).lstrip()))
+    out: list[SungWord] = []
+    for word in words:
+        begin = at + len(word.text) - len(word.text.lstrip())
+        if begin < len(text):  # a mark such as a final comma may have been cut off
+            out.append(SungWord(begin, word.start, word.end))
+        at += len(word.text)
+    return tuple(out)
+
+
 def to_lines(starts: list[int], words: list[Word]) -> list[SungLine]:
     out: list[SungLine] = []
     for begin, end in zip(starts, starts[1:] + [len(words)]):
@@ -156,5 +168,7 @@ def to_lines(starts: list[int], words: list[Word]) -> list[SungLine]:
         text = _text(part).rstrip(",.;")
         if any(ch.isalnum() for ch in text):
             confidence = sum(word.probability for word in part) / len(part)
-            out.append(SungLine(text[0].upper() + text[1:], part[0].start, part[-1].end, confidence))
+            if len(text[0].upper()) == 1:
+                text = text[0].upper() + text[1:]
+            out.append(SungLine(text, part[0].start, part[-1].end, confidence, _word_places(part, text)))
     return out

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from . import audio, hub, lines, lyrics, pipeline, words
-from .lrc import LrcRejected, validate_lrc
+from .lrc import LrcRejected, strip_words, validate_lrc
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -75,7 +75,7 @@ def command_publish(args: argparse.Namespace) -> int:
         karaoke, text = pipeline.load(path)
         name = f"{karaoke.artist} — {karaoke.title}"
         try:
-            checked = validate_lrc(text, karaoke.duration_ms)
+            checked = validate_lrc(strip_words(text), karaoke.duration_ms)
             skip = ("already published" if karaoke.published else
                     f"needs a look: {'; '.join(karaoke.problems)}" if karaoke.grade != pipeline.READY and not args.reviewed else
                     better_exists(server, karaoke.artist, karaoke.title, karaoke.duration_ms))
@@ -129,7 +129,7 @@ def main() -> int:
     make.add_argument("--out", default=str(ROOT / "out"))
     make.add_argument("--hub", default=hub.DEFAULT_HUB)
     make.set_defaults(run=command_make)
-    publish = commands.add_parser("publish", help="send finished LRC files to the hub")
+    publish = commands.add_parser("publish", help="send finished LRC files to the hub (lines only: v1 has no word times)")
     publish.add_argument("files", nargs="+", help=".lrc files made by `make`")
     publish.add_argument("--reviewed", action="store_true", help="also send files marked `review`: you have checked them")
     publish.add_argument("--yes", action="store_true", help="do not ask")

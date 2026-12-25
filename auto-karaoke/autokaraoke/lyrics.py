@@ -7,13 +7,15 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+from .lrc import SungWord
 from .words import Word
 
 LRCLIB = "https://lrclib.net/api"
+WORDS_FROM = 0.6  # with a smaller share of heard words the line is lit as a whole
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,7 @@ class SungLine:
     start: float
     end: float
     matched: float  # share of the line's words found in the recording
+    words: tuple[SungWord, ...] = ()  # empty when too few of them were heard to be shown one by one
 
 
 def fetch_lrclib(artist: str, title: str, duration_ms: int) -> KnownLyrics | None:
@@ -106,11 +109,12 @@ def _align(left: list[str], right: list[str]) -> list[int | None]:
 def place_lyrics(lines: list[str], words: list[Word]) -> list[SungLine]:
     """Known lines at the times of the recognised words. Lines nobody heard are placed between neighbours."""
     tokens: list[tuple[int, int, str]] = []  # line, position in line, key
-    sizes: list[int] = []
+    places: list[list[int]] = []  # where the words of every line begin
     for number, line in enumerate(lines):
-        keys = [k for k in map(_key, re.split(r"[\s\-–—/]+", line)) if k]
-        sizes.append(len(keys))
-        tokens += [(number, position, k) for position, k in enumerate(keys)]
+        parts = [(m.start(), k) for m in re.finditer(r"[^\s\-–—/]+", line) if (k := _key(m[0]))]
+        places.append([at for at, _ in parts])
+        tokens += [(number, position, k) for position, (_, k) in enumerate(parts)]
+    sizes = [len(place) for place in places]
     heard = [(k, w) for k, w in ((_key(w.text), w) for w in words) if k]
     if not tokens or not heard:
         return []
@@ -130,8 +134,37 @@ def place_lyrics(lines: list[str], words: list[Word]) -> list[SungLine]:
         if position:  # the first words were not recognised: step back at the song's pace, but not over the word before
             earliest = heard[index - 1][1].end if index else 0.0
             start = max(min(earliest, start), start - position * pace)
-        placed.append(SungLine(line, start, heard[found[number][-1][1]][1].end, len(found[number]) / sizes[number]))
+        times = {position: heard[index][1] for position, index in found[number]}
+        matched = len(times) / sizes[number]
+        placed.append(SungLine(line, start, heard[found[number][-1][1]][1].end, matched,
+                               _word_times(line, places[number], times, start, pace) if matched >= WORDS_FROM else ()))
     return _fill_unheard(lines, sizes, placed, pace)
+
+
+def _word_times(line: str, places: list[int], times: dict[int, Word], start: float, pace: float) -> tuple[SungWord, ...]:
+    """A time for every word: heard ones keep theirs, the ones between share the gap by their length."""
+    letters = [end - at for at, end in zip(places, places[1:] + [len(line) + 1])]
+    out: list[SungWord] = []
+    position = 0
+    while position < len(places):
+        if position in times:
+            word = times[position]
+            begin = max(word.start, out[-1].start) if out else word.start
+            out.append(SungWord(places[position], begin, max(begin, word.end)))
+            position += 1
+            continue
+        stop = position
+        while stop < len(places) and stop not in times:
+            stop += 1
+        begin = out[-1].end if out else start
+        room = max(0.0, times[stop].start - begin) if stop in times else (stop - position) * pace
+        total = sum(letters[position:stop])
+        for missed in range(position, stop):
+            end = begin + room * letters[missed] / total
+            out.append(SungWord(places[missed], begin, end))
+            begin = end
+        position = stop
+    return tuple(out)
 
 
 def _fill_unheard(lines: list[str], sizes: list[int], placed: list[SungLine | None], pace: float) -> list[SungLine]:
@@ -141,7 +174,7 @@ def _fill_unheard(lines: list[str], sizes: list[int], placed: list[SungLine | No
         line = placed[number]
         if line is not None:
             start = max(line.start, out[-1].start) if out else line.start
-            out.append(SungLine(line.text, start, max(start, line.end), line.matched))
+            out.append(replace(line, start=start, end=max(start, line.end)))
             number += 1
             continue
         last = number

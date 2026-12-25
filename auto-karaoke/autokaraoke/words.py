@@ -1,12 +1,14 @@
 """Sung words with their times: Whisper on the vocal stem."""
 from __future__ import annotations
 
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import numpy as np
 
-from .audio import VocalActivity
+from .audio import VocalActivity, file_key, vocal_stem
 
 DEFAULT_WHISPER = "large-v3-turbo"
 
@@ -41,6 +43,19 @@ def transcribe(stem: np.ndarray, model_name: str = DEFAULT_WHISPER, language: st
         words += [Word(w.word, float(w.start), float(w.end), float(w.probability), i == len(spoken) - 1)
                   for i, w in enumerate(spoken)]
     return words, info.language
+
+
+def hear(path: Path, cache_dir: Path, model_name: str = DEFAULT_WHISPER, language: str | None = None) -> tuple[list[Word], str]:
+    """The sung words of a song file. What Whisper answered is cached, so lines can be tried again at once."""
+    stem = vocal_stem(path, cache_dir)
+    cached = cache_dir / f"{file_key(path)}-{re.sub(r'[^A-Za-z0-9.-]', '_', model_name)}-{language or 'auto'}.json"
+    if cached.exists():
+        saved = json.loads(cached.read_text(encoding="utf-8"))
+        words, language = [Word(**word) for word in saved["words"]], saved["language"]
+    else:
+        words, language = transcribe(stem, model_name, language)
+        cached.write_text(json.dumps({"language": language, "words": [asdict(w) for w in words]}, ensure_ascii=False), encoding="utf-8")
+    return keep_sung(words, VocalActivity(stem)), language
 
 
 def keep_sung(words: list[Word], activity: VocalActivity) -> list[Word]:

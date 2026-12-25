@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import audio, hub, lines, lyrics, words
-from .lrc import LrcRejected, TimedLine, render_lrc, validate_lrc
+from .lrc import LrcRejected, TimedLine, render_lrc, strip_words, validate_lrc
 
 INSTRUMENTAL_GAP = 7.0  # after this many seconds without words the last line is cleared from the screen
 READY, REVIEW = "ready", "review"
@@ -49,11 +49,10 @@ def make(song: audio.SongFile, options: Options, say=print) -> tuple[Karaoke, st
         seconds[name], clock = round(now - clock, 1), now
 
     say("  separating the voice…")
-    stem = audio.vocal_stem(song.path, options.cache_dir)
+    audio.vocal_stem(song.path, options.cache_dir)
     lap("vocals")
     say("  recognising the words…")
-    heard, language = words.transcribe(stem, options.whisper, options.language)
-    heard = words.keep_sung(heard, audio.VocalActivity(stem))
+    heard, language = words.hear(song.path, options.cache_dir, options.whisper, options.language)
     lap("words")
     stats: dict = {"words": len(heard)}
     if not heard:
@@ -72,7 +71,8 @@ def make(song: audio.SongFile, options: Options, say=print) -> tuple[Karaoke, st
 
     text = render_lrc(with_pauses(sung))
     problems = find_problems(sung, source, text, song.duration_ms)
-    stats |= {"lines": len(sung), "confidence": round(sum(s.matched for s in sung) / max(1, len(sung)), 3), "seconds": seconds}
+    stats |= {"lines": len(sung), "lines_with_words": sum(1 for s in sung if s.words),
+              "confidence": round(sum(s.matched for s in sung) / max(1, len(sung)), 3), "seconds": seconds}
     return Karaoke(song.artist, song.title, song.duration_ms, hub.track_fingerprint(song.artist, song.title),
                    REVIEW if problems else READY, problems, source, method, language, stats), text
 
@@ -89,7 +89,7 @@ def _split(heard: list[words.Word], options: Options, say) -> lines.SplitResult:
 def with_pauses(sung: list[lyrics.SungLine]) -> list[TimedLine]:
     out: list[TimedLine] = []
     for index, line in enumerate(sung):
-        out.append(TimedLine(round(line.start * 1000), line.text))
+        out.append(TimedLine(round(line.start * 1000), line.text, line.words))
         following = sung[index + 1].start if index + 1 < len(sung) else None
         if following is not None and following - line.end > INSTRUMENTAL_GAP:
             out.append(TimedLine(round((line.end + 1) * 1000), ""))
@@ -100,7 +100,7 @@ def find_problems(sung: list[lyrics.SungLine], source: str, text: str, duration_
     """Why a person should look at the result before it goes to the hub; empty means it may be published."""
     problems: list[str] = []
     try:
-        validate_lrc(text, duration_ms)
+        validate_lrc(strip_words(text), duration_ms)
     except LrcRejected as error:
         problems.append(f"the hub would refuse it: {error}")
     if not sung:

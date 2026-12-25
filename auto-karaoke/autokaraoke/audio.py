@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,10 +65,22 @@ def file_key(path: Path) -> str:
 
 
 def vocal_stem(path: Path, cache_dir: Path) -> np.ndarray:
-    """The singing alone, mono 16 kHz (Demucs htdemucs). The slowest step, so its result is cached."""
+    """The singing alone, mono 16 kHz (Demucs htdemucs). The slowest step, so its result is cached.
+
+    A process of its own does it: the memory goes back to the system before Whisper is loaded.
+    """
     cached = cache_dir / f"{file_key(path)}-vocals.npy"
-    if cached.exists():
-        return np.load(cached).astype(np.float32)
+    if not cached.exists():
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        worker = multiprocessing.get_context("spawn").Process(target=_separate, args=(path, cached))
+        worker.start()
+        worker.join()
+        if worker.exitcode or not cached.exists():
+            raise RuntimeError(f"{path.name}: the voice was not separated (exit code {worker.exitcode})")
+    return np.load(cached).astype(np.float32)
+
+
+def _separate(path: Path, target: Path) -> None:
     import torch
     from demucs.apply import apply_model
     from demucs.pretrained import get_model
@@ -80,10 +93,9 @@ def vocal_stem(path: Path, cache_dir: Path) -> np.ndarray:
     with torch.inference_mode():
         stems = apply_model(model, ((mix - mean) / std)[None], shifts=0, split=True, overlap=0.1, progress=False)[0]
     vocals = (stems[model.sources.index("vocals")] * std + mean).mean(0)
-    stem = _resample(vocals.numpy(), SEPARATION_RATE, STEM_RATE)
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    np.save(cached, stem.astype(np.float16))
-    return stem
+    partial = target.with_name(target.stem + ".part.npy")  # a stopped run must not leave half a song
+    np.save(partial, _resample(vocals.numpy(), SEPARATION_RATE, STEM_RATE).astype(np.float16))
+    partial.replace(target)
 
 
 def _resample(samples: np.ndarray, source: int, target: int) -> np.ndarray:

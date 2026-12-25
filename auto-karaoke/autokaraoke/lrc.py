@@ -1,7 +1,8 @@
 """LRC text: building it and checking it by the rules of LRC Hub v1.
 
 `validate_lrc` repeats lrc-hub/src/validation.ts (contract .sdd/contracts/lrc_hub_api_v1.md, section 5)
-and is tested against the same golden vectors.
+and is tested against the same golden vectors. Word times go into lines of their own under the sung line,
+contract .sdd/contracts/lrc_words_v1.md; the hub does not keep them.
 """
 from __future__ import annotations
 
@@ -38,9 +39,18 @@ class Lrc:
 
 
 @dataclass(frozen=True)
+class SungWord:
+    """A word of a line: where its text begins (an index into the Python string) and when it is sung, seconds."""
+    at: int
+    start: float
+    end: float
+
+
+@dataclass(frozen=True)
 class TimedLine:
     start_ms: int
     text: str
+    words: tuple[SungWord, ...] = ()
 
 
 def is_forbidden(cp: int) -> bool:
@@ -101,8 +111,35 @@ def format_timestamp(ms: int) -> str:
     return f"[{centis // 6000:02d}:{centis // 100 % 60:02d}.{centis % 100:02d}]"
 
 
+_WORDS = "[re:words/"
+
+
+def word_tag(line: TimedLine) -> str | None:
+    """`[re:words/1 13 0@0-350 8@380-700]`: the text length, then character@from-to in ms after the line's own time."""
+    if not line.words:
+        return None
+    units = lambda text: len(text.encode("utf-16-le")) // 2  # Kotlin counts characters this way
+    base = max(0, line.start_ms) // 10 * 10  # the time a reader sees in the line
+    parts, before = [], 0
+    for word in line.words:
+        begin = max(before, round(word.start * 1000) - base)
+        parts.append(f"{units(line.text[:word.at])}@{begin}-{max(begin, round(word.end * 1000) - base)}")
+        before = begin
+    return f"{_WORDS}1 {units(line.text)} {' '.join(parts)}]"
+
+
+def strip_words(text: str) -> str:
+    """The LRC with lines only, as LRC Hub v1 takes it."""
+    return "\n".join(line for line in _LINE_BREAK.split(text) if not line.lstrip().startswith(_WORDS))
+
+
 def render_lrc(lines: list[TimedLine]) -> str:
-    return "\n".join(format_timestamp(line.start_ms) + line.text for line in lines)
+    out: list[str] = []
+    for line in lines:
+        out.append(format_timestamp(line.start_ms) + line.text)
+        if tag := word_tag(line):
+            out.append(tag)
+    return "\n".join(out)
 
 
 def parse_lrc(text: str) -> list[TimedLine]:

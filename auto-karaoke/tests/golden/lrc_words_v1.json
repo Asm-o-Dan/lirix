@@ -1,0 +1,152 @@
+{
+ "comment": "Vectors of the word-time lines (contract .sdd/contracts/lrc_words_v1.md), written by hand. Read by auto-karaoke/tests/test_word_lines.py and shared/src/desktopTest/.../LrcWordsGoldenTest.kt. Words are [start, end, startMs, endMs]; character offsets are UTF-16 units.",
+ "write": [
+  {
+   "lineMs": 12400,
+   "text": "Morning light",
+   "words": [
+    [
+     0,
+     7,
+     12400,
+     12750
+    ],
+    [
+     8,
+     13,
+     12780,
+     13100
+    ]
+   ],
+   "tag": "[re:words/1 13 0@0-350 8@380-700]"
+  },
+  {
+   "lineMs": 37250,
+   "text": "Гаснет фонарь, и слышно лес",
+   "words": [
+    [
+     0,
+     6,
+     37250,
+     37800
+    ],
+    [
+     7,
+     14,
+     37900,
+     38400
+    ],
+    [
+     15,
+     16,
+     38400,
+     38500
+    ],
+    [
+     17,
+     23,
+     38500,
+     39000
+    ],
+    [
+     24,
+     27,
+     39100,
+     40250
+    ]
+   ],
+   "tag": "[re:words/1 27 0@0-550 7@650-1150 15@1150-1250 17@1250-1750 24@1850-3000]"
+  },
+  {
+   "lineMs": 1000,
+   "text": "🌙 moon",
+   "words": [
+    [
+     0,
+     2,
+     1000,
+     1200
+    ],
+    [
+     3,
+     7,
+     1200,
+     1900
+    ]
+   ],
+   "tag": "[re:words/1 7 0@0-200 3@200-900]"
+  },
+  {
+   "lineMs": 5000,
+   "text": "夜の川",
+   "words": [
+    [
+     0,
+     1,
+     5000,
+     5300
+    ],
+    [
+     1,
+     2,
+     5300,
+     5400
+    ],
+    [
+     2,
+     3,
+     5400,
+     6000
+    ]
+   ],
+   "tag": "[re:words/1 3 0@0-300 1@300-400 2@400-1000]"
+  }
+ ],
+ "ignored": [
+  {
+   "why": "the text was edited and is longer now",
+   "text": "Morning light!",
+   "tag": "[re:words/1 13 0@0-350 8@380-700]"
+  },
+  {
+   "why": "a word starts outside the text",
+   "text": "Morning light",
+   "tag": "[re:words/1 13 0@0-350 13@380-700]"
+  },
+  {
+   "why": "characters go back",
+   "text": "Morning light",
+   "tag": "[re:words/1 13 8@0-350 0@380-700]"
+  },
+  {
+   "why": "time goes back",
+   "text": "Morning light",
+   "tag": "[re:words/1 13 0@400-500 8@380-700]"
+  },
+  {
+   "why": "a word ends before it starts",
+   "text": "Morning light",
+   "tag": "[re:words/1 13 0@0-350 8@700-380]"
+  },
+  {
+   "why": "a word of spaces only",
+   "text": "Morning light",
+   "tag": "[re:words/1 13 0@0-350 7@360-370 8@380-700]"
+  },
+  {
+   "why": "a later version",
+   "text": "Morning light",
+   "tag": "[re:words/2 13 0@0-350 8@380-700]"
+  },
+  {
+   "why": "no words",
+   "text": "Morning light",
+   "tag": "[re:words/1 13]"
+  },
+  {
+   "why": "a number too large",
+   "text": "Morning light",
+   "tag": "[re:words/1 13 0@0-99999999999 8@380-700]"
+  }
+ ]
+}
