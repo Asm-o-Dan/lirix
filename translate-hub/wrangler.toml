@@ -2,21 +2,39 @@
 # Deploy only with the owner's authorisation; see README.md.
 name = "lirix-translate"
 main = "src/index.ts"
-compatibility_date = "2026-12-24"
+compatibility_date = "2026-12-17"
 workers_dev = true
 
 [ai]
 binding = "AI"
 
-# Per address and Cloudflare location; the free daily allowance of Workers AI is the overall ceiling.
+# About 250 songs a day for everyone together. A song takes some 30 neurons, so this stays inside the
+# 10 000 free ones and costs nothing on a paid plan either. "0" switches the service off.
+[vars]
+DAILY_CHARACTERS = "400000"
+
+# Per address and Cloudflare location. Mobile operators share addresses, hence not lower.
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "2412"
 
   [ratelimits.simple]
-  limit = 12
+  limit = 30
   period = 60
 
-# Logs carry status codes only. Traces stay off: a trace of a model call could contain the lyrics.
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "Budget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Budget"]
+
+# Only the messages of the Worker itself: an invocation log would keep addresses of the readers, and a
+# trace of a model call could contain the lyrics.
 [observability]
 enabled = true
+
+  [observability.logs]
+  enabled = true
+  invocation_logs = false
